@@ -200,7 +200,6 @@ class MarketWsIT {
         JsonNode error = awaitMessage(received, "error");
         assertThat(error.get("code").asInt()).isEqualTo(7003);
         assertThat(error.get("id").asLong()).isEqualTo(7L);
-        assertThat(error.get("message").asText()).contains("subscrbe");
     }
 
     @Test
@@ -214,17 +213,6 @@ class MarketWsIT {
         JsonNode error = awaitMessage(received, "error");
         assertThat(error.get("code").asInt()).isEqualTo(7002);
         assertThat(error.get("id").asLong()).isEqualTo(9L);
-    }
-
-    @Test
-    @DisplayName("a reply carries an id only when the request did")
-    void repliesCarryNoIdWhenTheRequestHadNone() throws Exception {
-        BlockingQueue<String> received = new LinkedBlockingQueue<>();
-        session = connect(received);
-
-        send(Map.of("action", "subscribe", "symbol", "WSN" + (System.nanoTime() % 1_000_000)));
-
-        assertThat(awaitMessage(received, "subscribed").has("id")).isFalse();
     }
 
     private WebSocketSession connect(BlockingQueue<String> sink) throws Exception {

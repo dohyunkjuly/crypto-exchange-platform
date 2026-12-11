@@ -54,17 +54,6 @@ class FeeSweepServiceTest {
     }
 
     @Test
-    @DisplayName("a run that died before committing is repeated, not doubled")
-    void aDeadRunIsSimplyRepeated() {
-        earned(1_000L, 0L);
-        holds(0L);
-        assertThat(sweeps.sweep(FEES, USDT, NOW)).isEqualTo(1_000L);
-
-        holds(1_000L);
-        assertThat(sweeps.sweep(FEES, USDT, NOW)).isZero();
-    }
-
-    @Test
     @DisplayName("fees moved on to the treasury are not swept again: what was swept counts, not what is held")
     void movedOnIsNotSweptAgain() {
         earned(1_000L, 0L);

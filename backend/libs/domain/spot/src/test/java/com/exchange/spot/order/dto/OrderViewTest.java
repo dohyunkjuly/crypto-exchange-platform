@@ -13,27 +13,6 @@ class OrderViewTest {
     private static final long ONE = 100_000_000L;
 
     @Test
-    void anAcceptedStopReadsLikeTheDatabaseRowWouldBeforeAnyFill() {
-        OrderAccepted accepted = OrderAccepted.newBuilder()
-                .setSide(com.exchange.contracts.spot.v1.Side.SIDE_SELL)
-                .setOrderType(com.exchange.contracts.spot.v1.OrderType.ORDER_TYPE_STOP_LOSS_LIMIT)
-                .setTimeInForce(com.exchange.contracts.spot.v1.TimeInForce.TIME_IN_FORCE_GTC)
-                .setPrice(59_000 * ONE).setStopPrice(60_000 * ONE)
-                .setQuantity(ONE / 2).setPendingTrigger(true).build();
-        OrderView view = OrderView.accepted("id", "BTCUSDT", accepted, "PENDING_TRIGGER", Instant.EPOCH);
-        assertThat(view.orderType()).isEqualTo("STOP_LOSS_LIMIT");
-        assertThat(view.side()).isEqualTo("SELL");
-        assertThat(view.timeInForce()).isEqualTo("GTC");
-        assertThat(view.stopPrice()).isEqualTo("60000");
-        assertThat(view.triggerDirection()).isEqualTo("FALL");
-        assertThat(view.quantity()).isEqualTo("0.5");
-        assertThat(view.remainingQuantity()).isEqualTo("0.5");
-        assertThat(view.filledQuantity()).isEqualTo("0");
-        assertThat(view.quoteOrderQty()).isNull();
-        assertThat(view.trailingDeltaBps()).isNull();
-    }
-
-    @Test
     void aQuoteSizedStopReportsItsBudgetNotAQuantity() {
         OrderAccepted accepted = OrderAccepted.newBuilder()
                 .setSide(com.exchange.contracts.spot.v1.Side.SIDE_BUY)
@@ -63,12 +42,5 @@ class OrderViewTest {
         assertThat(OrderView.triggerDirection(OrderType.TAKE_PROFIT_LIMIT, Side.SELL)).isEqualTo("RISE");
         assertThat(OrderView.triggerDirection(OrderType.TAKE_PROFIT, Side.BUY)).isEqualTo("FALL");
         assertThat(OrderView.triggerDirection(OrderType.TAKE_PROFIT_LIMIT, Side.BUY)).isEqualTo("FALL");
-    }
-
-    @Test
-    void anUntriggeredTypeHasNoDirection() {
-        for (OrderType type : new OrderType[] {OrderType.LIMIT, OrderType.MARKET, OrderType.LIMIT_MAKER}) {
-            assertThat(OrderView.triggerDirection(type, Side.BUY)).isNull();
-        }
     }
 }

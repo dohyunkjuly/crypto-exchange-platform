@@ -19,7 +19,6 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -109,10 +108,5 @@ class VolumeRecountServiceTest {
 
     private static List<Object[]> rows(Object[]... rows) {
         return List.of(rows);
-    }
-
-    @SuppressWarnings("unused")
-    private static UUID id() {
-        return UUID.randomUUID();
     }
 }

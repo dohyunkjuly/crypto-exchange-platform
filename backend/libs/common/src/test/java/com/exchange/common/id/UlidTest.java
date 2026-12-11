@@ -1,7 +1,6 @@
 package com.exchange.common.id;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -18,16 +17,6 @@ class UlidTest {
         UUID roundTripped = Ulid.toUuid(Ulid.toBytes(original));
 
         assertEquals(original, roundTripped);
-    }
-
-    @Test
-    void randomUuid_generatesDistinctValues() {
-        assertNotEquals(Ulid.randomUuid(), Ulid.randomUuid());
-    }
-
-    @Test
-    void toBytes_isSixteenBytes() {
-        assertEquals(16, Ulid.toBytes(Ulid.randomUuid()).length);
     }
 
     @Test

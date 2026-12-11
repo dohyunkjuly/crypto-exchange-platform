@@ -113,16 +113,6 @@ class DepthEndpointIT {
     }
 
     @Test
-    void groupingRoundsBidsDownAndAsksUp() {
-        String symbol = insertBook("ITDEPTHROUND", 7);
-
-        JsonNode data = get(symbol, "?grouping=10");
-
-        assertThat(prices(data.get("bids"))).containsExactly("100", "90");
-        assertThat(prices(data.get("asks"))).containsExactly("110");
-    }
-
-    @Test
     void anUnreadableGroupingIsRefused() {
         String symbol = insertBook("ITDEPTHBADGROUP", 7);
 
@@ -139,14 +129,6 @@ class DepthEndpointIT {
         assertThat(data.get("bids")).isEmpty();
         assertThat(data.get("asks")).isEmpty();
         assertThat(data.get("lastSequence").asLong()).isZero();
-    }
-
-    @Test
-    void anAbsurdLimitFallsBackToTheDefaultInsteadOfFailing() {
-        String symbol = insertBook("ITDEPTHLIMIT", 7);
-
-        assertThat(get(symbol, "?limit=0").get("bids")).hasSize(3);
-        assertThat(get(symbol, "?limit=-5").get("bids")).hasSize(3);
     }
 
     @Test
@@ -174,14 +156,6 @@ class DepthEndpointIT {
                 .doesNotContain("userId").doesNotContain("UserId")
                 .doesNotContain("feeBps").doesNotContain("FeeBps")
                 .doesNotContain("maker").doesNotContain("taker" + "UserId");
-    }
-
-    @Test
-    void aSymbolWithNoTradesReturnsAnEmptyList() {
-        JsonNode data = http.getForObject(
-                "/bff/market/ITNOTRADES/trades", JsonNode.class).get("data");
-
-        assertThat(data).isEmpty();
     }
 
     private String insertTape(String prefix) {

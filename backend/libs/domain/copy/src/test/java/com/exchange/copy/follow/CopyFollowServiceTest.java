@@ -46,6 +46,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 
 class CopyFollowServiceTest {
@@ -207,7 +208,9 @@ class CopyFollowServiceTest {
 
         Mockito.verify(transfers).transfer(in, FOLLOWER, ACCOUNT, USDT, 50 * ONE, FOLLOWER);
         Mockito.verify(transfers).transfer(out, ACCOUNT, FOLLOWER, USDT, 200 * ONE, FOLLOWER);
-        Mockito.inOrder(shares, transfers).verify(shares).settle(followId, ShareTrigger.WITHDRAWAL, null);
+        InOrder shareThenWithdrawal = Mockito.inOrder(shares, transfers);
+        shareThenWithdrawal.verify(shares).settle(followId, ShareTrigger.WITHDRAWAL, null);
+        shareThenWithdrawal.verify(transfers).transfer(out, ACCOUNT, FOLLOWER, USDT, 200 * ONE, FOLLOWER);
         Mockito.verify(shares, Mockito.never()).settle(eq(followId), eq(ShareTrigger.CLOSE), any());
         assertThatThrownBy(() -> service.removeFunds(FOLLOWER, followId, Ulid.randomUuid(), 201 * ONE))
                 .as("300 less 201 is under the 100 a fixed ratio needs")

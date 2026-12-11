@@ -190,7 +190,7 @@ class WhaleSettlementIT {
                         .toList();
         consumer.assign(partitions);
         consumer.seekToEnd(partitions);
-        consumer.poll(Duration.ofMillis(200));
+        partitions.forEach(consumer::position);
         return consumer;
     }
 

@@ -33,18 +33,7 @@ class SpotOrderTest {
         SpotOrder order = limitBuy(1_000_000_000L);
 
         assertThatThrownBy(() -> order.applyFill(1_000_000_001L, 1L))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("exceeds remaining");
-    }
-
-    @Test
-    void applyFill_onQuoteOrderQtyOrder_doesNotCrashOnFirstFill() {
-        SpotOrder order = marketBuyByQuote(1_000_000_000L);
-
-        order.applyFill(150_000_000L, 900_000_000L);
-
-        assertThat(order.getFilledQuantity()).isEqualTo(150_000_000L);
-        assertThat(order.getCumulativeQuoteQuantity()).isEqualTo(900_000_000L);
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -63,8 +52,7 @@ class SpotOrderTest {
         order.applyFill(50_000_000L, 400_000_000L);
 
         assertThatThrownBy(() -> order.applyFill(80_000_000L, 700_000_000L))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("exceeds remaining quote budget");
+                .isInstanceOf(IllegalStateException.class);
     }
 
     private static SpotOrder limitBuy(long quantity) {

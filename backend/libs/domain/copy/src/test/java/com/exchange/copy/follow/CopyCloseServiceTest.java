@@ -48,6 +48,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 
 class CopyCloseServiceTest {
@@ -182,8 +183,9 @@ class CopyCloseServiceTest {
         Mockito.verify(transfers, Mockito.never()).transfer(any(), any(), any(), eq(BTC), anyLong(), any());
         assertThat(follow.getStatus()).isEqualTo(FollowStatus.CLOSED);
         assertThat(follow.getClosedAt()).isNotNull();
-        Mockito.inOrder(shares, transfers).verify(shares).settle(followId, ShareTrigger.CLOSE, null);
-        Mockito.inOrder(shares, transfers).verify(transfers).transfer(any(), eq(ACCOUNT), eq(FOLLOWER), eq(USDT), anyLong(), any());
+        InOrder shareThenReturn = Mockito.inOrder(shares, transfers);
+        shareThenReturn.verify(shares).settle(followId, ShareTrigger.CLOSE, null);
+        shareThenReturn.verify(transfers).transfer(any(), eq(ACCOUNT), eq(FOLLOWER), eq(USDT), anyLong(), any());
     }
 
     @Test

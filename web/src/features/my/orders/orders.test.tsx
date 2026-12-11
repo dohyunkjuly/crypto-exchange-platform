@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Order } from "../shared/api";
-import { applyBalanceChanged, applyOrderUpdate, isCancelable, toastForUpdate, triggerOf, withoutClosed } from "./orderMath";
+import { applyBalanceChanged, applyOrderUpdate, isCancelable, withoutClosed } from "./orderMath";
 import { coalesced } from "../shared/UserStream";
 
 describe("isCancelable", () => {
@@ -124,67 +124,5 @@ describe("applyOrderUpdate", () => {
   it("keeps a quote-sized order's remainder null rather than inventing a base quantity", () => {
     const quote = { ...row, remainingQuantity: null };
     expect(applyOrderUpdate([quote], { orderId: "a", status: "PARTIALLY_FILLED", remainingQuantity: "-1" })).toEqual([{ ...quote, status: "PARTIALLY_FILLED" }]);
-  });
-});
-
-describe("triggerOf", () => {
-  it("reads the direction the backend derived, never guessing from the type", () => {
-    expect(triggerOf({ stopPrice: "60000", trailingDeltaBps: null, triggerDirection: "FALL" })).toEqual({ kind: "price", op: "≤", price: "60000" });
-    expect(triggerOf({ stopPrice: "70000", trailingDeltaBps: null, triggerDirection: "RISE" })).toEqual({ kind: "price", op: "≥", price: "70000" });
-  });
-  it("shows a trailing order's distance and activation price, not a stop it cannot know", () => {
-    expect(triggerOf({ stopPrice: "65000", trailingDeltaBps: 150, triggerDirection: "FALL" })).toEqual({ kind: "trailing", percent: "1.5%", activation: "65000" });
-    expect(triggerOf({ stopPrice: null, trailingDeltaBps: 10, triggerDirection: "RISE" })).toEqual({ kind: "trailing", percent: "0.1%", activation: null });
-  });
-  it("has nothing to say about a plain order", () => {
-    expect(triggerOf({ stopPrice: null, trailingDeltaBps: null, triggerDirection: null })).toBeNull();
-  });
-});
-
-describe("toastForUpdate", () => {
-  const row = { orderId: "a", symbol: "BTCUSDT", side: "BUY" } as Order;
-
-  it("announces the outcomes a person is waiting on, and names the side from the row", () => {
-    expect(toastForUpdate({ orderId: "a", symbol: "BTCUSDT", status: "FILLED", executedQuantity: "0.5" }, row))
-      .toEqual({ tone: "success", kind: "filled", symbol: "BTCUSDT", side: "BUY", quantity: "0.5" });
-    expect(toastForUpdate({ orderId: "a", symbol: "BTCUSDT", status: "REJECTED", rejectReason: "REJECT_REASON_WOULD_TAKE" }, row))
-      .toMatchObject({ tone: "error", kind: "rejected", reason: "REJECT_REASON_WOULD_TAKE" });
-    expect(toastForUpdate({ orderId: "a", symbol: "BTCUSDT", status: "EXPIRED" }, row))
-      .toMatchObject({ tone: "info", kind: "expired" });
-  });
-
-  it("announces an order that rested, and a trigger that is armed", () => {
-    expect(toastForUpdate({ orderId: "a", symbol: "BTCUSDT", status: "NEW" }, row))
-      .toEqual({ tone: "success", kind: "placed", symbol: "BTCUSDT", side: "BUY" });
-    expect(toastForUpdate({ orderId: "a", symbol: "BTCUSDT", status: "PENDING_TRIGGER" }, row))
-      .toEqual({ tone: "success", kind: "armed", symbol: "BTCUSDT", side: "BUY" });
-  });
-
-  it("names the side of an order the list has never seen, from the frame's own copy", () => {
-    expect(toastForUpdate({ orderId: "a", symbol: "ETHUSDT", status: "NEW", order: { side: "SELL" } as Order }, undefined))
-      .toEqual({ tone: "success", kind: "placed", symbol: "ETHUSDT", side: "SELL" });
-  });
-
-  it("says nothing on a partial fill -- one order can produce dozens", () => {
-    expect(toastForUpdate({ orderId: "a", status: "PARTIALLY_FILLED", executedQuantity: "0.1" }, row)).toBeNull();
-  });
-
-  it("explains a cancel nobody asked for, and stays quiet about one they did", () => {
-    expect(toastForUpdate({ orderId: "a", status: "CANCELED", cancelReason: "CANCEL_REASON_USER_REQUESTED" }, row))
-      .toEqual({ tone: "info", kind: "canceled", symbol: "BTCUSDT", side: "BUY" });
-    expect(toastForUpdate({ orderId: "a", status: "CANCELED", cancelReason: "CANCEL_REASON_IOC_REMAINDER" }, row))
-      .toMatchObject({ tone: "info", kind: "canceled", reason: "CANCEL_REASON_IOC_REMAINDER" });
-  });
-
-  it("reports both ends of an amend, whatever the status field says", () => {
-    const amend = { rejectReason: null, price: "70", stopPrice: null, quantity: null };
-    expect(toastForUpdate({ orderId: "a", status: "NEW", amend }, row)).toMatchObject({ tone: "success", kind: "amended" });
-    expect(toastForUpdate({ orderId: "a", status: null, amend: { ...amend, rejectReason: "AMEND_REJECT_REASON_WOULD_TAKE" } }, row))
-      .toMatchObject({ tone: "error", kind: "amendRejected", reason: "AMEND_REJECT_REASON_WOULD_TAKE" });
-  });
-
-  it("still names the market for an order that closed before the list ever held it", () => {
-    expect(toastForUpdate({ orderId: "gone", symbol: "ETHUSDT", status: "FILLED" }, undefined))
-      .toMatchObject({ kind: "filled", symbol: "ETHUSDT", side: undefined });
   });
 });

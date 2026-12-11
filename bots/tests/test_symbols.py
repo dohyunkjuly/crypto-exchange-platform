@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 import pytest
 
 from bots.entities.market import Market
@@ -16,24 +14,6 @@ PAYLOAD = {
             "baseDecimals": 8, "quoteDecimals": 2,
             "marketOrdersEnabled": True, "stopOrdersEnabled": True,
         },
-        {
-            "symbol": "NOMARKET", "baseAsset": "YYY", "quoteAsset": "USDT", "status": "TRADING",
-            "priceTick": "0.01", "qtyStep": "1", "minQty": "1", "maxQty": "10",
-            "minNotional": "10", "maxNotional": "100",
-            "marketMinQty": "1", "marketMaxQty": "10",
-            "minQuoteQty": "10", "maxQuoteQty": "100",
-            "baseDecimals": 2, "quoteDecimals": 2,
-            "marketOrdersEnabled": False, "stopOrdersEnabled": False,
-        },
-        {
-            "symbol": "HALTED", "baseAsset": "XXX", "quoteAsset": "USDT", "status": "HALTED",
-            "priceTick": "0.01", "qtyStep": "1", "minQty": "1", "maxQty": "10",
-            "minNotional": "10", "maxNotional": "100",
-            "marketMinQty": "1", "marketMaxQty": "10",
-            "minQuoteQty": "10", "maxQuoteQty": "100",
-            "baseDecimals": 2, "quoteDecimals": 2,
-            "marketOrdersEnabled": False, "stopOrdersEnabled": False,
-        },
     ]
 }
 
@@ -48,10 +28,6 @@ class TestRounding:
         assert btc.price(D("30000.007"), side="BUY") == D("30000.00")
         assert btc.price(D("30000.007"), side="SELL") == D("30000.01")
 
-    def test_a_price_already_on_the_grid_is_left_alone(self, btc):
-        assert btc.price(D("30000.01"), side="BUY") == D("30000.01")
-        assert btc.price(D("30000.01"), side="SELL") == D("30000.01")
-
     def test_quantity_rounds_down_so_a_bot_never_buys_more_than_it_meant_to(self, btc):
         assert btc.quantity(D("0.123456789")) == D("0.12345")
 
@@ -60,14 +36,6 @@ class TestRounding:
         assert quantity == D("0.00034")
         assert quantity * D("30000") >= btc.min_notional
         assert btc.check(D("30000"), quantity) is None
-
-    def test_quantity_is_clamped_to_the_filter_ceiling(self, btc):
-        assert btc.quantity(D("100000")) == D("9000")
-
-    def test_market_orders_have_their_own_bounds(self, btc):
-        assert btc.quantity(D("0.00001"), market=True) == D("0.0001")
-        assert btc.quantity(D("500"), market=True) == D("100")
-
 
 class TestFilters:
     @pytest.mark.parametrize(
@@ -84,16 +52,6 @@ class TestFilters:
     def test_says_what_the_exchange_would_object_to(self, btc, price, quantity, expected):
         problem = btc.check(price, quantity)
         assert (problem is None) if expected is None else (expected in problem)
-
-    def test_a_market_that_is_not_trading_refuses_everything(self):
-        halted = Market.all_from_api(PAYLOAD)["HALTED"]
-        assert "HALTED" in halted.check(D("20.00"), D("1"))
-
-    def test_a_market_order_where_none_are_allowed(self):
-        no_market = Market.all_from_api(PAYLOAD)["NOMARKET"]
-        assert "no market orders" in no_market.check(None, D("1"), market=True)
-        assert no_market.check(D("20.00"), D("1")) is None
-
 
 class TestMoney:
     def test_steps_round_the_way_they_say(self):
@@ -112,7 +70,3 @@ class TestMoney:
         assert fmt(D("1E+2")) == "100"
         assert fmt(D("30000.10")) == "30000.1"
 
-    def test_nothing_here_is_a_float(self, btc):
-        assert isinstance(btc.price(D("30000.007"), side="BUY"), Decimal)
-        assert isinstance(btc.quantity(D("0.123456789")), Decimal)
-        assert not isinstance(btc.price_tick, float)

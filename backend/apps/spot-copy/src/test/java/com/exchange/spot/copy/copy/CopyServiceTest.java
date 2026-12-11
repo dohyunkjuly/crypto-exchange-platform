@@ -123,11 +123,12 @@ class CopyServiceTest {
         java.util.concurrent.atomic.AtomicInteger inFlight = new java.util.concurrent.atomic.AtomicInteger();
         java.util.concurrent.atomic.AtomicInteger mostAtOnce = new java.util.concurrent.atomic.AtomicInteger();
         List<Long> started = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        java.util.concurrent.CyclicBarrier wave = new java.util.concurrent.CyclicBarrier(CopyService.PARALLELISM);
         Mockito.when(orderService.placeCopyOrder(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenAnswer(call -> {
                     started.add(call.getArgument(0));
                     mostAtOnce.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
-                    Thread.sleep(5);
+                    wave.await(30, java.util.concurrent.TimeUnit.SECONDS);
                     OrderDetail made = new OrderDetail(order, call.getArgument(2));
                     ((Consumer<OrderDetail>) call.getArgument(8)).accept(made);
                     inFlight.decrementAndGet();

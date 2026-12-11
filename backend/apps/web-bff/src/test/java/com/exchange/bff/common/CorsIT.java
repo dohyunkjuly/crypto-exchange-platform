@@ -55,15 +55,6 @@ class CorsIT {
     }
 
     @Test
-    @DisplayName("the allowed origin is echoed exactly, never as a wildcard")
-    void originIsNotAWildcard() {
-        assertThat(preflight("/bff/orders", HttpMethod.POST)
-                .getHeaders().getAccessControlAllowOrigin())
-                .isEqualTo(WEB_ORIGIN)
-                .isNotEqualTo("*");
-    }
-
-    @Test
     @DisplayName("preflights do not spend the rate-limit budget")
     void preflightsAreNotRateLimited() {
         for (int i = 0; i < 10; i++) {

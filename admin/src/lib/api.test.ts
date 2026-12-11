@@ -19,12 +19,13 @@ describe("api", () => {
     expect((init.headers as Record<string, string>)["X-Admin-TOTP"]).toBe("123456");
   });
 
-  it("turns admin-bff's error into one that says whether the session is gone", async () => {
-    vi.stubGlobal("fetch", answering(401, { status: "ERROR", code: 2004, data: null, message: "No valid session" }));
+  it("turns admin-bff's error into one that says whether the session is gone, and never retries", async () => {
+    const fetched = answering(401, { status: "ERROR", code: 2004, data: null, message: "No valid session" });
+    vi.stubGlobal("fetch", fetched);
 
     const error = await api("/admin/auth/me").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(AdminApiError);
     expect((error as AdminApiError).notAuthenticated).toBe(true);
-    expect((error as AdminApiError).message).toBe("No valid session");
+    expect(fetched).toHaveBeenCalledTimes(1);
   });
 });

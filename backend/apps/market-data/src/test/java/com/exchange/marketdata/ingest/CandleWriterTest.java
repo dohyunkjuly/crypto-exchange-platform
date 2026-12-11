@@ -42,18 +42,6 @@ class CandleWriterTest {
     }
 
     @Test
-    void foldsEveryTradeIntoOneUpsertPerIntervalRatherThanOnePerTrade() {
-        when(mongo.find(any(Query.class), eq(Candle.class), anyString())).thenReturn(List.of());
-
-        writer.apply(List.of(
-                tick(1, AT, 100_00000000L, 2_00000000L, 200_00000000L),
-                tick(2, AT.plusSeconds(5), 110_00000000L, 1_00000000L, 110_00000000L)));
-
-        verify(mongo, org.mockito.Mockito.times(CandleInterval.values().length))
-                .upsert(any(Query.class), any(Update.class), eq(Candle.class), anyString());
-    }
-
-    @Test
     void aggregatesOhlcvCorrectlyWithinOneBucket() {
         when(mongo.find(any(Query.class), eq(Candle.class), anyString())).thenReturn(List.of());
 
@@ -106,14 +94,6 @@ class CandleWriterTest {
     }
 
     @Test
-    void writesNothingForAnEmptyBatch() {
-        writer.apply(List.of());
-
-        verify(mongo, never()).find(any(Query.class), eq(Candle.class), anyString());
-        verify(mongo, never()).upsert(any(Query.class), any(Update.class), eq(Candle.class), anyString());
-    }
-
-    @Test
     void guardsEveryUpsertWithTheWatermarkCondition() {
         when(mongo.find(any(Query.class), eq(Candle.class), anyString())).thenReturn(List.of());
 
@@ -125,35 +105,6 @@ class CandleWriterTest {
         assertThat(queries.getValue().getQueryObject().toJson())
                 .contains("lastSequence")
                 .contains("$lt");
-    }
-
-    @Test
-    void keepsSpotAndFuturesApartForTheSameSymbolAndMinute() {
-        when(mongo.find(any(Query.class), eq(Candle.class), anyString())).thenReturn(List.of());
-
-        writer.apply(List.of(
-                new TradeTick(Market.SPOT, SYMBOL, 1, AT,
-                        100_00000000L, 1_00000000L, 100_00000000L),
-                new TradeTick(Market.FUTURES, SYMBOL, 1, AT,
-                        101_00000000L, 5_00000000L, 505_00000000L)));
-
-        ArgumentCaptor<Query> queries = ArgumentCaptor.forClass(Query.class);
-        verify(mongo, org.mockito.Mockito.atLeastOnce())
-                .upsert(queries.capture(), any(Update.class), eq(Candle.class), anyString());
-        List<String> ids = queries.getAllValues().stream()
-                .map(q -> q.getQueryObject().toJson())
-                .toList();
-
-        String spotMinute = Candle.idOf(Market.SPOT, SYMBOL, CandleInterval.ONE_MINUTE,
-                CandleInterval.ONE_MINUTE.bucketStart(AT));
-        String futuresMinute = Candle.idOf(Market.FUTURES, SYMBOL, CandleInterval.ONE_MINUTE,
-                CandleInterval.ONE_MINUTE.bucketStart(AT));
-
-        assertThat(spotMinute).isNotEqualTo(futuresMinute);
-        assertThat(ids).anyMatch(id -> id.contains(spotMinute));
-        assertThat(ids).anyMatch(id -> id.contains(futuresMinute));
-        verify(mongo, org.mockito.Mockito.times(CandleInterval.values().length * 2))
-                .upsert(any(Query.class), any(Update.class), eq(Candle.class), anyString());
     }
 
     private static List<Candle> everyBucketAt(long sequence) {

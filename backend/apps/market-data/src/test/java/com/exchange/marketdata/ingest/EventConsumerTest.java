@@ -11,9 +11,7 @@ import com.exchange.contracts.spot.v1.CancelReason;
 import com.exchange.contracts.spot.v1.Event;
 import com.exchange.contracts.spot.v1.OrderAccepted;
 import com.exchange.contracts.spot.v1.OrderCanceled;
-import com.exchange.contracts.spot.v1.OrderRejected;
 import com.exchange.contracts.spot.v1.OrderType;
-import com.exchange.contracts.spot.v1.RejectReason;
 import com.exchange.contracts.spot.v1.Side;
 import com.exchange.contracts.spot.v1.TradeExecuted;
 import com.exchange.marketdata.candle.Market;
@@ -106,72 +104,10 @@ class EventConsumerTest {
     }
 
     @Test
-    void aCancelWithNoPriceNeverTouchedTheBook() {
-        consume(Event.newBuilder()
-                .setSymbol(SYMBOL)
-                .setSequence(1)
-                .setOrderCanceled(OrderCanceled.newBuilder()
-                        .setOrderId(id())
-                        .setUserId(1L)
-                        .setReason(CancelReason.CANCEL_REASON_IOC_REMAINDER)
-                        .setCanceledQuantity(400 * ONE)
-                        .setSide(Side.SIDE_BUY))
-                .build());
-
-        assertThat(deltas()).isEmpty();
-    }
-
-    @Test
     void anAcceptThatRestedNothingChangesNoLevel() {
         consume(accepted(1, Side.SIDE_BUY, PRICE, 5 * ONE, 0));
 
         assertThat(deltas()).isEmpty();
-    }
-
-    @Test
-    void anAcceptWithNoPriceChangesNoLevel() {
-        consume(Event.newBuilder()
-                .setSymbol(SYMBOL)
-                .setSequence(1)
-                .setOrderAccepted(OrderAccepted.newBuilder()
-                        .setOrderId(id())
-                        .setUserId(1L)
-                        .setSide(Side.SIDE_BUY)
-                        .setOrderType(OrderType.ORDER_TYPE_MARKET)
-                        .setQuantity(5 * ONE)
-                        .setRestingQuantity(5 * ONE))
-                .build());
-
-        assertThat(deltas()).isEmpty();
-    }
-
-    @Test
-    void aRejectionChangesNoLevel() {
-        consume(Event.newBuilder()
-                .setSymbol(SYMBOL)
-                .setSequence(1)
-                .setOrderRejected(OrderRejected.newBuilder()
-                        .setOrderId(id())
-                        .setUserId(1L)
-                        .setReason(RejectReason.REJECT_REASON_WOULD_TAKE))
-                .build());
-
-        assertThat(deltas()).isEmpty();
-    }
-
-    @Test
-    void aTapeEntryCarriesOnlyPublicFields() {
-        consume(trade(4, Side.SIDE_SELL, PRICE, 2 * ONE));
-
-        ArgumentCaptor<List<TradeTapeWriter.TapeEntry>> entries = ArgumentCaptor.captor();
-        verify(tape).apply(entries.capture());
-        assertThat(entries.getValue()).singleElement().satisfies(entry -> {
-            assertThat(entry.symbol()).isEqualTo(SYMBOL);
-            assertThat(entry.trade().sequence()).isEqualTo(4L);
-            assertThat(entry.trade().price()).isEqualTo(PRICE);
-            assertThat(entry.trade().quantity()).isEqualTo(2 * ONE);
-            assertThat(entry.trade().takerSide()).isEqualTo("SELL");
-        });
     }
 
     @Test

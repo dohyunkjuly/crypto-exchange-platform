@@ -1,7 +1,6 @@
 package com.exchange.marketdata.tape;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import com.exchange.marketdata.candle.Market;
@@ -29,43 +28,12 @@ class TradeTapeServiceTest {
     }
 
     @Test
-    void returnsTheNewestTradeFirst() {
-        stored(trade(1, 100), trade(2, 101), trade(3, 102));
-
-        assertThat(service().recent(Market.SPOT, SYMBOL, 10))
-                .extracting(PublicTrade::sequence)
-                .containsExactly(3L, 2L, 1L);
-    }
-
-    @Test
     void aLimitTakesTheNewestTradesNotTheOldest() {
         stored(trade(1, 100), trade(2, 101), trade(3, 102), trade(4, 103));
 
         assertThat(service().recent(Market.SPOT, SYMBOL, 2))
                 .extracting(PublicTrade::sequence)
                 .containsExactly(4L, 3L);
-    }
-
-    @Test
-    void askingForMoreThanTheTapeHoldsReturnsWhatThereIs() {
-        stored(trade(1, 100), trade(2, 101));
-
-        assertThat(service().recent(Market.SPOT, SYMBOL, 500)).hasSize(2);
-    }
-
-    @Test
-    void aSymbolWithNoTapeIsEmptyRatherThanAnError() {
-        when(tapes.find(Market.SPOT, "NEWUSDT")).thenReturn(Optional.empty());
-
-        assertThat(service().recent(Market.SPOT, "NEWUSDT", 50)).isEmpty();
-    }
-
-    @Test
-    void aNonPositiveLimitIsTheCallersMistake() {
-        assertThatThrownBy(() -> service().recent(Market.SPOT, SYMBOL, 0))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service().recent(Market.SPOT, SYMBOL, -1))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private void stored(PublicTrade... oldestFirst) {

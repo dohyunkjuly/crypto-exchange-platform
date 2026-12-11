@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -48,7 +47,6 @@ class DepthUpdateWsIT {
     @LocalServerPort private int port;
     @Autowired private ObjectMapper json;
     @Autowired private KafkaTemplate<String, byte[]> kafka;
-    @Autowired private KafkaListenerEndpointRegistry listeners;
 
     private WebSocketSession session;
     private final BlockingQueue<String> received = new LinkedBlockingQueue<>();
@@ -74,17 +72,29 @@ class DepthUpdateWsIT {
     @DisplayName("two changes in one window arrive as one frame: pairs, absolute sizes, the sequence range")
     void changesArriveBatched() throws Exception {
         String symbol = "DUP" + (System.nanoTime() % 1_000_000);
+        String probe = symbol + "P";
         session.sendMessage(new TextMessage(json.writeValueAsString(
                 Map.of("id", 1, "action", "subscribe", "channel", "depthUpdate", "symbol", symbol))));
         assertThat(await("subscribed").get("data").get("channel").asText()).isEqualTo("depthUpdate");
-        awaitPartitionAssignment();
+        session.sendMessage(new TextMessage(json.writeValueAsString(
+                Map.of("id", 2, "action", "subscribe", "channel", "depthUpdate", "symbol", probe))));
+        await("subscribed");
+
+        JsonNode live = null;
+        for (int attempt = 0; attempt < 60 && live == null; attempt++) {
+            kafka.send(Topics.SPOT_DEPTH, symbol, DepthLevelChanged.newBuilder().setSymbol(probe).setSequence(1)
+                    .setSide(Side.SIDE_BUY).setPrice(1_00000000L).setQuantity(1_00000000L).build().toByteArray()).get(10, TimeUnit.SECONDS);
+            live = awaitDepthUpdate(probe, 1);
+        }
+        assertThat(live).as("the depth consumer never delivered a change").isNotNull();
 
         kafka.send(Topics.SPOT_DEPTH, symbol, DepthLevelChanged.newBuilder().setSymbol(symbol).setSequence(7)
                 .setSide(Side.SIDE_BUY).setPrice(100_00000000L).setQuantity(2_00000000L).build().toByteArray()).get(10, TimeUnit.SECONDS);
         kafka.send(Topics.SPOT_DEPTH, symbol, DepthLevelChanged.newBuilder().setSymbol(symbol).setSequence(8)
                 .setSide(Side.SIDE_SELL).setPrice(101_00000000L).setQuantity(0).build().toByteArray()).get(10, TimeUnit.SECONDS);
 
-        JsonNode frame = await("depthUpdate");
+        JsonNode frame = awaitDepthUpdate(symbol, 10);
+        assertThat(frame).as("no depthUpdate frame arrived").isNotNull();
         JsonNode data = frame.get("data");
         assertThat(data.get("symbol").asText()).isEqualTo(symbol);
         assertThat(data.get("firstSequence").asLong()).isEqualTo(7);
@@ -92,7 +102,9 @@ class DepthUpdateWsIT {
         assertThat(data.get("bids").get(0).get(1).asText()).isEqualTo("2");
         JsonNode asks = data.get("asks");
         if (asks.isEmpty()) {
-            asks = await("depthUpdate").get("data").get("asks");
+            JsonNode next = awaitDepthUpdate(symbol, 10);
+            assertThat(next).as("no second depthUpdate frame arrived").isNotNull();
+            asks = next.get("data").get("asks");
         }
         assertThat(asks.get(0).get(1).asText()).isEqualTo("0");
     }
@@ -111,17 +123,19 @@ class DepthUpdateWsIT {
         throw new AssertionError("no " + type + " frame arrived");
     }
 
-    private void awaitPartitionAssignment() throws Exception {
-        for (int i = 0; i < 100; i++) {
-            boolean assigned = listeners.getListenerContainers().stream()
-                    .filter(c -> c.getGroupId() != null && c.getGroupId().contains("-depth-"))
-                    .anyMatch(c -> c.getAssignedPartitions() != null && !c.getAssignedPartitions().isEmpty());
-            if (assigned) {
-                Thread.sleep(500);
-                return;
+    private JsonNode awaitDepthUpdate(String symbol, long seconds) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+        for (long left = deadline - System.nanoTime(); left > 0; left = deadline - System.nanoTime()) {
+            String payload = received.poll(left, TimeUnit.NANOSECONDS);
+            if (payload == null) {
+                return null;
             }
-            Thread.sleep(300);
+            JsonNode frame = json.readTree(payload);
+            if ("depthUpdate".equals(frame.path("type").asText())
+                    && symbol.equals(frame.path("data").path("symbol").asText())) {
+                return frame;
+            }
         }
-        throw new AssertionError("the depth consumer never got a partition");
+        return null;
     }
 }

@@ -83,14 +83,15 @@ class FeeTierIT {
                 long stranger = System.nanoTime();
                 userIds.add(stranger);
 
-                LocalDate yesterday = LocalDate.now(ZoneOffset.UTC).minusDays(1);
+                Instant now = Instant.now();
+                LocalDate yesterday = LocalDate.ofInstant(now, ZoneOffset.UTC).minusDays(1);
                 Instant noon = yesterday.atStartOfDay(ZoneOffset.UTC).plusSeconds(12 * 3600).toInstant();
                 trades.save(trade(baseUsdt, ONE, 600_000 * ONE, sub.getId(), stranger, 1, noon));
                 trades.save(trade(quoteUsdt, 2 * ONE, ONE, stranger, stranger + 1, 1, noon.plusSeconds(1)));
                 trades.save(trade(baseQuote, ONE, 250_000 * ONE, stranger + 1, master.getId(), 1, noon.plusSeconds(2)));
 
                 FeeTierJobs jobs = ctx.getBean(FeeTierJobs.class);
-                jobs.run(Instant.now());
+                jobs.run(now);
 
                 UserFeeTier placed = tiers.findByUserIdAndProduct(master.getId(), FeeProduct.SPOT).orElseThrow();
                 assertThat(placed.getTierLevel()).as("600,000 + 500,000 crosses the seeded VIP 1 at 1,000,000").isEqualTo(1);
@@ -101,7 +102,7 @@ class FeeTierIT {
                 assertThat(strangers.getTierLevel()).isZero();
                 assertThat(strangers.getVolume30d()).isEqualTo(600_002 * ONE);
 
-                jobs.run(Instant.now());
+                jobs.run(now);
                 List<UserDailyVolume> subDays = volumes.findAll().stream()
                         .filter(v -> v.getUserId().equals(userIds.get(1))).toList();
                 assertThat(subDays).as("a rerun rewrites the day, it does not add to it").hasSize(1);

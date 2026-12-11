@@ -161,7 +161,9 @@ class CandleBuildingIT {
             assertThat(volumeAfterFirst).isEqualTo(4_00000000L);
 
             publish(symbol, batch);
-            Thread.sleep(3_000);
+            Instant nextMinute = at.plusSeconds(60);
+            publish(symbol, List.of(trade(3, nextMinute, PRICE, QUANTITY, QUOTE_QUANTITY)));
+            await(() -> oneMinute(candles, symbol, nextMinute).isPresent());
 
             Candle after = oneMinute(candles, symbol, at).orElseThrow();
             assertThat(after.getVolume()).isEqualTo(volumeAfterFirst);

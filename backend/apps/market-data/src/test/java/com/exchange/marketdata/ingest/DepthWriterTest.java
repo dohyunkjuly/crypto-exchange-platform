@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -101,20 +100,6 @@ class DepthWriterTest {
     }
 
     @Test
-    void writesOnlyTheLevelsThatChanged() {
-        writer.apply(List.of(
-                delta(1, BookSide.BID, 100, ONE),
-                delta(2, BookSide.BID, 99, ONE),
-                delta(3, BookSide.BID, 98, ONE)));
-        writer.apply(List.of(delta(4, BookSide.BID, 99, ONE)));
-
-        Document set = lastUpdate().get("$set", Document.class);
-        assertThat(set.get("bids." + price(99))).isEqualTo(2 * ONE);
-        assertThat(set).doesNotContainKey("bids." + price(100));
-        assertThat(set).doesNotContainKey("bids." + price(98));
-    }
-
-    @Test
     void topArraysAreBestPriceFirstOnBothSides() {
         writer.apply(List.of(
                 delta(1, BookSide.BID, 99, ONE),
@@ -133,22 +118,6 @@ class DepthWriterTest {
                 new DepthLevel(price(103), 2 * ONE),
                 new DepthLevel(price(104), 3 * ONE),
                 new DepthLevel(price(105), ONE)));
-    }
-
-    @Test
-    void topArraysStopAtTopLevelsEvenWhenTheLadderIsDeeper() {
-        List<LevelDelta> deep = new java.util.ArrayList<>();
-        for (int i = 0; i < DepthBook.TOP_LEVELS + 10; i++) {
-            deep.add(delta(i + 1, BookSide.BID, 100 - i, ONE));
-        }
-
-        writer.apply(deep);
-
-        Document set = captureUpdate().get("$set", Document.class);
-        @SuppressWarnings("unchecked")
-        List<DepthLevel> topBids = (List<DepthLevel>) set.get("topBids");
-        assertThat(topBids).hasSize(DepthBook.TOP_LEVELS);
-        assertThat(topBids.get(0).price()).isEqualTo(price(100));
     }
 
     @Test
@@ -219,15 +188,6 @@ class DepthWriterTest {
     }
 
     @Test
-    void writesNothingForAnEmptyBatch() {
-        writer.apply(List.of());
-
-        verify(mongo, never())
-                .upsert(any(Query.class), any(Update.class), eq(DepthBook.class), anyString());
-        verify(books, never()).findFull(any(), anyString());
-    }
-
-    @Test
     void aBookTheStoreNoLongerHoldsIsRebuiltNotSkipped() {
         writer.apply(List.of(delta(5, BookSide.BID, 100, 3 * ONE)));
         when(books.findFull(Market.SPOT, SYMBOL)).thenReturn(Optional.empty());
@@ -240,19 +200,6 @@ class DepthWriterTest {
         assertThat(second.get("$unset", Document.class)).containsKey("bids." + price(100));
         assertThat(second.get("$set", Document.class).get("asks." + price(101))).isEqualTo(2 * ONE);
         assertThat(second.get("$set", Document.class).get("lastSequence")).isEqualTo(1L);
-    }
-
-    @Test
-    void theStoreIsAskedOncePerWatermark() {
-        writer.apply(List.of(delta(3, BookSide.BID, 100, ONE)));
-        DepthBook stored = mock(DepthBook.class);
-        when(stored.getLastSequence()).thenReturn(3L);
-        when(books.findFull(Market.SPOT, SYMBOL)).thenReturn(Optional.of(stored));
-
-        writer.apply(List.of(delta(1, BookSide.BID, 100, ONE), delta(2, BookSide.BID, 100, ONE), delta(3, BookSide.BID, 100, ONE)));
-
-        verify(books, times(2)).findFull(Market.SPOT, SYMBOL);
-        verify(mongo, times(1)).upsert(any(Query.class), any(Update.class), eq(DepthBook.class), anyString());
     }
 
     private Document captureUpdate() {

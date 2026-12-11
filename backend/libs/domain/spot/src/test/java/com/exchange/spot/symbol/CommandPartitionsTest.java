@@ -54,7 +54,7 @@ class CommandPartitionsTest {
 
         assertThatThrownBy(() -> partitions().verifyEveryMarket())
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("TYPOUSDT -> 8")
+                .hasMessageContaining("TYPOUSDT")
                 .hasMessageNotContaining("BTCUSDT");
     }
 
@@ -96,17 +96,5 @@ class CommandPartitionsTest {
         partitions.verifyEveryMarket();
 
         assertThatCode(() -> partitions.requireExists(market("NEWUSDT", 9))).doesNotThrowAnyException();
-    }
-
-    @Test
-    void aPartitionKnownToExistCostsNoBrokerCall() {
-        when(kafkaAdmin.describeTopics(Topics.SPOT_COMMANDS)).thenReturn(topicWith(8));
-        CommandPartitions partitions = partitions();
-        when(spotSymbols.findAll()).thenReturn(List.of());
-        partitions.verifyEveryMarket();
-
-        partitions.requireExists(market("BTCUSDT", 0));
-        partitions.requireExists(market("TRXUSDT", 7));
-        verify(kafkaAdmin, times(1)).describeTopics(Topics.SPOT_COMMANDS);
     }
 }

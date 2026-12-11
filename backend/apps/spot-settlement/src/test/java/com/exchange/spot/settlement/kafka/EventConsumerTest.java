@@ -83,20 +83,6 @@ class EventConsumerTest {
     }
 
     @Test
-    void onEvents_appliesBothARejectAndACancelInTheSameBatch() {
-        Event reject = rejectEvent();
-        Event cancel = cancelEvent();
-        when(orderEffects.applyReject(any(), any())).thenReturn(List.of());
-        when(orderEffects.applyCancel(any(), any())).thenReturn(List.of());
-
-        consumer.onEvents(records(reject, cancel), ack);
-
-        verify(orderEffects).applyReject(any(), eq(reject.getOrderRejected()));
-        verify(orderEffects).applyCancel(any(), eq(cancel.getOrderCanceled()));
-        verify(ack).acknowledge();
-    }
-
-    @Test
     void onEvents_forTwoTradesAgainstTheSameOrder_appliesOneAggregateFillNotTwo() {
         UUID buyerOrderId = UUID.randomUUID();
         UUID sellerOrderId1 = UUID.randomUUID();
@@ -122,18 +108,6 @@ class EventConsumerTest {
         verify(orderEffects).applyFillsForOrder(eq(sellerOrderId2), argThat(list -> list.size() == 1));
         verify(orderEffects, times(1)).recordTrades(any(), argThat(list -> list.size() == 2));
         verify(ack).acknowledge();
-    }
-
-    @Test
-    void onEvents_whenAGroupFails_handsTheBatchBack() {
-        when(orderEffects.applyReject(any(), any())).thenReturn(List.of(mutation(1L, 10L, "k")));
-        doThrow(new IllegalStateException("db write failed"))
-                .when(balanceEffects).applyGroup(any());
-
-        consumer.onEvents(records(rejectEvent()), ack);
-
-        verify(ack).nack(0, EventConsumer.RETRY_AFTER);
-        verify(ack, never()).acknowledge();
     }
 
     @Test

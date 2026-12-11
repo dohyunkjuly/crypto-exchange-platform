@@ -113,15 +113,15 @@ class DepthBuildingIT {
 
             publish(symbol, batch);
             await(() -> sequenceReached(depth, symbol, 3));
-            Depth first = depth.of(Market.SPOT, symbol, 20).orElseThrow();
 
             publish(symbol, batch);
-            Thread.sleep(3_000);
+            publish(symbol, List.of(accepted(4, Side.SIDE_BUY, 99 * ONE, 2 * ONE)));
+            await(() -> sequenceReached(depth, symbol, 4));
 
             Depth after = depth.of(Market.SPOT, symbol, 20).orElseThrow();
-            assertThat(after.bids()).isEqualTo(first.bids());
-            assertThat(after.asks()).isEqualTo(first.asks());
-            assertThat(after.lastSequence()).isEqualTo(3L);
+            assertThat(after.bids()).containsExactly(
+                    new DepthLevel(100 * ONE, 5 * ONE), new DepthLevel(99 * ONE, 2 * ONE));
+            assertThat(after.asks()).containsExactly(new DepthLevel(101 * ONE, 3 * ONE));
         }
     }
 

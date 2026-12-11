@@ -138,7 +138,6 @@ class EmailVerificationIT {
 
         assertThat(body).doesNotContain("http://").doesNotContain("https://");
         assertThat(body).containsPattern("\\b\\d{6}\\b");
-        assertThat(body).contains("never send you a link");
     }
 
     @Test

@@ -117,11 +117,12 @@ class KlineWsIT {
     @Test
     void theBarBeingDrawnIsNotReportedClosed() throws Exception {
         String symbol = "WSKLINELIVE" + (System.nanoTime() % 1_000_000);
-        insertCandle(symbol, CandleInterval.ONE_MINUTE, openBucket(), 7, 100 * ONE, 105 * ONE);
+        insertCandle(symbol, CandleInterval.ONE_DAY,
+                CandleInterval.ONE_DAY.bucketStart(Instant.now()), 7, 100 * ONE, 105 * ONE);
 
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
         session = connect(received);
-        subscribe(symbol, "1m", received);
+        subscribe(symbol, "1d", received);
 
         assertThat(awaitMessage(received, "kline").get("data").get("closed").asBoolean())
                 .isFalse();
@@ -152,24 +153,23 @@ class KlineWsIT {
         String symbol = "WSKLINEISO" + (System.nanoTime() % 1_000_000);
         Instant minute = openBucket();
         insertCandle(symbol, CandleInterval.ONE_MINUTE, minute, 7, 100 * ONE, 105 * ONE);
-        insertCandle(symbol, CandleInterval.ONE_HOUR,
-                CandleInterval.ONE_HOUR.bucketStart(Instant.now()), 7, 100 * ONE, 900 * ONE);
+        Instant hour = CandleInterval.ONE_HOUR.bucketStart(Instant.now());
+        insertCandle(symbol, CandleInterval.ONE_HOUR, hour, 7, 100 * ONE, 900 * ONE);
 
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
         session = connect(received);
         subscribe(symbol, "1m", received);
         awaitSubscriber(symbol, "1m");
-        Thread.sleep(2_000);
+        updateCandle(symbol, CandleInterval.ONE_HOUR, hour, 8, 950 * ONE);
+        updateCandle(symbol, CandleInterval.ONE_MINUTE, minute, 9, 130 * ONE);
 
         List<String> intervals = new ArrayList<>();
-        String payload;
-        while ((payload = received.poll()) != null) {
-            JsonNode node = json.readTree(payload);
-            if ("kline".equals(node.path("type").asText())) {
-                intervals.add(node.get("data").get("interval").asText());
-            }
-        }
-        assertThat(intervals).isNotEmpty().containsOnly("1m");
+        JsonNode data;
+        do {
+            data = awaitMessage(received, "kline").get("data");
+            intervals.add(data.get("interval").asText());
+        } while (!"130".equals(data.get("close").asText()));
+        assertThat(intervals).containsOnly("1m");
     }
 
     @Test
@@ -183,18 +183,6 @@ class KlineWsIT {
         JsonNode error = awaitMessage(received, "error");
         assertThat(error.get("code").asInt()).isEqualTo(7006);
         assertThat(error.get("id").asInt()).isEqualTo(3);
-    }
-
-    @Test
-    void aRefusedSubscriptionIsNotRecorded() throws Exception {
-        BlockingQueue<String> received = new LinkedBlockingQueue<>();
-        session = connect(received);
-
-        send(Map.of("action", "subscribe", "channel", "kline",
-                "symbol", "BTCUSDT", "interval", ""));
-        awaitMessage(received, "error");
-
-        assertThat(handler.watched(KlineChannel.NAME)).isEmpty();
     }
 
     private static Instant openBucket() {

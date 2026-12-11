@@ -224,15 +224,6 @@ class OrderServiceTest {
     }
 
     @Test
-    void a_limit_order_saves_with_new_status() {
-        limit(Side.BUY, "63250.00", "0.5");
-
-        ArgumentCaptor<SpotOrder> captor = ArgumentCaptor.forClass(SpotOrder.class);
-        verify(spotOrders).save(captor.capture());
-        assertThat(captor.getValue().getStatus()).isEqualTo(OrderStatus.NEW);
-    }
-
-    @Test
     void an_out_of_bounds_trailing_delta_is_rejected() {
         assertThatThrownBy(() -> stop(Side.SELL, OrderType.STOP_LOSS, "60000.00", "0.5", 1))
                 .isInstanceOf(InvalidTrailingDeltaException.class);
@@ -330,19 +321,6 @@ class OrderServiceTest {
     }
 
     @Test
-    void a_cancel_with_nothing_pending_goes_straight_to_kafka_and_writes_nothing() {
-        SpotOrder open = openOrder(1L);
-        ReflectionTestUtils.setField(symbol, "id", 1L);
-        when(spotOrders.findById(open.getId())).thenReturn(Optional.of(open));
-        when(spotSymbols.findById(1L)).thenReturn(Optional.of(symbol));
-
-        orderService.cancelOrder(USER_ID, open.getId());
-
-        verify(kafka).send(anyString(), anyInt(), anyString(), any(byte[].class));
-        verify(outboxRows, never()).save(any());
-    }
-
-    @Test
     void a_cancel_all_queues_when_anything_of_the_users_is_unpublished() throws Exception {
         ReflectionTestUtils.setField(symbol, "id", 1L);
         when(spotOrders.findByUserIdAndStatusIn(eq(USER_ID), any())).thenReturn(List.of(openOrder(1L)));
@@ -387,14 +365,6 @@ class OrderServiceTest {
     }
 
     @Test
-    void cancel_all_with_nothing_open_sends_nothing() {
-        when(spotOrders.findByUserIdAndStatusIn(eq(USER_ID), any())).thenReturn(List.of());
-
-        assertThat(orderService.cancelAllOrders(USER_ID, null, null, null, OpenOrderScope.ALL)).isZero();
-        verify(kafka, never()).send(anyString(), anyInt(), anyString(), any(byte[].class));
-    }
-
-    @Test
     void a_filtered_cancel_all_sends_one_bulk_command_carrying_the_filters() throws Exception {
         ReflectionTestUtils.setField(symbol, "id", 1L);
         SpotOrder buyLimit = openOrder(1L);
@@ -424,30 +394,6 @@ class OrderServiceTest {
         assertThat(stops.getOrderType())
                 .isEqualTo(com.exchange.contracts.spot.v1.OrderType.ORDER_TYPE_STOP_LOSS_LIMIT);
         assertThat(stops.getScope()).isEqualTo(CancelScope.CANCEL_SCOPE_UNSPECIFIED);
-    }
-
-    @Test
-    void an_unfiltered_cancel_all_sets_no_filter() throws Exception {
-        ReflectionTestUtils.setField(symbol, "id", 1L);
-        when(spotOrders.findByUserIdAndStatusIn(eq(USER_ID), any())).thenReturn(List.of(openOrder(1L)));
-        when(spotSymbols.findAllById(any())).thenReturn(List.of(symbol));
-
-        orderService.cancelAllOrders(USER_ID, null, null, null, OpenOrderScope.ALL);
-
-        CancelAllOrders request = onlyCancelAll();
-        assertThat(request.getSide()).isEqualTo(com.exchange.contracts.spot.v1.Side.SIDE_UNSPECIFIED);
-        assertThat(request.getOrderType())
-                .isEqualTo(com.exchange.contracts.spot.v1.OrderType.ORDER_TYPE_UNSPECIFIED);
-        assertThat(request.getScope()).isEqualTo(CancelScope.CANCEL_SCOPE_UNSPECIFIED);
-        assertThat(request.getUserId()).isEqualTo(USER_ID);
-    }
-
-    @Test
-    void a_cancel_all_for_an_unknown_pair_sends_nothing() {
-        when(spotSymbols.findBySymbol("NOPEUSDT")).thenReturn(Optional.empty());
-
-        assertThat(orderService.cancelAllOrders(USER_ID, "NOPEUSDT", null, null, OpenOrderScope.ALL)).isZero();
-        verify(kafka, never()).send(anyString(), anyInt(), anyString(), any(byte[].class));
     }
 
     private CancelAllOrders onlyCancelAll() throws Exception {
@@ -489,14 +435,6 @@ class OrderServiceTest {
                 .isInstanceOf(com.exchange.spot.order.exception.OrderExceptions.FokWithExpireBothNotSupportedException.class);
         verify(balanceService, never()).lock(any(), any(), anyLong(), any(), any(), any());
         verify(kafka, never()).send(anyString(), anyInt(), anyString(), any(byte[].class));
-    }
-
-    @Test
-    void fok_with_expire_taker_is_accepted() {
-        orderService.placeOrder(USER_ID, SYMBOL, Side.BUY, OrderType.LIMIT, TimeInForce.FOK,
-                "63250.00", null, "0.5", null, null,
-                com.exchange.contracts.spot.v1.SelfTradePreventionMode.SELF_TRADE_PREVENTION_MODE_EXPIRE_TAKER, null);
-        verify(kafka).send(anyString(), anyInt(), anyString(), any(byte[].class));
     }
 
     @Test

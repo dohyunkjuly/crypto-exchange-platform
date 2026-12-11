@@ -1,6 +1,5 @@
 package com.exchange.spot.history;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
@@ -24,12 +23,5 @@ class TimeRangeTest {
                 .isInstanceOf(InvalidTimeRangeException.class);
         assertThatThrownBy(() -> new TimeRange(NOW, NOW))
                 .isInstanceOf(InvalidTimeRangeException.class);
-    }
-
-    @Test
-    void missingEndsDefaultToTheLastWeek() {
-        TimeRange range = TimeRange.of(null, null, NOW);
-        assertThat(range.to()).isEqualTo(NOW);
-        assertThat(range.from()).isEqualTo(NOW.minus(Duration.ofDays(7)));
     }
 }

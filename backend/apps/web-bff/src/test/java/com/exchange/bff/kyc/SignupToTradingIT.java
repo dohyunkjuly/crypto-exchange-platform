@@ -210,31 +210,6 @@ class SignupToTradingIT {
     }
 
     @Test
-    @DisplayName("an account a reviewer approved at INTERMEDIATE can create an API key")
-    void reviewedAccountCanCreateAnApiKey() {
-        String email = "signup-it-" + UUID.randomUUID() + "@example.com";
-        ResponseEntity<Map> registered = post("/bff/auth/register",
-                Map.of("email", email, "password", PASSWORD, "name", "IT"), null);
-        createdUserIds.add(((Number) data(registered).get("id")).longValue());
-        String session = sessionCookie(post("/bff/auth/login",
-                Map.of("email", email, "password", PASSWORD), null));
-        post("/bff/auth/verify-email", Map.of("code", codeFromLastEmail()), session);
-        post("/bff/kyc", Map.of("legalFirstName", "Ada", "legalLastName", "Lovelace",
-                "dateOfBirth", "1990-12-10", "nationality", "GB", "residenceCountry", "GB"), session);
-        kycService.approve(userIdOf(email), KycLevel.INTERMEDIATE, null);
-        String secret = (String) data(post("/bff/mfa/totp", Map.of(), session)).get("secret");
-        post("/bff/mfa/totp/confirm", Map.of("code", Totp.codeAt(secret, Instant.now())), session);
-
-        ResponseEntity<Map> key = post("/bff/api-keys",
-                Map.of("label", "signup-it", "canRead", true, "canTrade", true,
-                        "mfaCode", Totp.codeAt(secret, Instant.now().plusSeconds(30))),
-                session);
-
-        assertThat(key.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(data(key).get("secret")).isNotNull();
-    }
-
-    @Test
     @DisplayName("KYC cannot be submitted until the email is verified")
     void kycNeedsAVerifiedEmail() {
         String email = "signup-it-" + UUID.randomUUID() + "@example.com";

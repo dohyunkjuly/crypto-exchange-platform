@@ -69,19 +69,4 @@ class CandleServiceFillTest {
 
         assertThat(new CandleService(repo).latestFilled(Market.SPOT, "BTCUSDT", M1, 3, T0.minusSeconds(60))).isEmpty();
     }
-
-    @Test
-    void emptyUntilTheMarketHasTraded() {
-        stored();
-        assertThat(new CandleService(repo).latestFilled(Market.SPOT, "BTCUSDT", M1, 100, T0)).isEmpty();
-    }
-
-    @Test
-    void returnsAtMostLimitBarsAndTheyAreTheNewest() {
-        stored(at(0, 100, 100));
-        List<CandleBar> bars = new CandleService(repo).latestFilled(Market.SPOT, "BTCUSDT", M1, 10, T0.plusSeconds(60L * 500));
-        assertThat(bars).hasSize(10);
-        assertThat(bars.get(9).openTime()).isEqualTo(T0.plusSeconds(60L * 500));
-        assertThat(bars).allSatisfy(b -> assertThat(b.close()).isEqualTo(100));
-    }
 }

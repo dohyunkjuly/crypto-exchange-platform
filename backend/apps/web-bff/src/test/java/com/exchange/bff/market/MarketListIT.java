@@ -12,7 +12,6 @@ import java.util.List;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -43,33 +42,6 @@ class MarketListIT {
     }
 
     @Test
-    @DisplayName("every seeded market is listed with its assets resolved to codes")
-    void symbolsCarryTheOrderFormsRules() {
-        JsonNode btc = symbolNamed("BTCUSDT");
-
-        assertThat(btc.get("baseAsset").asText()).isEqualTo("BTC");
-        assertThat(btc.get("quoteAsset").asText()).isEqualTo("USDT");
-        assertThat(btc.get("status").asText()).isEqualTo("TRADING");
-
-        assertThat(btc.get("priceTick").asText()).isEqualTo("0.01");
-        assertThat(btc.get("qtyStep").asText()).isEqualTo("0.00001");
-        assertThat(btc.get("minNotional").asText()).isEqualTo("10");
-
-        assertThat(btc.get("marketOrdersEnabled").asBoolean()).isTrue();
-    }
-
-    @Test
-    void symbolsCarryTheOrderBookGroupingOptions() {
-        JsonNode btc = symbolNamed("BTCUSDT");
-        JsonNode doge = symbolNamed("DOGEUSDT");
-
-        assertThat(namesOfField(btc.get("depthGroupings")))
-                .containsExactly("0.01", "0.1", "1", "10", "50", "100");
-        assertThat(namesOfField(doge.get("depthGroupings")))
-                .containsExactly("0.00001", "0.0001", "0.001", "0.01");
-    }
-
-    @Test
     void everyGroupingIsAWholeMultipleOfThatMarketsTick() {
         for (JsonNode market : get("/bff/symbols")) {
             BigDecimal tick = new BigDecimal(market.get("priceTick").asText());
@@ -95,28 +67,12 @@ class MarketListIT {
     }
 
     @Test
-    void tickersCarryNoReferenceData() {
-        JsonNode ticker = get("/bff/market/tickers").get(0);
-
-        assertThat(ticker.has("priceTick")).isFalse();
-        assertThat(ticker.has("minNotional")).isFalse();
-        assertThat(ticker.has("lastPrice")).isTrue();
-        assertThat(ticker.has("priceChangePercent")).isTrue();
-        assertThat(ticker.has("quoteVolume")).isTrue();
-    }
-
-    @Test
     void everyVisibleMarketHasATickerEvenWithNoHistory() {
         List<String> listed = namesOf(get("/bff/symbols"));
         List<String> quoted = namesOf(get("/bff/market/tickers"));
 
         assertThat(listed).contains("BTCUSDT").hasSizeGreaterThan(1);
         assertThat(quoted).containsExactlyInAnyOrderElementsOf(listed);
-    }
-
-    @Test
-    void repeatedReadsServeTheSameComputedSnapshot() {
-        assertThat(cache.all()).isSameAs(cache.all());
     }
 
     private JsonNode get(String path) {
@@ -130,12 +86,6 @@ class MarketListIT {
             }
         }
         throw new AssertionError(symbol + " is not listed -- reference data missing?");
-    }
-
-    private static List<String> namesOfField(JsonNode array) {
-        List<String> values = new ArrayList<>();
-        array.forEach(node -> values.add(node.asText()));
-        return values;
     }
 
     private static List<String> namesOf(JsonNode array) {

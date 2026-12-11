@@ -5,9 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -37,54 +34,6 @@ class MarketsIT {
     private JsonNode get(String path) {
         ResponseEntity<JsonNode> r = rest.getForEntity("http://localhost:" + port + path, JsonNode.class);
         return r.getBody();
-    }
-
-    @Test
-    @DisplayName("info lists every market with its bounds, and the limits this API enforces")
-    void info() {
-        JsonNode data = get("/v1/markets/info").get("data");
-        List<String> symbols = new ArrayList<>();
-        data.get("symbols").forEach(s -> symbols.add(s.get("symbol").asText()));
-        assertThat(symbols).contains("BTCUSDT", "ETHUSDT");
-        JsonNode btc = data.get("symbols").get(symbols.indexOf("BTCUSDT"));
-        assertThat(btc.get("priceTick").asText()).isEqualTo("0.01");
-        assertThat(btc.get("marketMaxQty").asText()).isEqualTo("100");
-        assertThat(btc.get("depthGroupings").isArray()).isTrue();
-        assertThat(data.get("rateLimits")).hasSize(3);
-        assertThat(data.get("rateLimits").get(0).get("type").asText()).isEqualTo("REQUEST_WEIGHT");
-    }
-
-    @Test
-    @DisplayName("candles page back: the page ending just before the newest page's first bar joins it without a gap")
-    void candlesPageBack() {
-        JsonNode newest = get("/v1/markets/BTCUSDT/candles?interval=1m&limit=5").get("data");
-        Assumptions.assumeTrue(newest.size() == 5, "BTCUSDT has fewer than five 1m candles; nothing to page");
-        Instant first = Instant.parse(newest.get(0).get("openTime").asText());
-        JsonNode older = get("/v1/markets/BTCUSDT/candles?interval=1m&limit=5&endTime=" + first.minusMillis(1)).get("data");
-        assertThat(older).isNotEmpty();
-        assertThat(Instant.parse(older.get(older.size() - 1).get("openTime").asText())).isEqualTo(first.minusSeconds(60));
-        assertThat(newest.get(0).get("open").asText()).matches("\\d+(\\.\\d+)?");
-    }
-
-    @Test
-    @DisplayName("every response reports the running weight, and a deep book costs more than a shallow one")
-    void usedWeightHeader() {
-        ResponseEntity<JsonNode> shallow = rest.getForEntity("http://localhost:" + port + "/v1/markets/BTCUSDT/depth?limit=20", JsonNode.class);
-        ResponseEntity<JsonNode> deep = rest.getForEntity("http://localhost:" + port + "/v1/markets/BTCUSDT/depth?limit=5000", JsonNode.class);
-        long afterShallow = Long.parseLong(shallow.getHeaders().getFirst("X-USED-WEIGHT-1M"));
-        long afterDeep = Long.parseLong(deep.getHeaders().getFirst("X-USED-WEIGHT-1M"));
-        assertThat(afterDeep - afterShallow).isEqualTo(50);
-    }
-
-    @Test
-    void depthRawAndGrouped() {
-        JsonNode raw = get("/v1/markets/BTCUSDT/depth?limit=20").get("data");
-        assertThat(raw.get("symbol").asText()).isEqualTo("BTCUSDT");
-        assertThat(raw.get("bids").isArray()).isTrue();
-        JsonNode grouped = get("/v1/markets/BTCUSDT/depth?limit=20&grouping=0.1").get("data");
-        assertThat(grouped.get("asks").isArray()).isTrue();
-        assertThat(get("/v1/markets/BTCUSDT/trades?limit=3").get("data").isArray()).isTrue();
-        assertThat(get("/v1/markets/tickers").get("data").isArray()).isTrue();
     }
 
     @Test

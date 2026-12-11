@@ -123,7 +123,12 @@ class CopySettingsIT {
         String cookie = login.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
         String uri = call(cookie, HttpMethod.POST, "/admin/auth/totp/enrol", Map.of(), null).getBody().get("data").get("provisioningUri").asText();
         secret = uri.replaceAll(".*secret=([A-Z2-7]+).*", "$1");
-        call(cookie, HttpMethod.POST, "/admin/auth/totp/verify", Map.of("code", Totp.codeAt(secret, Instant.now().minusSeconds(30))), null);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (call(cookie, HttpMethod.POST, "/admin/auth/totp/verify",
+                    Map.of("code", Totp.codeAt(secret, Instant.now().minusSeconds(30))), null).getStatusCode().value() == 200) {
+                break;
+            }
+        }
         return cookie;
     }
 

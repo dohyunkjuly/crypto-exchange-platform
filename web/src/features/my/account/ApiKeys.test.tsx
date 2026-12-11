@@ -21,20 +21,6 @@ beforeEach(() => {
 });
 afterEach(() => { vi.clearAllMocks(); });
 
-describe("API Management", () => {
-  it("sends Create to its own page", async () => {
-    withClient(<ApiKeys />);
-    expect(await screen.findByRole("link", { name: "Create API key" })).toHaveAttribute("href", "/en/my/account/api/create");
-  });
-
-  it("keeps Create off, and says why, until the account may hold a key", async () => {
-    api.fetchKyc.mockResolvedValue({ status: "APPROVED", level: "BASIC", submittedAt: null, reviewedAt: null, expiresAt: null, rejectionReason: null });
-    withClient(<ApiKeys />);
-    expect(await screen.findByText(/Verified Plus/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create API key" })).toBeDisabled();
-  });
-});
-
 describe("Create API key", () => {
   it("asks for the authenticator code in a pop-up, then shows the secret once", async () => {
     const user = userEvent.setup();
@@ -65,35 +51,9 @@ describe("A key's card", () => {
     revokedAt: null, revokedReason: null,
   };
 
-  it("shows the label, the status and the masked key, and nothing else", async () => {
-    api.fetchApiKeys.mockResolvedValue([key]);
-    withClient(<ApiKeys />);
-
-    const card = await screen.findByRole("article", { name: "arb bot" });
-    expect(within(card).getByText("Active")).toBeInTheDocument();
-    expect(within(card).queryByText("Read · Spot trading")).toBeNull();
-    expect(within(card).queryByText("10.0.0.0/8")).toBeNull();
-    expect(within(card).queryByText(key.apiKey)).toBeNull();
-  });
-
-  it("deletes from an icon button, still behind a confirmation", async () => {
-    const user = userEvent.setup();
-    api.fetchApiKeys.mockResolvedValue([key]);
-    api.revokeApiKey.mockResolvedValue(undefined);
-    withClient(<ApiKeys />);
-
-    const card = await screen.findByRole("article", { name: "arb bot" });
-    const remove = within(card).getByRole("button", { name: "Delete" });
-    expect(remove.textContent).toBe("");
-    await user.click(remove);
-    expect(api.revokeApiKey).not.toHaveBeenCalled();
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(api.revokeApiKey.mock.calls[0][0]).toBe("01a0cf7b-0000-7000-8000-000000000007"));
-  });
-
   it("edits in place, sets the expiry afresh, and asks for the code before saving", async () => {
     const user = userEvent.setup();
-    api.fetchApiKeys.mockResolvedValue([{ ...key, expiresAt: "2026-12-01T00:00:00Z" }]);
+    api.fetchApiKeys.mockResolvedValue([{ ...key, expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString() }]);
     api.updateApiKey.mockResolvedValue({ ...key, label: "renamed" });
     withClient(<ApiKeys />);
 

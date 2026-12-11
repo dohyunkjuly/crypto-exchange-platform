@@ -173,8 +173,7 @@ class CopierIT {
         assertThat(ratioBuy.getQuantity()).as("half of 1,000, at 100.50").isEqualTo(4_975 * (ONE / 1_000));
         assertThat(ratioBuy.getUserId()).isEqualTo(ratio.getCopyUserId());
         assertThat(copyOf(fixed, buy).getQuantity()).as("20, at 100.50").isEqualTo(199 * (ONE / 1_000));
-        assertThat(copyOrders.count()).as("the second delivery copied nothing").isGreaterThanOrEqualTo(2);
-        assertThat(rows(ratio)).hasSize(1);
+        assertThat(rows(ratio)).as("the second delivery copied nothing").hasSize(1);
         assertThat(rows(fixed)).hasSize(1);
         assertThat(leadOrders.findById(buy).orElseThrow().getCopiedAt()).isNotNull();
 

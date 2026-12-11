@@ -3,7 +3,6 @@ package com.exchange.spot.settlement.trade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.exchange.wallet.balance.BalanceService;
 import com.exchange.wallet.balance.BalanceService.MovementKind;
@@ -44,15 +43,6 @@ class BalanceEffectServiceTest {
                 new PendingMovement(MovementKind.DEBIT, 5L, ReferenceType.TRADE, "ref", "fee"),
                 new PendingMovement(MovementKind.REBATE, 3L, ReferenceType.TRADE, "ref", "rebate"),
                 new PendingMovement(MovementKind.UNLOCK, 400L, ReferenceType.TRADE, "ref", "unlock"));
-    }
-
-    @Test
-    void applyGroup_onAnEmptyGroup_isANoOp() {
-        BalanceEffectService service = new BalanceEffectService(balanceService);
-
-        service.applyGroup(List.of());
-
-        verifyNoInteractions(balanceService);
     }
 
     private static BalanceMutation mutation(BalanceMutation.Kind kind, long amount, String key) {

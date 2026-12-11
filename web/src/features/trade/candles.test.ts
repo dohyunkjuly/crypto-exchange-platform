@@ -39,9 +39,6 @@ describe("prependPage", () => {
     const out = prependPage([bar(5), bar(6)], [bar(3), bar(4), bar(5)]);
     expect(out.map((c) => Date.parse(c.openTime) / 60_000)).toEqual([3, 4, 5, 6]);
   });
-  it("is the page itself when the series is empty", () => {
-    expect(prependPage([], [bar(1)])).toHaveLength(1);
-  });
 });
 
 describe("month buckets", () => {

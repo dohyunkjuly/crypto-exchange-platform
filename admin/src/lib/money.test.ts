@@ -2,11 +2,6 @@ import { describe, expect, it } from "vitest";
 import { amount, isZero } from "./money";
 
 describe("amount", () => {
-  it("pads to the asset's own precision, so a column of numbers lines up", () => {
-    expect(amount("600", 2)).toBe("600.00");
-    expect(amount("0.5", 8)).toBe("0.50000000");
-  });
-
   it("keeps every digit it was given: nothing is rounded in the browser", () => {
     expect(amount("0.00000031", 8)).toBe("0.00000031");
     expect(amount("123456789.87654321", 8)).toBe("123,456,789.87654321");

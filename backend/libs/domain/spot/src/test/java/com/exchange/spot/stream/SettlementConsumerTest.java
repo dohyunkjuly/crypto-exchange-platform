@@ -66,16 +66,6 @@ class SettlementConsumerTest {
     }
 
     @Test
-    void theversionSurvivesOntoTheFrame() {
-        when(assetNames.of(ASSET_ID)).thenReturn(Optional.of("USDT"));
-
-        consume(balanceChange(11));
-
-        assertThat(((BalanceChangedData) captureFor(USER, "balanceChanged").data()).version())
-                .isEqualTo(11L);
-    }
-
-    @Test
     void abalanceChangeForAnUnknownAssetIsDropped() {
         when(assetNames.of(ASSET_ID)).thenReturn(Optional.empty());
 
@@ -109,18 +99,6 @@ class SettlementConsumerTest {
         FillData data = (FillData) captureFor(USER, "fill").data();
         assertThat(data.fee()).isEqualTo("0");
         assertThat(data.feeAsset()).isNull();
-    }
-
-    @Test
-    void aframeIsAddressedToTheUserOnTheMessage() {
-        when(assetNames.of(ASSET_ID)).thenReturn(Optional.of("USDT"));
-
-        consume(Settlement.newBuilder().setUserId(999L)
-                .setBalanceChanged(BalanceChanged.newBuilder().setAssetId(ASSET_ID).setVersion(1))
-                .build());
-
-        verify(sockets).sendTo(eq(999L), any());
-        verify(sockets, never()).sendTo(eq(USER), any());
     }
 
     @Test

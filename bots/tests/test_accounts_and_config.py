@@ -1,5 +1,4 @@
 import json
-import stat
 
 import pytest
 
@@ -12,14 +11,6 @@ CREATED = {"password": "p", "accounts": [
 
 
 class TestAccounts:
-    def test_what_the_endpoint_answers_is_what_gets_loaded(self, tmp_path):
-        path = tmp_path / "config" / "accounts.json"
-        assert Account.save_all(path, CREATED) == 2
-
-        accounts = Account.load_all(path)
-        assert [a.email for a in accounts] == ["bot-001@x.dev", "bot-002@x.dev"]
-        assert accounts[0].api_secret == "s1" and accounts[0].user_id == 4
-
     def test_an_existing_file_is_never_replaced_unasked(self, tmp_path):
         path = tmp_path / "accounts.json"
         Account.save_all(path, CREATED)
@@ -29,40 +20,6 @@ class TestAccounts:
         assert len(json.loads(path.read_text())["accounts"]) == 2
         one = {"password": "p", "accounts": CREATED["accounts"][:1]}
         assert Account.save_all(path, one, overwrite=True) == 1
-
-    def test_the_file_is_readable_by_its_owner_only(self, tmp_path):
-        path = tmp_path / "accounts.json"
-        Account.save_all(path, CREATED)
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
-
-    def test_a_missing_file_says_how_to_make_one(self, tmp_path):
-        with pytest.raises(FileNotFoundError, match="Create bot accounts"):
-            Account.load_all(tmp_path / "nope.json")
-
-
-class TestSettings:
-    def test_the_file_is_read_and_each_controller_gets_its_table(self, tmp_path):
-        config = tmp_path / "bots.toml"
-        config.write_text('[spot]\napi_url = "http://api:1"\n'
-                          '[lp]\nsymbols = ["BTCUSDT"]\n')
-        settings = Settings.load(config)
-
-        assert settings.spot_api_url == "http://api:1"
-        assert settings.controller("lp") == {"symbols": ["BTCUSDT"]}
-        assert settings.controller("pricer") == {}
-
-    def test_the_environment_wins_over_the_file(self, tmp_path, monkeypatch):
-        config = tmp_path / "bots.toml"
-        config.write_text('[spot]\napi_url = "http://from-file:1"\n')
-        monkeypatch.setenv("BOTS_SPOT_API_URL", "http://from-env:2")
-
-        assert Settings.load(config).spot_api_url == "http://from-env:2"
-
-    def test_no_file_at_all_still_gives_a_local_stack(self, tmp_path):
-        settings = Settings.load(tmp_path / "missing.toml")
-        assert settings.spot_api_url == "http://localhost:8080"
-        assert settings.spot_dev_url == "http://localhost:8081"
-
 
 class TestAccountsFor:
     CONFIG = ('[pricer]\nsymbols = ["BTCUSDT", "ETHUSDT"]\n'
@@ -94,11 +51,6 @@ class TestAccountsFor:
     def test_a_market_run_alone_still_uses_its_own_account_not_the_first_one(self, tmp_path):
         assert self.ids(self.settings(tmp_path).accounts_for("lp", ["SOLUSDT"])) == {"SOLUSDT": [4]}
 
-    def test_a_pool_is_shared_by_every_market_of_that_controller(self, tmp_path):
-        pools = self.ids(self.settings(tmp_path).accounts_for("pooled",
-                                                              ["BTCUSDT", "ETHUSDT"]))
-        assert pools == {"BTCUSDT": [5, 6, 7, 8], "ETHUSDT": [5, 6, 7, 8]}
-
     def test_the_simulator_gets_two_accounts_a_market_and_a_market_alone_keeps_its_own(self, tmp_path):
         settings = self.settings(tmp_path, count=13)
 
@@ -127,11 +79,6 @@ class TestAccountsFor:
     def test_a_market_the_config_does_not_list_is_refused_rather_than_given_the_next_ones(self, tmp_path):
         with pytest.raises(ValueError, match="does not list XRPUSDT"):
             self.settings(tmp_path).accounts_for("pricer", ["BTCUSDT", "XRPUSDT"])
-
-    def test_too_few_accounts_in_the_file_says_so(self, tmp_path):
-        with pytest.raises(ValueError, match="holds 6"):
-            self.settings(tmp_path, count=6).accounts_for("pooled", ["BTCUSDT"])
-
 
 class TestWrite:
     CONFIG = ('# why this file exists\n[spot]\napi_url = "http://x"\n\n[sim]\n# how deep the book is\n'

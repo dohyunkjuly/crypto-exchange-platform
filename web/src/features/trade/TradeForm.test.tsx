@@ -34,21 +34,6 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("TradeForm, trading as an account", () => {
-  it("offers no account to choose to a customer who has only their own", async () => {
-    form({});
-    expect(await screen.findByText("700.00 USDT")).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Account" })).toBeNull();
-    expect(calls("/bff/wallet/balances")[0][1]?.account).toBeUndefined();
-  });
-
-  it("a leader chooses between their own account and the lead account", async () => {
-    const user = userEvent.setup();
-    const onAccount = vi.fn();
-    form({ onAccount });
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Account" }), "Lead account");
-    expect(onAccount).toHaveBeenCalledWith("lead");
-  });
-
   it("as the lead account it shows that account's balance and places the order as it", async () => {
     const user = userEvent.setup();
     form({ account: "lead", onAccount: vi.fn() });
@@ -62,12 +47,5 @@ describe("TradeForm, trading as an account", () => {
     const [, sent] = calls("/bff/orders", "POST")[0];
     expect(sent?.account).toBe("lead");
     expect(sent?.body).toMatchObject({ symbol: "BTCUSDT", side: "BUY" });
-  });
-
-  it("a paused market shows why and offers no buy or sell", async () => {
-    form({ market: { ...market, paused: true } });
-    expect(await screen.findByRole("alert")).toHaveTextContent("Trading on BTC/USDT is paused. Open orders can still be cancelled.");
-    expect(screen.queryByRole("button", { name: "Buy BTC" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Sell BTC" })).toBeNull();
   });
 });

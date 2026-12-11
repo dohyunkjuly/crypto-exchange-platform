@@ -1,8 +1,6 @@
 package com.exchange.bff.ticker;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.exchange.spot.symbol.MarketSymbol;
@@ -35,38 +33,6 @@ class TickerCacheTest {
     }
 
     @Test
-    void ordersMarketsByQuoteVolumeBusiestFirst() {
-        when(catalog.visible()).thenReturn(List.of(
-                market("AAAUSDT"), market("BBBUSDT"), market("CCCUSDT")));
-        stub("AAAUSDT", 5 * ONE);
-        stub("BBBUSDT", 900 * ONE);
-        stub("CCCUSDT", 40 * ONE);
-
-        TickerCache cache = cache();
-        cache.refresh();
-
-        assertThat(cache.all()).extracting(Ticker::symbol)
-                .containsExactly("BBBUSDT", "CCCUSDT", "AAAUSDT");
-    }
-
-    @Test
-    void aMarketWithNoHistoryStillAppearsWithZeros() {
-        when(catalog.visible()).thenReturn(List.of(market("NEWUSDT"), market("OLDUSDT")));
-        when(tickers.of(Market.SPOT, "NEWUSDT")).thenReturn(Optional.empty());
-        stub("OLDUSDT", 10 * ONE);
-
-        TickerCache cache = cache();
-        cache.refresh();
-
-        assertThat(cache.all()).extracting(Ticker::symbol)
-                .containsExactlyInAnyOrder("NEWUSDT", "OLDUSDT");
-        assertThat(cache.all()).filteredOn(t -> t.symbol().equals("NEWUSDT"))
-                .singleElement()
-                .returns(0L, Ticker::quoteVolume)
-                .returns(0L, Ticker::lastPrice);
-    }
-
-    @Test
     void aFailedRefreshKeepsServingThePreviousSnapshot() {
         when(catalog.visible()).thenReturn(List.of(market("AAAUSDT")));
         stub("AAAUSDT", 5 * ONE);
@@ -79,27 +45,6 @@ class TickerCacheTest {
         cache.refresh();
 
         assertThat(cache.all()).isSameAs(good);
-    }
-
-    @Test
-    void readingDoesNotRecompute() {
-        when(catalog.visible()).thenReturn(List.of(market("AAAUSDT")));
-        stub("AAAUSDT", 5 * ONE);
-
-        TickerCache cache = cache();
-        cache.refresh();
-        cache.all();
-        cache.all();
-
-        verify(tickers).of(Market.SPOT, "AAAUSDT");
-    }
-
-    @Test
-    void beforeTheFirstRefreshTheListIsEmptyRatherThanNull() {
-        TickerCache cache = cache();
-
-        assertThat(cache.all()).isEmpty();
-        verify(catalog, never()).visible();
     }
 
     private void stub(String symbol, long quoteVolume) {

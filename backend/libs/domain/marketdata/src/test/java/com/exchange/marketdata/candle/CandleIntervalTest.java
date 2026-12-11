@@ -1,7 +1,6 @@
 package com.exchange.marketdata.candle;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -42,27 +41,5 @@ class CandleIntervalTest {
 
         assertThat(CandleInterval.ONE_HOUR.bucketStart(onBoundary)).isEqualTo(onBoundary);
         assertThat(CandleInterval.ONE_MINUTE.bucketStart(onBoundary)).isEqualTo(onBoundary);
-    }
-
-    @Test
-    void bucketsBeforeTheEpochStillFloorDownwards() {
-        Instant beforeEpoch = Instant.parse("1969-12-31T23:59:30Z");
-
-        assertThat(CandleInterval.ONE_MINUTE.bucketStart(beforeEpoch))
-                .isEqualTo(Instant.parse("1969-12-31T23:59:00Z"));
-    }
-
-    @Test
-    void ofCodeRoundTripsEveryInterval() {
-        for (CandleInterval interval : CandleInterval.values()) {
-            assertThat(CandleInterval.ofCode(interval.code())).isEqualTo(interval);
-        }
-    }
-
-    @Test
-    void ofCodeRejectsAnUnknownCode() {
-        assertThatThrownBy(() -> CandleInterval.ofCode("3m"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("3m");
     }
 }

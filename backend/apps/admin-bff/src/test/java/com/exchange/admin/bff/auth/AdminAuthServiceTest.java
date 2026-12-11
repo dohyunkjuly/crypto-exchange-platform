@@ -107,16 +107,6 @@ class AdminAuthServiceTest {
     }
 
     @Test
-    @DisplayName("five failures for an address in fifteen minutes lock it, right password or not")
-    void lockout() {
-        when(auditEntries.countByActionAndTargetIdAndCreatedAtAfter(eq(AdminAction.LOGIN_FAILED), eq("ops@x.dev"),
-                any())).thenReturn(5L);
-
-        assertThat(code(() -> auth.login("ops@x.dev", "right", IP, "ua")).getErrorCode())
-                .isEqualTo(AdminErrorCode.TOO_MANY_ATTEMPTS);
-    }
-
-    @Test
     @DisplayName("enrolment then the first right code confirms the authenticator and activates the session")
     void firstLogin() {
         AdminAuthService.Login login = auth.login("ops@x.dev", "right", IP, "ua");

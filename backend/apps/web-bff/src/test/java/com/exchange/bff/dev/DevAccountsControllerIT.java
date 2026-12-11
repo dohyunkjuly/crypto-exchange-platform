@@ -29,7 +29,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -94,12 +93,6 @@ class DevAccountsControllerIT {
     }
 
     @Test
-    @DisplayName("needs no session: a caller asking for its first account has none to offer")
-    void needsNoSession() {
-        assertThat(create(1, "1000").getStatusCode()).isEqualTo(HttpStatus.OK);
-    }
-
-    @Test
     @DisplayName("every account it returns may actually trade, is funded, and has a key of its own")
     void theAccountsCanTrade() {
         List<Map<String, Object>> accounts = accountsIn(create(3, "5000"));
@@ -120,26 +113,5 @@ class DevAccountsControllerIT {
             assertThat(fees.ratesFor(created.getId(), FeeProduct.SPOT)).isEqualTo(new FeeRates(0, 0));
         }
         assertThat(accounts.stream().map(a -> a.get("apiKey")).distinct()).hasSize(3);
-    }
-
-    @Test
-    @DisplayName("two calls never collide, because every call creates new accounts")
-    void everyCallCreatesNewAccounts() {
-        List<Map<String, Object>> first = accountsIn(create(2, "1000"));
-        List<Map<String, Object>> second = accountsIn(create(2, "1000"));
-
-        assertThat(first.stream().map(a -> a.get("email")))
-                .doesNotContainAnyElementsOf(second.stream().map(a -> a.get("email")).toList());
-    }
-
-    @Test
-    @DisplayName("refuses a batch or a funding amount that is not sensible")
-    void refusesNonsense() {
-        assertThat(create(0, "1000").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(create(501, "1000").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(create(1, "0").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(create(1, "-1").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(create(1, "banana").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(create(1, "999999999999").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 }

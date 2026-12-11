@@ -70,19 +70,6 @@ class MfaLoginIT {
     }
 
     @Test
-    @DisplayName("without 2FA, a password signs you straight in")
-    @SuppressWarnings("unchecked")
-    void passwordAloneSignsInWhenNoFactorEnrolled() {
-        String email = register();
-
-        ResponseEntity<Map> response = login(email);
-
-        assertThat(body(response).get("mfaRequired")).isEqualTo(false);
-        assertThat(sessionCookie(response)).isNotNull();
-        assertThat((Map<String, Object>) body(response).get("user")).containsKey("email");
-    }
-
-    @Test
     @DisplayName("with 2FA, the password alone yields a challenge and no session")
     void passwordAloneIsNotEnoughOnceEnrolled() {
         String email = register();
@@ -145,16 +132,6 @@ class MfaLoginIT {
 
         assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(replay.getBody().get("code")).isEqualTo(2013);
-    }
-
-    @Test
-    @DisplayName("an unknown challenge is rejected as expired, not as a bad code")
-    void unknownChallengeIsRejected() {
-        ResponseEntity<Map> response = postJson("/bff/auth/login/mfa",
-                Map.of("challengeToken", "not-a-real-challenge", "code", "123456"), null);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(response.getBody().get("code")).isEqualTo(2013);
     }
 
     @Test

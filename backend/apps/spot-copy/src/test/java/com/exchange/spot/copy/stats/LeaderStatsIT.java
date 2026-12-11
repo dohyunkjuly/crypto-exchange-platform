@@ -154,7 +154,8 @@ class LeaderStatsIT {
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(1_000L, 0L), org.assertj.core.groups.Tuple.tuple(1_600L, 500L));
 
         tradeAt(200 * ONE, night2.plus(Duration.ofMinutes(1)), 2);
-        night(night2.plus(Duration.ofMinutes(5)));
+        Instant again = night2.plus(Duration.ofMinutes(5));
+        service.refresh(leaders.findById(leaderId).orElseThrow(), day(night2), again, valuation.at(again));
         assertThat(mine().getReturn7dBps()).isEqualTo(1_000);
 
         Instant night3 = night2.plus(Duration.ofDays(1));

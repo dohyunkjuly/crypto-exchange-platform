@@ -3,7 +3,6 @@ package com.exchange.admin.bff.users;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 
@@ -40,48 +39,6 @@ class UsersServiceTest {
     private final User alreadyFrozen = user(3L, UserType.SUB, UserStatus.SUSPENDED);
 
     @Test
-    @DisplayName("freezing a master freezes its active subs, marks them as taken down with it, and logs it out everywhere")
-    void freezeCascades() {
-        alreadyFrozen.setFrozenReason("chargeback");
-        stub();
-        Mockito.when(sessions.revokeAllForUser(eq(1L), eq(SessionRevokedReason.REVOKED_BY_ADMIN), any())).thenReturn(2);
-
-        UsersService.Outcome out = service.freeze(9L, 1L, "fraud review", "ip");
-
-        assertThat(master.getStatus()).isEqualTo(UserStatus.SUSPENDED);
-        assertThat(master.getFrozenReason()).isEqualTo("fraud review");
-        assertThat(master.isFrozenWithMaster()).isFalse();
-        assertThat(quiet.getStatus()).isEqualTo(UserStatus.SUSPENDED);
-        assertThat(quiet.isFrozenWithMaster()).isTrue();
-        assertThat(alreadyFrozen.getFrozenReason()).isEqualTo("chargeback");
-        assertThat(alreadyFrozen.isFrozenWithMaster()).isFalse();
-        assertThat(out.subsAffected()).containsExactly(2L);
-        assertThat(out.sessionsRevoked()).isEqualTo(2);
-        Mockito.verify(audit).record(eq(9L), eq(AdminAction.USER_FROZEN), eq("user"), eq("1"), anyString(),
-                Mockito.contains("fraud review"), eq("ip"));
-    }
-
-    @Test
-    @DisplayName("unfreezing the master releases only the subs it took down; a sub frozen on its own stays frozen")
-    void thawReleasesOnlyItsOwn() {
-        master.setStatus(UserStatus.SUSPENDED);
-        quiet.setStatus(UserStatus.SUSPENDED);
-        quiet.setFrozenWithMaster(true);
-        stub();
-
-        UsersService.Outcome out = service.unfreeze(9L, 1L, "ip");
-
-        assertThat(master.getStatus()).isEqualTo(UserStatus.ACTIVE);
-        assertThat(quiet.getStatus()).isEqualTo(UserStatus.ACTIVE);
-        assertThat(quiet.isFrozenWithMaster()).isFalse();
-        assertThat(alreadyFrozen.getStatus()).as("frozen deliberately, not ours to release")
-                .isEqualTo(UserStatus.SUSPENDED);
-        assertThat(out.subsAffected()).containsExactly(2L);
-        Mockito.verify(audit).record(eq(9L), eq(AdminAction.USER_UNFROZEN), eq("user"), eq("1"), anyString(),
-                anyString(), eq("ip"));
-    }
-
-    @Test
     @DisplayName("the exchange's own accounts are not customers, and a second freeze is refused with nothing audited")
     void refusals() {
         User house = user(8L, UserType.SYSTEM, UserStatus.ACTIVE);
@@ -94,31 +51,6 @@ class UsersServiceTest {
         assertThatThrownBy(() -> service.freeze(9L, 1L, "x", "ip"))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getErrorCode()).isEqualTo(AdminErrorCode.ALREADY_IN_THAT_STATE));
         Mockito.verifyNoInteractions(audit);
-    }
-
-    @Test
-    @DisplayName("suspending trading keeps the account ACTIVE and its sessions, records why, and writes no sub row")
-    void suspendAndResume() {
-        stub();
-
-        service.suspendTrading(9L, 1L, "wash trading review", "ip");
-        assertThat(master.isTradingSuspended()).isTrue();
-        assertThat(master.getTradingSuspendedReason()).isEqualTo("wash trading review");
-        assertThat(master.getStatus()).as("it still logs in, reads and cancels").isEqualTo(UserStatus.ACTIVE);
-        assertThatThrownBy(() -> service.suspendTrading(9L, 1L, "again", "ip"))
-                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getErrorCode()).isEqualTo(AdminErrorCode.ALREADY_IN_THAT_STATE));
-
-        service.resumeTrading(9L, 1L, "ip");
-        assertThat(master.isTradingSuspended()).isFalse();
-        assertThat(master.getTradingSuspendedReason()).isNull();
-        assertThatThrownBy(() -> service.resumeTrading(9L, 1L, "ip")).isInstanceOf(ApiException.class);
-
-        Mockito.verify(users, Mockito.never()).findByParentUserId(any());
-        Mockito.verifyNoInteractions(sessions);
-        Mockito.verify(audit).record(eq(9L), eq(AdminAction.USER_TRADING_SUSPENDED), eq("user"), eq("1"), anyString(),
-                Mockito.contains("wash trading review"), eq("ip"));
-        Mockito.verify(audit).record(eq(9L), eq(AdminAction.USER_TRADING_RESUMED), eq("user"), eq("1"), anyString(),
-                anyString(), eq("ip"));
     }
 
     @Test

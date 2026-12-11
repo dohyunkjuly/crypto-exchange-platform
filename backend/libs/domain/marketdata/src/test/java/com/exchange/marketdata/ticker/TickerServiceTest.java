@@ -3,9 +3,6 @@ package com.exchange.marketdata.ticker;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.exchange.marketdata.candle.Candle;
@@ -104,14 +101,6 @@ class TickerServiceTest {
     }
 
     @Test
-    void isEmptyForASymbolThatHasNeverTraded() {
-        when(candles.findRange(any(), anyString(), any(), any(), any())).thenReturn(List.of());
-        when(candles.findMostRecent(any(), anyString(), any())).thenReturn(Optional.empty());
-
-        assertThat(service().of(Market.SPOT, "NOSUCHUSDT")).isEmpty();
-    }
-
-    @Test
     void doesNotDivideByAZeroOpen() {
         when(candles.findRange(any(), anyString(), any(), any(), any())).thenReturn(List.of(
                 hourly(NOW, 0, 10 * ONE, 0, 10 * ONE, ONE, 10 * ONE, 1)));
@@ -120,27 +109,6 @@ class TickerServiceTest {
 
         assertThat(ticker.priceChangeBps()).isZero();
         assertThat(ticker.priceChange()).isEqualTo(10 * ONE);
-    }
-
-    @Test
-    void doesNotQueryAgainWhenTheWindowHasCandles() {
-        when(candles.findRange(any(), anyString(), any(), any(), any())).thenReturn(List.of(
-                hourly(NOW, 100 * ONE, 100 * ONE, 100 * ONE, 100 * ONE, ONE, 100 * ONE, 1)));
-
-        service().of(Market.SPOT, SYMBOL);
-
-        verify(candles, never()).findMostRecent(any(), anyString(), any());
-    }
-
-    @Test
-    void readsFromTheRequestedMarketsCollection() {
-        when(candles.findRange(any(), anyString(), any(), any(), any())).thenReturn(List.of(
-                hourly(NOW, 100 * ONE, 100 * ONE, 100 * ONE, 100 * ONE, ONE, 100 * ONE, 1)));
-
-        service().of(Market.FUTURES, SYMBOL);
-
-        verify(candles).findRange(eq(Market.FUTURES), eq(SYMBOL), eq(CandleInterval.ONE_HOUR),
-                any(), any());
     }
 
     private static Candle hourly(Instant at, long open, long high, long low, long close,

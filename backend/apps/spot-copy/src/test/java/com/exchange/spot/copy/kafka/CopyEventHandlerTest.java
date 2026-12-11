@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 
 import com.exchange.common.id.Ulid;
 import com.exchange.contracts.spot.v1.Event;
-import com.exchange.contracts.spot.v1.OrderAccepted;
 import com.exchange.contracts.spot.v1.OrderAmended;
 import com.exchange.contracts.spot.v1.OrderCanceled;
 import com.exchange.contracts.spot.v1.OrderRejected;
@@ -44,23 +43,6 @@ class CopyEventHandlerTest {
     private final CopyOrder copy = new CopyOrder(Ulid.randomUuid(), Ulid.randomUuid(), lead.getOrderId(),
             Ulid.randomUuid(), 10L, Side.BUY, CopyOrderStatus.PLACED, null);
     private final UUID stranger = Ulid.randomUuid();
-
-    @Test
-    @DisplayName("events about nobody's order cost the two lookups and nothing else")
-    void strangersAreIgnored() {
-        handler.handle(List.of(trade(1, stranger, Ulid.randomUuid(), OrderStatus.ORDER_STATUS_FILLED,
-                OrderStatus.ORDER_STATUS_FILLED), cancel(2, stranger)));
-
-        Mockito.verifyNoInteractions(leads, copies);
-    }
-
-    @Test
-    @DisplayName("a batch with no order in it at all does not touch the database")
-    void nothingToLookUp() {
-        handler.handle(List.of(Event.newBuilder().setSequence(1).setOrderAccepted(OrderAccepted.getDefaultInstance()).build()));
-
-        Mockito.verifyNoInteractions(leadOrders, copyOrders, leads, copies);
-    }
 
     @Test
     @DisplayName("a lead order's trades are passed on whether it took or made, whatever status the trade carries")

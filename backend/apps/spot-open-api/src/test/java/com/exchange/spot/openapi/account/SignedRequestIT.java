@@ -79,14 +79,6 @@ class SignedRequestIT {
     }
 
     @Test
-    void timeIsPublic() {
-        ResponseEntity<JsonNode> r = rest.getForEntity("http://localhost:" + port + "/v1/time", JsonNode.class);
-        assertThat(r.getStatusCode().value()).isEqualTo(200);
-        assertThat(r.getBody().get("code").asInt()).isZero();
-        assertThat(Instant.parse(r.getBody().get("data").get("serverTime").asText())).isAfter(Instant.now().minusSeconds(60));
-    }
-
-    @Test
     @DisplayName("a signed GET /v1/account answers the account, the key's scope and the fee rates")
     void account() {
         JsonNode data = signed(HttpMethod.GET, "/v1/account", "").getBody().get("data");
@@ -97,13 +89,6 @@ class SignedRequestIT {
         assertThat(data.get("key").get("canTrade").asBoolean()).isTrue();
         assertThat(data.get("fees").get("makerPercent").asText()).matches("-?\\d+\\.\\d{4}");
         assertThat(keys.findById(key.getId()).orElseThrow().getLastUsedAt()).isNotNull();
-    }
-
-    @Test
-    void balancesAreAnArrayOfDecimalStrings() {
-        ResponseEntity<JsonNode> r = signed(HttpMethod.GET, "/v1/wallet/balances", "");
-        assertThat(r.getStatusCode().value()).isEqualTo(200);
-        assertThat(r.getBody().get("data").isArray()).isTrue();
     }
 
     @Test

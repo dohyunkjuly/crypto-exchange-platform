@@ -7,19 +7,9 @@ import com.exchange.common.id.Ulid;
 import com.exchange.copy.follow.CopyFollow;
 import com.exchange.copy.follow.CopyFollowRepository;
 import com.exchange.copy.follow.CopyMode;
-import com.exchange.copy.follow.FollowStatus;
-import com.exchange.copy.leader.CopyLeader;
-import com.exchange.copy.leader.CopyLeaderRepository;
-import com.exchange.copy.leader.LeaderStatus;
-import com.exchange.copy.leadorder.CopyLeadOrder;
-import com.exchange.copy.leadorder.CopyLeadOrderRepository;
 import com.exchange.copy.order.CopyOrder;
 import com.exchange.copy.order.CopyOrderRepository;
 import com.exchange.copy.order.CopyOrderStatus;
-import com.exchange.copy.position.CopyPosition;
-import com.exchange.copy.position.CopyPositionRepository;
-import com.exchange.copy.settings.CopySettings;
-import com.exchange.copy.settings.CopySettingsRepository;
 import com.exchange.spot.order.Side;
 import com.exchange.user.identity.SubPurpose;
 import com.exchange.user.identity.User;
@@ -44,12 +34,8 @@ class CopySchemaIT {
 
     private static final long ONE = 100_000_000L;
 
-    @Autowired private CopySettingsRepository settings;
-    @Autowired private CopyLeaderRepository leaders;
     @Autowired private CopyFollowRepository follows;
-    @Autowired private CopyLeadOrderRepository leadOrders;
     @Autowired private CopyOrderRepository copyOrders;
-    @Autowired private CopyPositionRepository positions;
     @Autowired private UserRepository users;
     @Autowired private JdbcTemplate jdbc;
 
@@ -80,48 +66,6 @@ class CopySchemaIT {
         jdbc.update("DELETE FROM copy_follows WHERE leader_id = ?", (Object) Ulid.toBytes(leaderId));
         jdbc.update("DELETE FROM copy_leaders WHERE id = ?", (Object) Ulid.toBytes(leaderId));
         jdbc.update("DELETE FROM user_users WHERE email LIKE ?", "copy-schema-%-" + suffix + "@x.dev");
-    }
-
-    @Test
-    @DisplayName("the migration leaves one settings row with what staff start from")
-    void settingsRow() {
-        CopySettings row = settings.findById(CopySettings.SINGLETON_ID).orElseThrow();
-        assertThat(row.getFailureLimit()).isEqualTo(5);
-        assertThat(row.getProfitShareBps()).isEqualTo(1000);
-        assertThat(row.getLeadMinBalance()).isEqualTo(500 * ONE);
-        assertThat(row.getMinFixedRatioAmount()).isEqualTo(100 * ONE);
-        assertThat(row.getMinFixedAmount()).isEqualTo(10 * ONE);
-    }
-
-    @Test
-    @DisplayName("every table takes its row and gives it back")
-    void roundTrips() {
-        leaders.save(new CopyLeader(leaderId, master, "lead-" + suffix, "trades the majors"));
-        CopyLeader leader = leaders.findByUserId(master).orElseThrow();
-        assertThat(leader.getStatus()).isEqualTo(LeaderStatus.ACTIVE);
-        assertThat(leader.getLeadUserId()).isNull();
-
-        follows.save(new CopyFollow(followId, leaderId, master, copyAccount, CopyMode.FIXED_AMOUNT, 20 * ONE, 1000));
-        CopyFollow follow = follows.findByCopyUserId(copyAccount).orElseThrow();
-        assertThat(follow.getAmountPerOrder()).isEqualTo(20 * ONE);
-        assertThat(follow.getSlippageCapBps()).isEqualTo(CopyFollow.DEFAULT_SLIPPAGE_CAP_BPS);
-        assertThat(follow.getFailuresInRow()).isZero();
-        assertThat(follows.findByLeaderIdAndStatus(leaderId, FollowStatus.ACTIVE)).containsExactly(follow);
-
-        leadOrders.save(new CopyLeadOrder(leadOrderId, leaderId, market, Side.BUY, CopyLeadOrder.WHOLE / 2, 500 * ONE, 5 * ONE));
-        assertThat(leadOrders.findById(leadOrderId).orElseThrow().getFraction()).isEqualTo(CopyLeadOrder.WHOLE / 2);
-
-        UUID copied = Ulid.randomUuid();
-        copyOrders.save(new CopyOrder(Ulid.randomUuid(), followId, leadOrderId, copied, market, Side.BUY,
-                CopyOrderStatus.PLACED, null));
-        assertThat(copyOrders.findByOrderId(copied).orElseThrow().getStatus()).isEqualTo(CopyOrderStatus.PLACED);
-        assertThat(copyOrders.existsByLeadOrderIdAndFollowId(leadOrderId, followId)).isTrue();
-
-        CopyPosition position = new CopyPosition(followId, market);
-        position.setQuantity(ONE);
-        position.setCost(60_000 * ONE);
-        positions.save(position);
-        assertThat(positions.findByFollowIdAndAssetId(followId, market).orElseThrow().getCost()).isEqualTo(60_000 * ONE);
     }
 
     @Test

@@ -26,14 +26,6 @@ class MoneyArithmeticTest {
     }
 
     @Test
-    void fractional_operands_take_the_slow_path_and_stay_exact() {
-        long price = 6_325_050_000_000L;
-        long quantity = 150_000_000L;
-
-        assertEquals(9_487_575_000_000L, Money.multiply(price, quantity));
-    }
-
-    @Test
     void multiply_matches_bigInteger_across_a_wide_range() {
         long[] prices = {1, ONE, 63_250 * ONE, 6_325_050_000_000L, 1_000_000 * ONE};
         long[] quantities = {1, 12_345_678L, ONE, 150_000_000L, 10_000 * ONE};

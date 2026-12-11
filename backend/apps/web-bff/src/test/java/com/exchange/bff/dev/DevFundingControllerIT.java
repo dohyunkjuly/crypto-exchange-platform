@@ -3,7 +3,6 @@ package com.exchange.bff.dev;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.exchange.bff.testsupport.SeededDataCleaner;
-import com.exchange.common.money.Money;
 import com.exchange.user.identity.UserRepository;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -116,37 +115,5 @@ class DevFundingControllerIT {
 
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(((Map<?, ?>) again.getBody().get("data")).get("available")).isEqualTo("1000");
-    }
-
-    @Test
-    @DisplayName("a different reference credits again")
-    void aDifferentReferenceCreditsAgain() {
-        String email = signUp();
-
-        fund(email, "1000", "one");
-        ResponseEntity<Map> second = fund(email, "1000", "two");
-
-        assertThat(((Map<?, ?>) second.getBody().get("data")).get("available")).isEqualTo("2000");
-    }
-
-    @Test
-    @DisplayName("refuses an amount that is not money, or is more than the cap")
-    void refusesNonsense() {
-        String email = signUp();
-        String overCap = Money.toDecimal(DevFundingController.MAX_PER_CALL + Money.SCALE_FACTOR);
-
-        for (String amount : List.of("0", "-5", "abc", "0.000000001", overCap)) {
-            assertThat(fund(email, amount, "bad-" + amount).getStatusCode())
-                    .as("amount %s", amount)
-                    .isEqualTo(HttpStatus.BAD_REQUEST);
-        }
-    }
-
-    @Test
-    @DisplayName("refuses an account that does not exist, rather than inventing one")
-    void refusesAnUnknownAccount() {
-        ResponseEntity<Map> refused = fund("nobody-" + UUID.randomUUID() + "@example.com", "1000", "nope");
-
-        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 }

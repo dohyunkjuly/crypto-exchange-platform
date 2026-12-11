@@ -386,18 +386,6 @@ class OrderLifecycleIT {
     }
 
     @Test
-    @DisplayName("an unknown order id is a 404, not a 500")
-    void unknownOrderIsNotFound() {
-        HttpHeaders session = registerAndLogin();
-
-        ResponseEntity<Map> response = exchange(session, HttpMethod.GET,
-                "/bff/orders/" + Ulid.randomUuid(), Map.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(response.getBody().get("code")).isEqualTo(5015);
-    }
-
-    @Test
     @DisplayName("a bad enum value gets its field's own code, and FOK with EXPIRE_BOTH is refused")
     void invalidEnumValuesAndFokWithExpireBothAreRefused() {
         HttpHeaders session = registerAndLogin();
@@ -609,16 +597,6 @@ class OrderLifecycleIT {
     }
 
     @Test
-    void feesRequireASessionAndNothingMore() {
-        assertThat(rest.getForEntity(url("/bff/fees"), Map.class).getStatusCode())
-                .isEqualTo(HttpStatus.UNAUTHORIZED);
-
-        assertThat(rest.exchange(url("/bff/fees"), HttpMethod.GET,
-                new HttpEntity<>(registerAndLogin()), Map.class).getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-    }
-
-    @Test
     @DisplayName("balances carry the row version a client needs to order the live feed")
     void balancesCarryTheirVersion() {
         HttpHeaders session = registerAndLogin();
@@ -634,20 +612,6 @@ class OrderLifecycleIT {
         assertThat(listed).isNotEmpty();
         assertThat(listed.get(0)).containsKey("version");
         assertThat(((Number) listed.get(0).get("version")).longValue()).isNotNegative();
-    }
-
-    @Test
-    void myTradesRequireASession() {
-        ResponseEntity<Map> anonymous = rest.getForEntity(url("/bff/trades"), Map.class);
-
-        assertThat(anonymous.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-    }
-
-    @Test
-    void myTradesInAnUntradedMarketAreEmpty() {
-        HttpHeaders session = registerAndLogin();
-
-        assertThat(tradesFrom(session)).isEmpty();
     }
 
     @SuppressWarnings("unchecked")

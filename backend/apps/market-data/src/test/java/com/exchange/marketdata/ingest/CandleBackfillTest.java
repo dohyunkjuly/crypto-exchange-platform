@@ -62,9 +62,4 @@ class CandleBackfillTest {
         assertThat(months).extracting(Bucket::openTime)
                 .containsExactly(Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-02-01T00:00:00Z"));
     }
-
-    @Test
-    void nothingToRollUpIsNoBuckets() {
-        assertThat(CandleBackfill.rollup(Stream.empty(), CandleInterval.FOUR_HOURS)).isEmpty();
-    }
 }

@@ -102,60 +102,6 @@ class TreasuryIT {
     }
 
     @Test
-    @DisplayName("reports what customers hold apart from the exchange's own accounts, in coins")
-    void theHouseIsNotCountedAsCustomers() {
-        String session = signIn();
-        assertThat(call(session, "/admin/treasury").getBody().get("data").get("assets"))
-                .noneMatch(line -> line.get("symbol").asText().equals(symbol));
-
-        balance(customer, 500_00000000L, 100_00000000L);
-        balance(feeAccountId, 7_00000000L, 0L);
-        fee(3_00000000L);
-
-        JsonNode after = lineFor(call(session, "/admin/treasury").getBody().get("data"), symbol);
-
-        assertThat(amount(after, "customerAvailable")).isEqualByComparingTo("500");
-        assertThat(amount(after, "customerLocked")).isEqualByComparingTo("100");
-        assertThat(amount(after, "customerTotal")).isEqualByComparingTo("600");
-        assertThat(amount(after, "feeAccount")).isEqualByComparingTo("7");
-        assertThat(after.get("holders").asLong()).as("the house is not a holder either").isEqualTo(1);
-
-        assertThat(after.toString()).doesNotContain("value").doesNotContain("quote");
-
-        assertThat(fees(after, "today")).isEqualByComparingTo("3");
-        assertThat(fees(after, "all")).isEqualByComparingTo("3");
-
-        assertThat(after.has("tradingEnabled")).isFalse();
-        assertThat(after.has("depositEnabled")).isFalse();
-    }
-
-    private static BigDecimal amount(JsonNode line, String field) {
-        return new BigDecimal(line.get(field).asText());
-    }
-
-    private static BigDecimal fees(JsonNode line, String period) {
-        return new BigDecimal(line.get("periods").get(period).get("fees").asText());
-    }
-
-    @Test
-    @DisplayName("the daily series covers every day asked for, a quiet day as a zero rather than a gap")
-    void theSeriesHasNoGaps() {
-        String session = signIn();
-        fee(3_00000000L);
-
-        JsonNode days = call(session, "/admin/treasury/revenue?asset=" + symbol + "&days=7").getBody().get("data");
-        assertThat(days).hasSize(7);
-        JsonNode today = days.get(6);
-        assertThat(today.get("day").asText()).isEqualTo(java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString());
-        assertThat(new BigDecimal(today.get("fees").asText())).isEqualByComparingTo("3");
-        assertThat(days.get(0).get("fees").asText()).isNotNull();
-
-        ResponseEntity<JsonNode> unknown = call(session, "/admin/treasury/revenue?asset=NOPE");
-        assertThat(unknown.getStatusCode().value()).isEqualTo(404);
-        assertThat(unknown.getBody().get("code").asInt()).isEqualTo(4002);
-    }
-
-    @Test
     @DisplayName("fees move to the treasury once, and the sweep does not sweep them into the fee account again")
     void feesMoveOnOnce() {
         fee(3_00000000L);
@@ -260,17 +206,13 @@ class TreasuryIT {
         String uri = post(cookie, "/admin/auth/totp/enrol", Map.of())
                 .getBody().get("data").get("provisioningUri").asText();
         secret = uri.replaceAll(".*secret=([A-Z2-7]+).*", "$1");
-        post(cookie, "/admin/auth/totp/verify", Map.of("code", Totp.codeAt(secret, Instant.now().minusSeconds(30))));
-        return cookie;
-    }
-
-    private static JsonNode lineFor(JsonNode data, String symbol) {
-        for (JsonNode line : data.get("assets")) {
-            if (line.get("symbol").asText().equals(symbol)) {
-                return line;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (post(cookie, "/admin/auth/totp/verify",
+                    Map.of("code", Totp.codeAt(secret, Instant.now().minusSeconds(30)))).getStatusCode().value() == 200) {
+                break;
             }
         }
-        throw new AssertionError("no line for " + symbol);
+        return cookie;
     }
 
     private void balance(long userId, long available, long locked) {

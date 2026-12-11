@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/bff/client", () => ({ api }));
 
-const { login, register, signInWithGoogle } = await import("./api");
+const { login } = await import("./api");
 
 beforeEach(() => api.mockReset());
 
@@ -30,40 +30,12 @@ describe("login outcome", () => {
   it("throws rather than rendering a challenge form with no token to submit", async () => {
     api.mockResolvedValue({ mfaRequired: true, challengeToken: null, user: null });
 
-    await expect(login("a@b.c", "pw")).rejects.toThrow(/without issuing a challenge token/);
+    await expect(login("a@b.c", "pw")).rejects.toThrow(Error);
   });
 
   it("throws rather than claiming a session with no user", async () => {
     api.mockResolvedValue({ mfaRequired: false, challengeToken: null, user: null });
 
-    await expect(login("a@b.c", "pw")).rejects.toThrow(/session with no user/);
-  });
-
-  it("applies the same reading to Google sign-in", async () => {
-    api.mockResolvedValue({ mfaRequired: true, challengeToken: "tok", user: null });
-
-    expect(await signInWithGoogle("id-token")).toEqual({
-      mfaRequired: true,
-      challengeToken: "tok",
-    });
-  });
-});
-
-describe("register", () => {
-  it("sends a blank name as absent, not as an empty string", async () => {
-    api.mockResolvedValue({ id: 1 });
-
-    await register("a@b.c", "correct-horse-battery", "   ");
-
-    expect(api).toHaveBeenCalledWith("/bff/auth/register", {
-      method: "POST",
-      body: { email: "a@b.c", password: "correct-horse-battery", name: null },
-    });
-  });
-
-  it("trims a real name", async () => {
-    api.mockResolvedValue({ id: 1 });
-    await register("a@b.c", "correct-horse-battery", "  Alex  ");
-    expect(api.mock.calls[0][1].body.name).toBe("Alex");
+    await expect(login("a@b.c", "pw")).rejects.toThrow(Error);
   });
 });

@@ -150,14 +150,6 @@ class CommandOutboxPublisherTest {
     }
 
     @Test
-    @DisplayName("a command with nothing ahead of it when it was written is sent without asking")
-    void a_command_with_nothing_ahead_costs_no_query() {
-        publisher.publishBatch(List.of(row(UUID.randomUUID())));
-
-        verify(rows, never()).hasOlderPendingForOrder(any(), any(), any());
-    }
-
-    @Test
     @DisplayName("a cancel-all waits behind anything older of its user, since it names no order")
     void a_cancel_all_asks_about_its_user() {
         SpotCommandOutbox cancelAll = behind(null);

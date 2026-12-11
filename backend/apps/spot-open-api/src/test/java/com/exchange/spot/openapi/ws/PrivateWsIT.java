@@ -37,7 +37,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -68,7 +67,6 @@ class PrivateWsIT {
     @Autowired private UserRepository users;
     @Autowired private UserApiKeyRepository keys;
     @Autowired private KafkaTemplate<String, byte[]> kafka;
-    @Autowired private KafkaListenerEndpointRegistry listeners;
     @Autowired private OpenApiWsHandler handler;
 
     private User user;
@@ -123,7 +121,6 @@ class PrivateWsIT {
     void acceptanceReachesTheOwner() throws Exception {
         send(auth(1, SECRET));
         await("authenticated");
-        awaitPartitionAssignment();
 
         UUID orderId = UUID.randomUUID();
         String symbol = "PWS" + (System.nanoTime() % 1_000_000);
@@ -133,9 +130,12 @@ class PrivateWsIT {
                         .setSide(Side.SIDE_BUY).setOrderType(OrderType.ORDER_TYPE_LIMIT).setTimeInForce(TimeInForce.TIME_IN_FORCE_GTC)
                         .setPrice(100_00000000L).setQuantity(100_000_000L).setRestingQuantity(100_000_000L))
                 .build();
-        kafka.send(Topics.SPOT_EVENTS, symbol, event.toByteArray()).get(10, TimeUnit.SECONDS);
-
-        JsonNode frame = await("orderUpdate");
+        JsonNode frame = null;
+        for (int attempt = 0; attempt < 60 && frame == null; attempt++) {
+            kafka.send(Topics.SPOT_EVENTS, symbol, event.toByteArray()).get(10, TimeUnit.SECONDS);
+            frame = awaitWithin("orderUpdate", 1);
+        }
+        assertThat(frame).as("no orderUpdate frame arrived").isNotNull();
         assertThat(frame.get("data").get("orderId").asText()).isEqualTo(orderId.toString());
         assertThat(frame.get("data").get("status").asText()).isEqualTo("NEW");
         assertThat(frame.get("data").get("order").get("price").asText()).isEqualTo("100");
@@ -166,17 +166,18 @@ class PrivateWsIT {
         throw new AssertionError("no " + type + " frame arrived");
     }
 
-    private void awaitPartitionAssignment() throws Exception {
-        for (int i = 0; i < 100; i++) {
-            boolean assigned = listeners.getListenerContainers().stream()
-                    .filter(c -> c.getGroupId() != null && c.getGroupId().contains("user-ws"))
-                    .anyMatch(c -> c.getAssignedPartitions() != null && !c.getAssignedPartitions().isEmpty());
-            if (assigned) {
-                Thread.sleep(500);
-                return;
+    private JsonNode awaitWithin(String type, long seconds) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+        for (long left = deadline - System.nanoTime(); left > 0; left = deadline - System.nanoTime()) {
+            String payload = received.poll(left, TimeUnit.NANOSECONDS);
+            if (payload == null) {
+                return null;
             }
-            Thread.sleep(300);
+            JsonNode frame = json.readTree(payload);
+            if (type.equals(frame.path("type").asText())) {
+                return frame;
+            }
         }
-        throw new AssertionError("the user-ws consumer never got a partition");
+        return null;
     }
 }

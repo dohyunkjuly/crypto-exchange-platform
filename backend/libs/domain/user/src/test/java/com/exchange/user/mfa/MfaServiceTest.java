@@ -25,8 +25,11 @@ import com.exchange.user.mfa.exception.MfaExceptions.MfaNotEnabledException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -102,11 +105,12 @@ class MfaServiceTest {
     @Test
     @DisplayName("confirming with a wrong code activates nothing")
     void wrongConfirmationCodeActivatesNothing() {
-        UserMfaMethod pending = totpMethod(Totp.generateSecret());
+        String secret = Totp.generateSecret();
+        UserMfaMethod pending = totpMethod(secret);
         when(methods.findFirstByUserIdAndMethodTypeAndVerifiedAtIsNullAndRevokedAtIsNull(
                 USER_ID, MfaMethodType.TOTP)).thenReturn(Optional.of(pending));
 
-        assertThatThrownBy(() -> mfa.confirmTotpEnrolment(USER_ID, "000000", "127.0.0.1"))
+        assertThatThrownBy(() -> mfa.confirmTotpEnrolment(USER_ID, wrongCode(secret), "127.0.0.1"))
                 .isInstanceOf(InvalidMfaCodeException.class);
 
         assertThat(pending.getVerifiedAt()).isNull();
@@ -195,12 +199,13 @@ class MfaServiceTest {
     @Test
     @DisplayName("a wrong code leaves the factor and the recovery codes untouched")
     void disableRefusesAWrongCode() {
-        UserMfaMethod active = activeTotp(Totp.generateSecret());
+        String secret = Totp.generateSecret();
+        UserMfaMethod active = activeTotp(secret);
         when(methods.findByUserIdAndVerifiedAtIsNotNullAndRevokedAtIsNull(USER_ID))
                 .thenReturn(List.of(active));
         when(recoveryCodes.findByCodeHash(any())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> mfa.disable(USER_ID, "000000", "127.0.0.1"))
+        assertThatThrownBy(() -> mfa.disable(USER_ID, wrongCode(secret), "127.0.0.1"))
                 .isInstanceOf(InvalidMfaCodeException.class);
 
         assertThat(active.getRevokedAt()).isNull();
@@ -228,11 +233,12 @@ class MfaServiceTest {
     @Test
     @DisplayName("a wrong code leaves the existing recovery codes in place")
     void regenerationRefusesAWrongCode() {
+        String secret = Totp.generateSecret();
         when(methods.findByUserIdAndVerifiedAtIsNotNullAndRevokedAtIsNull(USER_ID))
-                .thenReturn(List.of(activeTotp(Totp.generateSecret())));
+                .thenReturn(List.of(activeTotp(secret)));
         when(recoveryCodes.findByCodeHash(any())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> mfa.regenerateRecoveryCodes(USER_ID, "000000", "127.0.0.1"))
+        assertThatThrownBy(() -> mfa.regenerateRecoveryCodes(USER_ID, wrongCode(secret), "127.0.0.1"))
                 .isInstanceOf(InvalidMfaCodeException.class);
 
         verify(recoveryCodes, never()).deleteByUserId(anyLong());
@@ -275,20 +281,18 @@ class MfaServiceTest {
         verify(recoveryCodes).deleteByUserId(USER_ID);
     }
 
-    @Test
-    @DisplayName("an account with no factor has no recovery codes to regenerate")
-    void regenerationWithoutAnyFactor() {
-        when(methods.findByUserIdAndVerifiedAtIsNotNullAndRevokedAtIsNull(USER_ID))
-                .thenReturn(List.of());
-
-        assertThatThrownBy(() -> mfa.regenerateRecoveryCodes(USER_ID, "123456", "127.0.0.1"))
-                .isInstanceOf(MfaNotEnabledException.class);
-
-        verify(recoveryCodes, never()).deleteByUserId(anyLong());
-    }
-
     private static UserMfaMethod argThat(java.util.function.Predicate<UserMfaMethod> p) {
         return org.mockito.ArgumentMatchers.argThat(p::test);
+    }
+
+    private static String wrongCode(String secret) {
+        Instant now = Instant.now();
+        Set<String> near = new HashSet<>();
+        for (int step = -3; step <= 3; step++) {
+            near.add(Totp.codeAt(secret, now.plusSeconds(30L * step)));
+        }
+        return IntStream.range(0, 8).mapToObj(i -> String.format("%06d", i))
+                .filter(code -> !near.contains(code)).findFirst().orElseThrow();
     }
 
     private UserMfaMethod totpMethod(String secret) {

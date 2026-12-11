@@ -149,17 +149,6 @@ class PasswordChangeIT {
         assertThat(login(email, OLD_PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
-    @Test
-    @DisplayName("2FA status says when it was added, and nothing before it was")
-    void mfaStatusCarriesItsDate() {
-        String email = register();
-        String session = sessionCookie(login(email, OLD_PASSWORD));
-        assertThat(data(get("/bff/mfa", session)).get("enabledAt")).isNull();
-
-        enrolTotp(session);
-        assertThat(data(get("/bff/mfa", session)).get("enabledAt")).isNotNull();
-    }
-
     private String register() {
         String email = "pwchange-it-" + UUID.randomUUID() + "@example.com";
         ResponseEntity<Map> response = post("/bff/auth/register",

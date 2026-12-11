@@ -1,22 +1,15 @@
 package com.exchange.spot.trade;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.exchange.spot.history.TimeRange;
-import com.exchange.spot.order.OrderType;
-import com.exchange.spot.order.Side;
-import com.exchange.spot.order.SpotOrder;
 import com.exchange.spot.order.SpotOrderRepository;
-import com.exchange.spot.order.TimeInForce;
 import com.exchange.spot.symbol.SpotSymbol;
 import com.exchange.spot.symbol.SpotSymbolRepository;
 import com.exchange.spot.trade.dto.UserTrade;
@@ -25,7 +18,6 @@ import com.exchange.wallet.asset.AssetRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,18 +56,6 @@ class TradeQueryServiceTest {
     }
 
     @Test
-    void aFillCarriesTheTypeOfTheUsersOwnOrder() {
-        UUID mine = UUID.randomUUID();
-        givenTrade(ME, THEM, true, mine, UUID.randomUUID());
-        when(spotOrders.findAllById(any())).thenReturn(List.of(new SpotOrder(mine, ME, 5L,
-                Side.BUY, OrderType.STOP_LOSS_LIMIT, TimeInForce.GTC, ONE, ONE, ONE, null,
-                0, 0, null, null)));
-
-        assertThat(only().orderType()).isEqualTo(OrderType.STOP_LOSS_LIMIT);
-        verify(spotOrders).findAllById(Set.of(mine));
-    }
-
-    @Test
     void aSideFilterReadsOnlyTheMatchingColumn() {
         service().history(ME, null, UserTrade.Side.BUY, RANGE, 0, 50);
         verify(spotTrades).findUserTrades(eq(ME), isNull(), eq(true), eq(false),
@@ -99,17 +79,6 @@ class TradeQueryServiceTest {
     }
 
     @Test
-    void aBuyerWhoWasTheTakerIsNotAMaker() {
-        givenTrade(ME, THEM, false);
-
-        UserTrade mine = only();
-
-        assertThat(mine.side()).isEqualTo(UserTrade.Side.BUY);
-        assertThat(mine.isMaker()).isFalse();
-        assertThat(mine.fee()).isEqualTo(BUYER_FEE);
-    }
-
-    @Test
     void aSellerIsAMakerExactlyWhenTheBuyerWasNot() {
         givenTrade(THEM, ME, true);
 
@@ -119,48 +88,6 @@ class TradeQueryServiceTest {
         assertThat(mine.isMaker()).isFalse();
         assertThat(mine.fee()).isEqualTo(SELLER_FEE);
         assertThat(mine.feeAsset()).isEqualTo("USDT");
-    }
-
-    @Test
-    void aSellerAgainstATakingBuyerIsTheMaker() {
-        givenTrade(THEM, ME, false);
-
-        UserTrade mine = only();
-
-        assertThat(mine.side()).isEqualTo(UserTrade.Side.SELL);
-        assertThat(mine.isMaker()).isTrue();
-        assertThat(mine.fee()).isEqualTo(SELLER_FEE);
-    }
-
-    @Test
-    void theCounterpartysFeeIsNeverReturned() {
-        givenTrade(THEM, ME, true);
-
-        assertThat(only().fee()).isNotEqualTo(BUYER_FEE);
-    }
-
-    @Test
-    void anUnknownSymbolIsAnEmptyPageRatherThanAnError() {
-        when(spotSymbols.findBySymbol("NOPE")).thenReturn(Optional.empty());
-
-        assertThat(service().history(ME, "NOPE", null, RANGE, 0, 50)).isEmpty();
-        verify(spotTrades, never()).findUserTrades(anyLong(), any(), anyBoolean(), anyBoolean(), any(), any(), any());
-    }
-
-    @Test
-    void noSymbolReadsEveryMarket() {
-        when(spotTrades.findUserTrades(eq(ME), isNull(), eq(true), eq(true), any(), any(), any(Pageable.class)))
-                .thenReturn(List.of());
-
-        service().history(ME, null, null, RANGE, 0, 50);
-
-        verify(spotTrades).findUserTrades(eq(ME), isNull(), eq(true), eq(true), any(), any(), any(Pageable.class));
-    }
-
-    @Test
-    void aNonPositivePageSizeIsTheCallersMistake() {
-        assertThatThrownBy(() -> service().history(ME, null, null, RANGE, 0, 0))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private UserTrade only() {

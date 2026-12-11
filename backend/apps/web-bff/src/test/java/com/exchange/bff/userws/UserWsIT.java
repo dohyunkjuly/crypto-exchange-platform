@@ -8,7 +8,6 @@ import com.exchange.copy.leader.CopyLeaderService;
 import com.exchange.common.id.Ulid;
 import com.exchange.contracts.spot.v1.BalanceChanged;
 import com.exchange.contracts.spot.v1.Event;
-import com.exchange.contracts.spot.v1.FillSettled;
 import com.exchange.contracts.spot.v1.OrderAccepted;
 import com.exchange.contracts.spot.v1.OrderStatus;
 import com.exchange.contracts.spot.v1.OrderType;
@@ -128,11 +127,14 @@ class UserWsIT {
         awaitConnected(theirs.userId());
         awaitPartitionAssignment();
 
+        UUID theirOrder = UUID.randomUUID();
         publish(accepted(mine.userId(), 1));
+        publish(accepted(theirs.userId(), 2, theirOrder));
 
         assertThat(awaitFrame(myFrames).get("data").get("status").asText()).isEqualTo("NEW");
-        Thread.sleep(1_500);
-        assertThat(theirFrames).isEmpty();
+        assertThat(awaitFrame(theirFrames).get("data").get("orderId").asText())
+                .as("the first frame they are sent is their own, published after mine")
+                .isEqualTo(theirOrder.toString());
     }
 
     @Test
@@ -289,46 +291,14 @@ class UserWsIT {
         awaitConnected(theirs.userId());
         awaitSettlementAssignment();
 
-        publishSettlement(Settlement.newBuilder()
-                .setUserId(mine.userId())
-                .setTimestampUs(System.currentTimeMillis() * 1_000)
-                .setBalanceChanged(BalanceChanged.newBuilder()
-                        .setAssetId(usdtAssetId()).setFree(ONE).setVersion(3))
-                .build());
+        String onePartition = Long.toString(mine.userId());
+        publishSettlement(onePartition, balanceChange(mine.userId(), 3));
+        publishSettlement(onePartition, balanceChange(theirs.userId(), 4));
 
-        assertThat(awaitFrame(myFrames, "balanceChanged")).isNotNull();
-        Thread.sleep(1_500);
-        assertThat(theirFrames).isEmpty();
-    }
-
-    @Test
-    void asettledFillReachesItsOwnerWithTheFeeItCost() throws Exception {
-        Session mine = signIn();
-        BlockingQueue<String> frames = connect(mine);
-        awaitConnected(mine.userId());
-        awaitSettlementAssignment();
-
-        publishSettlement(Settlement.newBuilder()
-                .setUserId(mine.userId())
-                .setTimestampUs(System.currentTimeMillis() * 1_000)
-                .setFillSettled(FillSettled.newBuilder()
-                        .setTradeId(bytes(UUID.randomUUID()))
-                        .setOrderId(bytes(UUID.randomUUID()))
-                        .setSymbol("BTCUSDT")
-                        .setPrice(100 * ONE).setQuantity(ONE).setQuoteQuantity(100 * ONE)
-                        .setSide(com.exchange.contracts.spot.v1.Side.SIDE_SELL)
-                        .setIsMaker(true)
-                        .setFee(-2_000L)
-                        .setFeeAssetId(usdtAssetId()))
-                .build());
-
-        JsonNode data = awaitFrame(frames, "fill").get("data");
-        assertThat(data.get("symbol").asText()).isEqualTo("BTCUSDT");
-        assertThat(data.get("isMaker").asBoolean()).isTrue();
-        assertThat(data.get("fee").asText()).startsWith("-");
-        assertThat(data.get("feeAsset").asText()).isEqualTo("USDT");
-        assertThat(data.has("makerUserId")).isFalse();
-        assertThat(data.has("takerUserId")).isFalse();
+        assertThat(awaitFrame(myFrames, "balanceChanged").get("data").get("version").asLong()).isEqualTo(3L);
+        assertThat(awaitFrame(theirFrames, "balanceChanged").get("data").get("version").asLong())
+                .as("the first frame they are sent is their own, published after mine")
+                .isEqualTo(4L);
     }
 
     @Test
@@ -352,16 +322,19 @@ class UserWsIT {
         awaitPartitionAssignment();
 
         UUID leadOrder = UUID.randomUUID();
-        publish(accepted(lead, 1, leadOrder));
-        assertThat(awaitFrame(asLead).get("data").get("orderId").asText()).isEqualTo(leadOrder.toString());
-        Thread.sleep(1_500);
-        assertThat(own).as("the customer's own socket").isEmpty();
-
         UUID ownOrder = UUID.randomUUID();
+        UUID nextLeadOrder = UUID.randomUUID();
+        publish(accepted(lead, 1, leadOrder));
         publish(accepted(mine.userId(), 2, ownOrder));
-        assertThat(awaitFrame(own).get("data").get("orderId").asText()).isEqualTo(ownOrder.toString());
-        Thread.sleep(1_500);
-        assertThat(asLead).as("the lead account's socket").isEmpty();
+        publish(accepted(lead, 3, nextLeadOrder));
+
+        assertThat(awaitFrame(asLead).get("data").get("orderId").asText()).isEqualTo(leadOrder.toString());
+        assertThat(awaitFrame(own).get("data").get("orderId").asText())
+                .as("the customer's own socket is sent nothing before its own order")
+                .isEqualTo(ownOrder.toString());
+        assertThat(awaitFrame(asLead).get("data").get("orderId").asText())
+                .as("the lead account's socket is sent nothing between its two orders")
+                .isEqualTo(nextLeadOrder.toString());
 
         Session stranger = signIn();
         assertThatThrownBy(() -> connect(stranger, "?account=lead")).hasMessageContaining("403");
@@ -373,9 +346,21 @@ class UserWsIT {
     }
 
     private void publishSettlement(Settlement settlement) throws Exception {
-        kafka.send(com.exchange.common.kafka.Topics.SPOT_SETTLEMENTS,
-                Long.toString(settlement.getUserId()), settlement.toByteArray())
+        publishSettlement(Long.toString(settlement.getUserId()), settlement);
+    }
+
+    private void publishSettlement(String key, Settlement settlement) throws Exception {
+        kafka.send(com.exchange.common.kafka.Topics.SPOT_SETTLEMENTS, key, settlement.toByteArray())
                 .get(10, TimeUnit.SECONDS);
+    }
+
+    private Settlement balanceChange(long userId, long version) {
+        return Settlement.newBuilder()
+                .setUserId(userId)
+                .setTimestampUs(System.currentTimeMillis() * 1_000)
+                .setBalanceChanged(BalanceChanged.newBuilder()
+                        .setAssetId(usdtAssetId()).setFree(ONE).setVersion(version))
+                .build();
     }
 
     private void awaitSettlementAssignment() throws Exception {

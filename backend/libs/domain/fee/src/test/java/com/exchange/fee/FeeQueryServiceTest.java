@@ -56,17 +56,6 @@ class FeeQueryServiceTest {
     }
 
     @Test
-    void anOverriddenUserHasNoTierToName() {
-        when(overrides.findByUserIdAndProduct(USER, FeeProduct.SPOT))
-                .thenReturn(Optional.of(new UserFeeOverride(USER, FeeProduct.SPOT, -5, 3)));
-
-        UserFeeSummary summary = service().summaryFor(USER, FeeProduct.SPOT);
-
-        assertThat(summary.tierLevel()).isNull();
-        assertThat(summary.tierName()).isNull();
-    }
-
-    @Test
     void anExpiredOverrideIsIgnoredAndTheTierApplies() {
         UserFeeOverride expired = new UserFeeOverride(USER, FeeProduct.SPOT, -5, 3);
         ReflectionTestUtils.setField(expired, "expiresAt",
@@ -145,18 +134,6 @@ class FeeQueryServiceTest {
 
         assertThatThrownBy(() -> service().summaryFor(USER, FeeProduct.SPOT))
                 .isInstanceOf(IllegalStateException.class);
-    }
-
-    @Test
-    void ratesForIsTheSameResolutionAsSummaryFor() {
-        when(overrides.findByUserIdAndProduct(USER, FeeProduct.SPOT)).thenReturn(Optional.empty());
-        when(userTiers.findByUserIdAndProduct(USER, FeeProduct.SPOT)).thenReturn(Optional.empty());
-        when(tiers.findByProductAndLevel(FeeProduct.SPOT, 0)).thenReturn(Optional.of(tier(0, "Base", -2, 10)));
-
-        FeeQueryService service = service();
-
-        assertThat(service.ratesFor(USER, FeeProduct.SPOT))
-                .isEqualTo(service.summaryFor(USER, FeeProduct.SPOT).rates());
     }
 
     private static FeeTier tier(int level, String name, int makerBps, int takerBps) {

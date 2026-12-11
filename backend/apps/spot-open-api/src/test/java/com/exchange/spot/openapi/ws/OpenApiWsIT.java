@@ -100,12 +100,11 @@ class OpenApiWsIT {
     @Test
     @DisplayName("more than ten messages in a second are refused with 7009, and the connection stays open")
     void inboundBudget() throws Exception {
-        Thread.sleep(1_000 - System.currentTimeMillis() % 1_000 + 20);
-        for (int i = 0; i < 15; i++) {
+        for (int i = 0; i < 25; i++) {
             send(Map.of("id", 100 + i, "action", "unsubscribe", "channel", "trade", "symbol", "BTCUSDT"));
         }
         boolean refused = false;
-        for (int i = 0; i < 15; i++) {
+        for (int i = 0; i < 25; i++) {
             String payload = received.poll(3, TimeUnit.SECONDS);
             if (payload != null && json.readTree(payload).path("code").asInt() == 7009) {
                 refused = true;

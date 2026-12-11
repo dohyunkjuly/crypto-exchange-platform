@@ -201,9 +201,19 @@ class ApiKeyStepUpIT {
         kyc.approve(userId, KycLevel.INTERMEDIATE, null);
 
         String secret = (String) data(post("/bff/mfa/totp", Map.of(), session)).get("secret");
-        post("/bff/mfa/totp/confirm",
-                Map.of("code", Totp.codeAt(secret, Instant.now().minusSeconds(30))), session);
+        ResponseEntity<Map> enrolled = confirmWithThePreviousStep(secret, session);
+        if (enrolled.getStatusCode() == HttpStatus.UNAUTHORIZED) {
+            enrolled = confirmWithThePreviousStep(secret, session);
+        }
+        assertThat(enrolled.getStatusCode())
+                .as("enrolment, tried again once in case a 30s step ended mid-request")
+                .isEqualTo(HttpStatus.OK);
         return new Account(userId, session, secret);
+    }
+
+    private ResponseEntity<Map> confirmWithThePreviousStep(String secret, String session) {
+        return post("/bff/mfa/totp/confirm",
+                Map.of("code", Totp.codeAt(secret, Instant.now().minusSeconds(30))), session);
     }
 
     private String nextCode(String secret) {

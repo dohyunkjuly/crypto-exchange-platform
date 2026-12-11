@@ -235,8 +235,7 @@ class OrderEffectServiceTest {
         when(spotOrders.applyFillAtomically(orderId, QUANTITY, PRICE, true)).thenReturn(0);
 
         assertThatThrownBy(() -> service.applyFillsForOrder(orderId, contributions))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("overfill");
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

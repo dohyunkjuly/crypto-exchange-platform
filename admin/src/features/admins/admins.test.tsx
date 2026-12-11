@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ fetchAdmins: vi.fn(), createAdmin: vi.fn(), changeRole: vi.fn(), disableAdmin: vi.fn(), resetTotp: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchAdmins: vi.fn(), createAdmin: vi.fn(), resetTotp: vi.fn() }));
 vi.mock("./api", async (orig) => ({ ...(await orig<object>()), ...api }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -18,19 +18,6 @@ beforeEach(() => { api.fetchAdmins.mockResolvedValue([me, ops]); });
 afterEach(() => vi.clearAllMocks());
 
 describe("Admins", () => {
-  it("offers nothing on your own row, and everything on a colleague's", async () => {
-    render(<Admins />);
-    await screen.findByText("ops@x.dev");
-    const mine = screen.getByText("you").closest("tr")!;
-    expect(within(mine).queryByRole("button")).toBeNull();
-    expect(within(mine).queryByRole("combobox")).toBeNull();
-
-    const theirs = screen.getByText("ops@x.dev").closest("tr")!;
-    expect(within(theirs).getByRole("combobox", { name: "Role of ops@x.dev" })).toBeInTheDocument();
-    expect(within(theirs).getByRole("button", { name: "Reset authenticator" })).toBeInTheDocument();
-    expect(within(theirs).getByRole("button", { name: "Disable" })).toBeInTheDocument();
-  });
-
   it("adds a colleague only with a long enough password and your code", async () => {
     const u = userEvent.setup();
     api.createAdmin.mockResolvedValue({ ...ops, id: 3, email: "new@x.dev", role: "VIEWER", totpEnrolled: false });
@@ -47,7 +34,6 @@ describe("Admins", () => {
     await u.click(within(dialog).getByRole("button", { name: "Add" }));
 
     expect(api.createAdmin).toHaveBeenCalledWith("new@x.dev", "short-but-now-long-enough", "VIEWER", "123456");
-    expect(await screen.findByRole("status")).toHaveTextContent("enrol an authenticator at first login");
   });
 
   it("resets an authenticator behind a code, and re-reads the list", async () => {

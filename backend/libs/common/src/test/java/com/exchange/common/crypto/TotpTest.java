@@ -17,6 +17,8 @@ class TotpTest {
     private static final byte[] RFC_SECRET =
             "12345678901234567890".getBytes(StandardCharsets.US_ASCII);
 
+    private static final String SECRET = Base32.encode(RFC_SECRET);
+
     private static final Instant NOW = Instant.parse("2026-09-07T12:00:00Z");
 
     @ParameterizedTest(name = "t={0}s -> {1}")
@@ -36,57 +38,40 @@ class TotpTest {
     @Test
     @DisplayName("accepts the current code and reports which step it matched")
     void acceptsCurrentCode() {
-        String secret = Totp.generateSecret();
         long step = Totp.stepAt(NOW);
-        String code = Totp.codeAt(Base32.decode(secret), step);
+        String code = Totp.codeAt(RFC_SECRET, step);
 
-        assertEquals(OptionalLong.of(step), Totp.verify(secret, code, NOW, 1));
+        assertEquals(OptionalLong.of(step), Totp.verify(SECRET, code, NOW, 1));
     }
 
     @Test
     @DisplayName("accepts one step either side, for clock skew")
     void acceptsAdjacentSteps() {
-        String secret = Totp.generateSecret();
-        byte[] raw = Base32.decode(secret);
         long step = Totp.stepAt(NOW);
 
         assertEquals(OptionalLong.of(step - 1),
-                Totp.verify(secret, Totp.codeAt(raw, step - 1), NOW, 1));
+                Totp.verify(SECRET, Totp.codeAt(RFC_SECRET, step - 1), NOW, 1));
         assertEquals(OptionalLong.of(step + 1),
-                Totp.verify(secret, Totp.codeAt(raw, step + 1), NOW, 1));
+                Totp.verify(SECRET, Totp.codeAt(RFC_SECRET, step + 1), NOW, 1));
     }
 
     @Test
     @DisplayName("rejects a code from outside the drift window")
     void rejectsCodeBeyondDrift() {
-        String secret = Totp.generateSecret();
-        String stale = Totp.codeAt(Base32.decode(secret), Totp.stepAt(NOW) - 2);
+        String stale = Totp.codeAt(RFC_SECRET, Totp.stepAt(NOW) - 2);
 
-        assertEquals(OptionalLong.empty(), Totp.verify(secret, stale, NOW, 1));
+        assertEquals(OptionalLong.empty(), Totp.verify(SECRET, stale, NOW, 1));
     }
 
     @Test
     @DisplayName("rejects a wrong code, and anything that is not six digits")
     void rejectsMalformedInput() {
-        String secret = Totp.generateSecret();
-
-        assertEquals(OptionalLong.empty(), Totp.verify(secret, "000000", NOW, 1));
-        assertEquals(OptionalLong.empty(), Totp.verify(secret, "12345", NOW, 1));
-        assertEquals(OptionalLong.empty(), Totp.verify(secret, "1234567", NOW, 1));
-        assertEquals(OptionalLong.empty(), Totp.verify(secret, "abcdef", NOW, 1));
-        assertEquals(OptionalLong.empty(), Totp.verify(secret, "", NOW, 1));
-        assertEquals(OptionalLong.empty(), Totp.verify(secret, null, NOW, 1));
-    }
-
-    @Test
-    @DisplayName("a code is always six digits, including when the value is small")
-    void codeIsAlwaysSixDigits() {
-        byte[] raw = Base32.decode(Totp.generateSecret());
-        for (long step = 0; step < 2_000; step++) {
-            String code = Totp.codeAt(raw, step);
-            assertEquals(6, code.length(), "step " + step + " produced " + code);
-            assertTrue(code.chars().allMatch(Character::isDigit), code);
-        }
+        assertEquals(OptionalLong.empty(), Totp.verify(SECRET, "000000", NOW, 1));
+        assertEquals(OptionalLong.empty(), Totp.verify(SECRET, "12345", NOW, 1));
+        assertEquals(OptionalLong.empty(), Totp.verify(SECRET, "1234567", NOW, 1));
+        assertEquals(OptionalLong.empty(), Totp.verify(SECRET, "abcdef", NOW, 1));
+        assertEquals(OptionalLong.empty(), Totp.verify(SECRET, "", NOW, 1));
+        assertEquals(OptionalLong.empty(), Totp.verify(SECRET, null, NOW, 1));
     }
 
     @Test

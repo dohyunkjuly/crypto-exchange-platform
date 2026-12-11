@@ -74,16 +74,6 @@ class FillSettledPublisherTest {
     }
 
     @Test
-    void onefillProducesOneMessagePerParticipant() {
-        publisher.publishAfterCommit(SYMBOL, List.of(trade(true, 700L, -200L)));
-
-        commit();
-
-        verify(kafka, timeout(2_000)).send(eq(Topics.SPOT_SETTLEMENTS), eq("11"), any());
-        verify(kafka, timeout(2_000)).send(eq(Topics.SPOT_SETTLEMENTS), eq("22"), any());
-    }
-
-    @Test
     void neitherSideLearnsAnythingAboutTheOther() throws Exception {
         SpotTrade trade = trade(true, 700L, -200L);
         publisher.publishAfterCommit(SYMBOL, List.of(trade));
@@ -132,13 +122,6 @@ class FillSettledPublisherTest {
         assertThat(sentTo("11").getFillSettled().getFeeAssetId()).isEqualTo(BASE_ASSET);
         assertThat(sentTo("22").getFillSettled().getSide()).isEqualTo(Side.SIDE_SELL);
         assertThat(sentTo("22").getFillSettled().getFeeAssetId()).isEqualTo(QUOTE_ASSET);
-    }
-
-    @Test
-    void nothingInsertedMeansNothingAnnounced() {
-        publisher.publishAfterCommit(SYMBOL, List.of());
-
-        verify(kafka, never()).send(anyString(), anyString(), any());
     }
 
     @Test

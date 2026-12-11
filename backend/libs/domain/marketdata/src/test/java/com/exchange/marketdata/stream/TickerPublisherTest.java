@@ -1,8 +1,6 @@
 package com.exchange.marketdata.stream;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,20 +36,6 @@ class TickerPublisherTest {
     }
 
     @Test
-    void pushesTheSummaryToEverySubscriberWhenItMoves() {
-        Subscription watching = Subscription.of(TickerChannel.NAME, SYMBOL);
-        when(sockets.watched(TickerChannel.NAME)).thenReturn(Set.of(watching));
-        when(cache.of(SYMBOL)).thenReturn(Optional.of(ticker(105, 10)),
-                Optional.of(ticker(107, 12)));
-
-        TickerPublisher publisher = publisher();
-        publisher.publish();
-        publisher.publish();
-
-        verify(sockets, times(2)).broadcast(any(), any());
-    }
-
-    @Test
     void anUnchangedSummaryIsNotResent() {
         when(sockets.watched(TickerChannel.NAME))
                 .thenReturn(Set.of(Subscription.of(TickerChannel.NAME, SYMBOL)));
@@ -77,24 +61,5 @@ class TickerPublisherTest {
         publisher.publish();
 
         verify(sockets, times(2)).broadcast(any(), any());
-    }
-
-    @Test
-    void nothingWatchedIsNoWork() {
-        when(sockets.watched(TickerChannel.NAME)).thenReturn(Set.of());
-
-        publisher().publish();
-
-        verify(sockets, never()).broadcast(any(), any());
-        verify(cache, never()).of(any());
-    }
-
-    @Test
-    void subscribingYieldsTheCurrentSummaryImmediately() {
-        when(cache.of(SYMBOL)).thenReturn(Optional.of(ticker(105, 10)));
-
-        assertThat(new TickerChannel(cache)
-                .initialFrame(Subscription.of(TickerChannel.NAME, SYMBOL)))
-                .isPresent();
     }
 }

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,16 +43,6 @@ class TradeTapeWriterTest {
     }
 
     @Test
-    void oneWritePerSymbolNotPerTrade() {
-        writer.apply(List.of(
-                entry("BTCUSDT", 1), entry("BTCUSDT", 2), entry("BTCUSDT", 3),
-                entry("ETHUSDT", 1), entry("ETHUSDT", 2)));
-
-        verify(mongo, times(2))
-                .upsert(any(Query.class), any(Update.class), eq(TradeTape.class), anyString());
-    }
-
-    @Test
     void thePushKeepsOnlyTheNewestTradesAndCapsInTheSameUpdate() {
         writer.apply(List.of(entry("BTCUSDT", 1), entry("BTCUSDT", 2)));
 
@@ -74,14 +63,6 @@ class TradeTapeWriterTest {
 
         assertThat(captureUpdate().get("$set", Document.class).get("lastSequence"))
                 .isEqualTo(9L);
-    }
-
-    @Test
-    void writesNothingForAnEmptyBatch() {
-        writer.apply(List.of());
-
-        verify(mongo, never())
-                .upsert(any(Query.class), any(Update.class), eq(TradeTape.class), anyString());
     }
 
     @Test

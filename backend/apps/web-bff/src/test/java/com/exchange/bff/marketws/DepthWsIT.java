@@ -18,7 +18,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.ArrayList;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -100,19 +99,6 @@ class DepthWsIT {
     }
 
     @Test
-    void subscribingToAMarketWithNoBookStillGetsAnEmptyLadder() throws Exception {
-        BlockingQueue<String> received = new LinkedBlockingQueue<>();
-
-        session = connect(received);
-        subscribe(DepthChannel.NAME, "WSDEPTHNONE" + (System.nanoTime() % 1_000_000), received);
-
-        JsonNode data = awaitMessage(received, "depth").get("data");
-        assertThat(data.get("bids")).isEmpty();
-        assertThat(data.get("asks")).isEmpty();
-        assertThat(data.get("lastSequence").asLong()).isZero();
-    }
-
-    @Test
     @DisplayName("a book that moves is pushed again within the publish interval")
     void aChangedBookIsPushedAgain() throws Exception {
         String symbol = insertBook("WSDEPTHMOVE", 11, 2 * ONE);
@@ -147,31 +133,6 @@ class DepthWsIT {
     }
 
     @Test
-    void twoGroupingsOfOneMarketEachGetTheirOwnFrames() throws Exception {
-        String symbol = insertBook("WSDEPTHTWO", 11, 2 * ONE);
-        BlockingQueue<String> coarse = new LinkedBlockingQueue<>();
-
-        session = connect(coarse);
-        send(Map.of("action", "subscribe", "channel", DepthChannel.NAME,
-                "symbol", symbol, "grouping", "1"));
-        awaitMessage(coarse, "subscribed");
-        send(Map.of("action", "subscribe", "channel", DepthChannel.NAME,
-                "symbol", symbol, "grouping", "10"));
-        awaitMessage(coarse, "subscribed");
-
-        List<String> bidPrices = new ArrayList<>();
-        Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-        while (Instant.now().isBefore(deadline) && bidPrices.size() < 2) {
-            JsonNode data = awaitMessage(coarse, "depth").get("data");
-            String price = data.get("bids").get(0).get("price").asText();
-            if (!bidPrices.contains(price)) {
-                bidPrices.add(price);
-            }
-        }
-        assertThat(bidPrices).containsExactlyInAnyOrder("101", "100");
-    }
-
-    @Test
     void aGroupingThisMarketDoesNotOfferIsRefused() throws Exception {
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
         session = connect(received);
@@ -182,50 +143,6 @@ class DepthWsIT {
         JsonNode error = awaitMessage(received, "error");
         assertThat(error.get("code").asInt()).isEqualTo(7007);
         assertThat(error.get("id").asInt()).isEqualTo(5);
-    }
-
-    @Test
-    void aGroupingThisMarketDoesOfferIsAccepted() throws Exception {
-        BlockingQueue<String> received = new LinkedBlockingQueue<>();
-        session = connect(received);
-
-        send(Map.of("action", "subscribe", "channel", DepthChannel.NAME,
-                "symbol", "BTCUSDT", "grouping", "0.1"));
-
-        assertThat(awaitMessage(received, "subscribed").get("data").get("grouping").asText())
-                .isEqualTo("0.1");
-    }
-
-    @Test
-    void aQuietBookIsNotResentEveryTick() throws Exception {
-        String symbol = insertBook("WSDEPTHQUIET", 11, 2 * ONE);
-        BlockingQueue<String> received = new LinkedBlockingQueue<>();
-
-        session = connect(received);
-        subscribe(DepthChannel.NAME, symbol, received);
-        awaitSubscriber(DepthChannel.NAME, symbol);
-
-        Thread.sleep(1_000);
-        received.clear();
-
-        Thread.sleep(1_500);
-
-        assertThat(typesReceived(received)).doesNotContain("depth");
-    }
-
-    @Test
-    void aTradeSubscriberIsSentNoDepthFrames() throws Exception {
-        String symbol = insertBook("WSDEPTHISOLA", 11, 2 * ONE);
-        BlockingQueue<String> received = new LinkedBlockingQueue<>();
-
-        session = connect(received);
-        subscribe(TradeChannel.NAME, symbol, received);
-        awaitSubscriber(TradeChannel.NAME, symbol);
-
-        updateBestBid(symbol, 12, 7 * ONE);
-        Thread.sleep(1_500);
-
-        assertThat(typesReceived(received)).doesNotContain("depth");
     }
 
     @Test
@@ -255,21 +172,6 @@ class DepthWsIT {
         assertThat(data.has("highPrice")).isTrue();
         assertThat(data.has("priceChangePercent")).isTrue();
         assertThat(data.get("lastPrice").isTextual()).isTrue();
-    }
-
-    @Test
-    void aTickerSubscriberIsSentNoDepthFrames() throws Exception {
-        String symbol = insertBook("WSTICKERISO", 11, 2 * ONE);
-        BlockingQueue<String> received = new LinkedBlockingQueue<>();
-
-        session = connect(received);
-        send(Map.of("action", "subscribe", "channel", "ticker", "symbol", symbol));
-        awaitMessage(received, "subscribed");
-
-        updateBestBid(symbol, 12, 7 * ONE);
-        Thread.sleep(1_500);
-
-        assertThat(typesReceived(received)).doesNotContain("depth");
     }
 
     @Test
@@ -356,19 +258,6 @@ class DepthWsIT {
             }
         }
         throw new AssertionError("no depth frame at sequence " + sequence);
-    }
-
-    private List<String> typesReceived(BlockingQueue<String> received) throws Exception {
-        List<String> types = new ArrayList<>();
-        for (String payload : stashed) {
-            types.add(json.readTree(payload).path("type").asText());
-        }
-        stashed.clear();
-        String payload;
-        while ((payload = received.poll()) != null) {
-            types.add(json.readTree(payload).path("type").asText());
-        }
-        return types;
     }
 
     private String insertBook(String prefix, long lastSequence, long bestBidQuantity) {

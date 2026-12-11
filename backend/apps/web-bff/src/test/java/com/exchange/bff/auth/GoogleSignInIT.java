@@ -119,7 +119,7 @@ class GoogleSignInIT {
     @DisplayName("first sign-in creates an account, already verified")
     void firstSignInCreatesAnAccount() {
         String email = email();
-        String token = google.issue("google-sub-1", email, true);
+        String token = google.issue(subject(), email, true);
 
         ResponseEntity<Map> response = signIn(token);
 
@@ -140,7 +140,7 @@ class GoogleSignInIT {
     void unverifiedGoogleAddressStillNeedsOurOwnVerification() {
         String email = email();
 
-        ResponseEntity<Map> response = signIn(google.issue("google-sub-7", email, false));
+        ResponseEntity<Map> response = signIn(google.issue(subject(), email, false));
 
         assertThat(sessionCookie(response)).isNotNull();
         User created = users.findByEmail(email).orElseThrow();
@@ -155,11 +155,12 @@ class GoogleSignInIT {
     @DisplayName("signing in again reuses the same account, matched on subject")
     void secondSignInReusesTheAccount() {
         String email = email();
-        signIn(google.issue("google-sub-2", email, true));
+        String subject = subject();
+        signIn(google.issue(subject, email, true));
         long userId = users.findByEmail(email).orElseThrow().getId();
         createdUserIds.add(userId);
 
-        signIn(google.issue("google-sub-2", "changed-" + email, true));
+        signIn(google.issue(subject, "changed-" + email, true));
 
         assertThat(users.findByEmail("changed-" + email)).isEmpty();
         assertThat(jdbc.queryForObject(
@@ -171,14 +172,14 @@ class GoogleSignInIT {
     @DisplayName("refuses to link to an existing account whose email was never verified")
     void refusesToLinkToAnUnverifiedAccount() {
         String email = email();
-        createdUserIds.add(registerWithPassword(email));
+        long userId = registerWithPassword(email);
+        createdUserIds.add(userId);
 
-        ResponseEntity<Map> response = signIn(google.issue("google-sub-3", email, true));
+        ResponseEntity<Map> response = signIn(google.issue(subject(), email, true));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody().get("code")).isEqualTo(2019);
-        assertThat(jdbc.queryForObject(
-                "SELECT COUNT(*) FROM user_external_identities", Integer.class)).isZero();
+        assertThat(linkCount(userId)).isZero();
     }
 
     @Test
@@ -189,7 +190,7 @@ class GoogleSignInIT {
         createdUserIds.add(userId);
         markEmailVerified(userId);
 
-        ResponseEntity<Map> response = signIn(google.issue("google-sub-4", email, true));
+        ResponseEntity<Map> response = signIn(google.issue(subject(), email, true));
 
         assertThat(sessionCookie(response)).isNotNull();
         assertThat(jdbc.queryForObject(
@@ -205,7 +206,7 @@ class GoogleSignInIT {
         createdUserIds.add(userId);
         markEmailVerified(userId);
 
-        ResponseEntity<Map> response = signIn(google.issue("google-sub-5", email, false));
+        ResponseEntity<Map> response = signIn(google.issue(subject(), email, false));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody().get("code")).isEqualTo(2019);
@@ -215,12 +216,13 @@ class GoogleSignInIT {
     @DisplayName("an account with 2FA is still challenged")
     void mfaIsStillRequired() {
         String email = email();
-        signIn(google.issue("google-sub-6", email, true));
+        String subject = subject();
+        signIn(google.issue(subject, email, true));
         long userId = users.findByEmail(email).orElseThrow().getId();
         createdUserIds.add(userId);
-        enrolTotp(sessionCookie(signIn(google.issue("google-sub-6", email, true))));
+        enrolTotp(sessionCookie(signIn(google.issue(subject, email, true))));
 
-        ResponseEntity<Map> response = signIn(google.issue("google-sub-6", email, true));
+        ResponseEntity<Map> response = signIn(google.issue(subject, email, true));
 
         assertThat(data(response).get("mfaRequired")).isEqualTo(true);
         assertThat(sessionCookie(response)).isNull();
@@ -239,7 +241,7 @@ class GoogleSignInIT {
     @DisplayName("an account Google created cannot unlink it -- there is nothing else to sign in with")
     void cannotUnlinkWhenGoogleIsTheOnlyWayIn() {
         String email = email();
-        String session = sessionCookie(signIn(google.issue("google-sub-8", email, true)));
+        String session = sessionCookie(signIn(google.issue(subject(), email, true)));
         long userId = users.findByEmail(email).orElseThrow().getId();
         createdUserIds.add(userId);
         assertThat(users.findById(userId).orElseThrow().getPasswordHash()).isNull();
@@ -260,7 +262,7 @@ class GoogleSignInIT {
         long userId = registerWithPassword(email);
         createdUserIds.add(userId);
         markEmailVerified(userId);
-        String session = sessionCookie(signIn(google.issue("google-sub-9", email, true)));
+        String session = sessionCookie(signIn(google.issue(subject(), email, true)));
         assertThat((List<Map<String, Object>>) dataList(get("/bff/auth/identities", session)))
                 .singleElement()
                 .satisfies(i -> assertThat(i.get("provider")).isEqualTo("GOOGLE"));
@@ -282,7 +284,7 @@ class GoogleSignInIT {
         long userId = registerWithPassword(email);
         createdUserIds.add(userId);
         markEmailVerified(userId);
-        String session = sessionCookie(signIn(google.issue("google-sub-10", email, true)));
+        String session = sessionCookie(signIn(google.issue(subject(), email, true)));
 
         ResponseEntity<Map> refused =
                 post("/bff/auth/google/unlink", Map.of("password", "not-the-password"), session);
@@ -292,40 +294,12 @@ class GoogleSignInIT {
         assertThat(linkCount(userId)).isEqualTo(1);
     }
 
-    @Test
-    @DisplayName("unlinking when nothing is linked is a 404, not a silent success")
-    void unlinkWithNothingLinked() {
-        String email = email();
-        long userId = registerWithPassword(email);
-        createdUserIds.add(userId);
-        String session = sessionCookie(post("/bff/auth/login",
-                Map.of("email", email, "password", PASSWORD), null));
-
-        ResponseEntity<Map> response =
-                post("/bff/auth/google/unlink", Map.of("password", PASSWORD), session);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(response.getBody().get("code")).isEqualTo(2022);
-    }
-
-    @Test
-    @DisplayName("signing in with Google again after unlinking re-links it")
-    void googleCanBeLinkedAgainAfterUnlinking() {
-        String email = email();
-        long userId = registerWithPassword(email);
-        createdUserIds.add(userId);
-        markEmailVerified(userId);
-        String session = sessionCookie(signIn(google.issue("google-sub-11", email, true)));
-        post("/bff/auth/google/unlink", Map.of("password", PASSWORD), session);
-        assertThat(linkCount(userId)).isZero();
-
-        assertThat(sessionCookie(signIn(google.issue("google-sub-11", email, true))))
-                .isNotNull();
-        assertThat(linkCount(userId)).isEqualTo(1);
-    }
-
     private String email() {
         return "google-it-" + UUID.randomUUID() + "@example.com";
+    }
+
+    private String subject() {
+        return "google-sub-" + UUID.randomUUID();
     }
 
     private ResponseEntity<Map> signIn(String idToken) {

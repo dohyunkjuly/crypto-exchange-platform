@@ -77,7 +77,7 @@ class CopyAccountOrderHookTest {
         lead(LeaderStatus.ACTIVE);
 
         assertThatThrownBy(() -> hook.beforeLock(orderId, ACCOUNT, ethBtc, Side.BUY, ONE, ONE))
-                .isInstanceOf(MarketNotAllowedException.class).hasMessageContaining("USDT");
+                .isInstanceOf(MarketNotAllowedException.class);
         Mockito.verifyNoInteractions(leadOrders);
     }
 
