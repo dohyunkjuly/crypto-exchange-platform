@@ -21,7 +21,6 @@ class TestAccounts:
         assert accounts[0].api_secret == "s1" and accounts[0].user_id == 4
 
     def test_an_existing_file_is_never_replaced_unasked(self, tmp_path):
-        """It is the only copy of every secret in it."""
         path = tmp_path / "accounts.json"
         Account.save_all(path, CREATED)
         with pytest.raises(FileExistsError):
@@ -66,8 +65,6 @@ class TestSettings:
 
 
 class TestAccountsFor:
-    """Two controllers on one account and one market would cancel each other's orders."""
-
     CONFIG = ('[pricer]\nsymbols = ["BTCUSDT", "ETHUSDT"]\n'
               '[lp]\nsymbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]\n'
               '[pooled]\naccounts = 4\nsymbols = ["BTCUSDT", "ETHUSDT"]\n'
@@ -98,8 +95,6 @@ class TestAccountsFor:
         assert self.ids(self.settings(tmp_path).accounts_for("lp", ["SOLUSDT"])) == {"SOLUSDT": [4]}
 
     def test_a_pool_is_shared_by_every_market_of_that_controller(self, tmp_path):
-        """A trade needs a buyer and a seller who are different users, so one account a market
-        could never trade with itself. Sharing is safe: the cancelling is per market."""
         pools = self.ids(self.settings(tmp_path).accounts_for("pooled",
                                                               ["BTCUSDT", "ETHUSDT"]))
         assert pools == {"BTCUSDT": [5, 6, 7, 8], "ETHUSDT": [5, 6, 7, 8]}

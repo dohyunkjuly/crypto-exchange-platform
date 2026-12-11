@@ -11,18 +11,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface AdminAuditRepository extends JpaRepository<AdminAuditEntry, Long> {
 
-    /** The latest rows of a few kinds, newest first: the treasury's history of moves. */
     List<AdminAuditEntry> findByActionInOrderByIdDesc(Collection<AdminAction> actions, Pageable pageable);
 
     long countByActionAndTargetIdAndCreatedAtAfter(AdminAction action, String targetId, Instant after);
 
     long countByActionAndIpAddressAndCreatedAtAfter(AdminAction action, String ipAddress, Instant after);
 
-    /**
-     * The log as staff read it back: newest first, narrowed by whoever, whatever and to whom.
-     * Every filter is optional; the indexes on (admin_id, created_at) and (action, created_at)
-     * carry the two ways anyone actually asks.
-     */
     @Query("""
             SELECT e FROM AdminAuditEntry e
              WHERE (:adminId IS NULL OR e.adminId = :adminId)

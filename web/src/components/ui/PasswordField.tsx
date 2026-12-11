@@ -3,7 +3,6 @@
 import { useId, useState } from "react";
 import { useT } from "@/lib/i18n";
 
-/** A password input with a show/hide eye, styled as Field. `children` sit under the input. */
 export function PasswordField({ label, children, ...input }: {
   label: string; children?: React.ReactNode;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">) {

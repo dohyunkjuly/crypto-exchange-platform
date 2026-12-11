@@ -27,14 +27,12 @@ afterEach(() => vi.clearAllMocks());
 describe("Audit log", () => {
   it("shows who did what to whom, links a customer target, and reads before → after as stored", async () => {
     render(<Audit />);
-    // The action filter offers USER_FROZEN too; the row is the cell that says it.
     const row = (await screen.findByRole("cell", { name: "USER_FROZEN" })).closest("tr")!;
     expect(within(row).getByText("ops@x.dev")).toBeInTheDocument();
     expect(within(row).getByRole("link", { name: "user 42" })).toHaveAttribute("href", "/users/42");
     expect(within(row).getByTitle("before")).toHaveTextContent('{"status":"ACTIVE"}');
     expect(within(row).getByTitle("after")).toHaveTextContent("fraud");
 
-    // A failed login has no admin behind it and says so rather than inventing one.
     const failed = screen.getByRole("cell", { name: "LOGIN_FAILED" }).closest("tr")!;
     expect(within(failed).getAllByText("—").length).toBeGreaterThan(0);
   });

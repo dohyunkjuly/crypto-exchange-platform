@@ -11,12 +11,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/**
- * What snapshotting costs: the same 200,000-command workload against engines that differ only
- * in {@code snapshot-every}, against one that never snapshots. The gap is the overhead. The
- * interval trigger is disabled throughout so only the count is measured; the first run is a
- * discarded warm-up so no setting pays for a cold JVM.
- */
 @Tag("performance")
 class SnapshotOverheadBenchmark {
 
@@ -31,7 +25,7 @@ class SnapshotOverheadBenchmark {
 
     @Test
     void overhead_by_snapshot_every() throws Exception {
-        run(1_000, 50_000); // warm-up, discarded
+        run(1_000, 50_000);
         double disabled = run(100_000_000, N);
         for (int every : new int[] {10_000, 30_000, 100_000}) {
             double tps = run(every, N);

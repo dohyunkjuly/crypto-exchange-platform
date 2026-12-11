@@ -45,18 +45,6 @@ import com.exchange.user.kyc.KycService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
-/**
- * The whole signup flow, over HTTP, with nothing reached around: register, confirm the
- * emailed link, submit KYC, enrol a factor, log in through the challenge, place an order.
- *
- * <p>Every other test in this app sets some of that up by calling a service directly,
- * which is right for a test about something else. This one exists to prove the path a real
- * person takes connects end to end -- each step was built separately, and "each part
- * works" is not the same claim as "you can get from a signup form to a resting order".
- *
- * <p>The review itself is staff's, on admin-bff, and out of this app's reach: this test stands
- * in for the reviewer by approving through {@code KycService} directly, the way admin-bff does.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -167,7 +155,6 @@ class SignupToTradingIT {
     @Test
     @DisplayName("register, verify, KYC, 2FA, log in with a code, place an order")
     void aNewUserCanReachTheOrderBook() {
-        // --- 1. register -----------------------------------------------------------
         String email = "signup-it-" + UUID.randomUUID() + "@example.com";
         ResponseEntity<Map> registered = post("/bff/auth/register",
                 Map.of("email", email, "password", PASSWORD, "name", "IT"), null);
@@ -175,37 +162,30 @@ class SignupToTradingIT {
         long userId = ((Number) data(registered).get("id")).longValue();
         createdUserIds.add(userId);
 
-        // No second factor yet, so the password alone signs in.
         String session = sessionCookie(post("/bff/auth/login",
                 Map.of("email", email, "password", PASSWORD), null));
         assertThat(session).isNotNull();
 
-        // --- 2. the emailed code ---------------------------------------------------
         assertThat(post("/bff/auth/verify-email",
                 Map.of("code", codeFromLastEmail()), session).getStatusCode())
                 .isEqualTo(HttpStatus.NO_CONTENT);
 
-        // --- 3. KYC ---------------------------------------------------------------
         assertThat(data(get("/bff/kyc", session)).get("status")).isEqualTo("NOT_STARTED");
         ResponseEntity<Map> submitted = post("/bff/kyc",
                 Map.of("legalFirstName", "Ada", "legalLastName", "Lovelace",
                         "dateOfBirth", "1990-12-10",
                         "nationality", "GB", "residenceCountry", "GB"), session);
         assertThat(submitted.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
-        // Submitting grants nothing: the profile waits for a reviewer, and the customer sees it wait.
         assertThat(data(get("/bff/kyc", session)).get("status")).isEqualTo("PENDING");
         assertThat(data(get("/bff/kyc", session)).get("level")).isEqualTo("NONE");
-        // The reviewer approves it -- on admin-bff in life; here the same service call it makes.
         kycService.approve(userIdOf(email), KycLevel.INTERMEDIATE, null);
         assertThat(data(get("/bff/kyc", session)).get("level")).isEqualTo("INTERMEDIATE");
 
-        // --- 4. enrol a second factor ---------------------------------------------
         String secret = (String) data(post("/bff/mfa/totp", Map.of(), session)).get("secret");
         assertThat(data(post("/bff/mfa/totp/confirm",
                 Map.of("code", Totp.codeAt(secret, Instant.now())), session))
                 .get("recoveryCodes")).isNotNull();
 
-        // --- 5. logging in now takes the code -------------------------------------
         ResponseEntity<Map> challenged = post("/bff/auth/login",
                 Map.of("email", email, "password", PASSWORD), null);
         assertThat(data(challenged).get("mfaRequired")).isEqualTo(true);
@@ -213,13 +193,10 @@ class SignupToTradingIT {
 
         ResponseEntity<Map> completed = post("/bff/auth/login/mfa",
                 Map.of("challengeToken", data(challenged).get("challengeToken"),
-                        // Not the current code: confirming the enrolment just spent that
-                        // step, and a spent step is refused as a replay.
                         "code", Totp.codeAt(secret, Instant.now().plusSeconds(30))), null);
         String tradingSession = sessionCookie(completed);
         assertThat(tradingSession).isNotNull();
 
-        // --- 6. and the account can trade -----------------------------------------
         balances.credit(userId, symbol.getQuoteAssetId(), 1_000_000_000_000_000L,
                 ReferenceType.TRANSFER, "signup-it", "signup-it-funding:" + userId);
 
@@ -232,8 +209,6 @@ class SignupToTradingIT {
         assertThat(data(placed).get("orderId")).isNotNull();
     }
 
-    /** Locally, the dev approver is the only thing that grants INTERMEDIATE -- the level an API
-     *  key needs -- so this is what makes API Management usable in development at all. */
     @Test
     @DisplayName("an account a reviewer approved at INTERMEDIATE can create an API key")
     void reviewedAccountCanCreateAnApiKey() {
@@ -252,7 +227,6 @@ class SignupToTradingIT {
 
         ResponseEntity<Map> key = post("/bff/api-keys",
                 Map.of("label", "signup-it", "canRead", true, "canTrade", true,
-                        // Enrolling spent the current step, and a spent step is refused as a replay.
                         "mfaCode", Totp.codeAt(secret, Instant.now().plusSeconds(30))),
                 session);
 
@@ -260,8 +234,6 @@ class SignupToTradingIT {
         assertThat(data(key).get("secret")).isNotNull();
     }
 
-    /** Identity checks start from a mailbox we know the user holds, as every venue
-     *  require. The frontend funnels an unverified user to the code; this is the rule. */
     @Test
     @DisplayName("KYC cannot be submitted until the email is verified")
     void kycNeedsAVerifiedEmail() {
@@ -278,12 +250,9 @@ class SignupToTradingIT {
 
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(refused.getBody().get("code")).isEqualTo(2015);
-        // Nothing half-written: the profile does not exist, let alone sit PENDING.
         assertThat(data(get("/bff/kyc", session)).get("status")).isEqualTo("NOT_STARTED");
     }
 
-    /** Personal data is shown back to its owner from its own endpoint, and never rides along on
-     *  the status that the page polls and the dashboard reads. */
     @Test
     @DisplayName("submitted details come from /kyc/details, never from the status")
     void detailsHaveTheirOwnEndpoint() {
@@ -319,7 +288,6 @@ class SignupToTradingIT {
         createdUserIds.add(((Number) data(registered).get("id")).longValue());
         String session = sessionCookie(post("/bff/auth/login",
                 Map.of("email", email, "password", PASSWORD), null));
-        // KYC starts from a confirmed mailbox, so the code comes first here too.
         post("/bff/auth/verify-email", Map.of("code", codeFromLastEmail()), session);
 
         Map<String, Object> details = Map.of("legalFirstName", "Ada",
@@ -328,16 +296,12 @@ class SignupToTradingIT {
         post("/bff/kyc", details, session);
         kycService.approve(userIdOf(email), KycLevel.INTERMEDIATE, null);
 
-        // Accepting this would drop an approved account back to PENDING and revoke what it
-        // had unlocked -- someone re-checking their details would lose the ability to trade.
         ResponseEntity<Map> again = post("/bff/kyc", details, session);
 
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(again.getBody().get("code")).isEqualTo(2016);
         assertThat(data(get("/bff/kyc", session)).get("level")).isEqualTo("INTERMEDIATE");
     }
-
-    // ------------------------------------------------------------------ helpers
 
     private String codeFromLastEmail() {
         String body = mailer.lastBody();

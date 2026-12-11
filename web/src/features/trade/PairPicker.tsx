@@ -12,7 +12,6 @@ import { compact, percent, price } from "@/lib/format";
 import { isNegative, isZero, scaleOf } from "@/lib/money";
 import { useFavorites } from "./favorites";
 
-/** The pair menu: search, Favorites | Spot, a quote-asset row, then sortable rows. */
 export function PairPicker({ market }: { market: MarketSymbol }) {
   const t = useT();
   return (

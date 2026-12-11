@@ -6,7 +6,6 @@ import { useLocale, useT, useTOptional } from "@/lib/i18n";
 import { LocaleLink } from "@/lib/i18n/LocaleLink";
 import { fetchKyc, fetchKycDetails, type KycStatus } from "../shared/api";
 
-/** Statuses in which the user can (re)submit. Approved profiles are refused server-side (2016). */
 export const canSubmit = (s: KycStatus | undefined) => !!s && (s.status === "NOT_STARTED" || s.status === "REJECTED");
 const reviewing = (s: KycStatus | undefined) => !!s && (s.status === "PENDING" || s.status === "IN_REVIEW");
 
@@ -17,7 +16,6 @@ export function Identification() {
   const kyc = useQuery({
     queryKey: ["kyc"],
     queryFn: ({ signal }) => fetchKyc(signal),
-    // Review finishes elsewhere -- a reviewer on the admin app, or a provider webhook.
     refetchInterval: (q) => (reviewing(q.state.data) ? 3_000 : false),
   });
   const s = kyc.data;
@@ -29,7 +27,6 @@ export function Identification() {
   const verified = s.status === "APPROVED";
   const rejected = s.status === "REJECTED";
   const tone = verified ? "text-up" : rejected ? "text-danger" : "text-muted";
-  // One line under the level: where you stand, and what to do about it if anything.
   const hint = verified ? (s.expiresAt ? t("kyc.expiresOn", { date: date(s.expiresAt) }) : t("kyc.verifiedHint"))
     : reviewing(s) ? t("kyc.inReview")
     : rejected ? `${t("kyc.rejected")}${s.rejectionReason ? ` · ${t("kyc.reason")}: ${s.rejectionReason}` : ""}`
@@ -39,8 +36,6 @@ export function Identification() {
     <div className="flex flex-col gap-8">
       <h1 className="text-xl font-semibold">{t("kyc.title")}</h1>
 
-      {/* Where you stand and the one thing to do next, in a card, the way every exchange's
-          identification page opens. The form is a step of its own, not the page. */}
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border p-5">
         <div className="flex flex-col gap-1">
           <span className="text-sm text-muted">{t("kyc.level")}</span>
@@ -63,7 +58,6 @@ export function Identification() {
   );
 }
 
-/** A flat table on the page (docs/STYLE.md "Surfaces"). */
 function PersonalInfo() {
   const t = useT();
   const locale = useLocale();
@@ -72,7 +66,6 @@ function PersonalInfo() {
   if (!d) return null;
   const country = (code?: string) => (code ? new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code : "—");
   const dob = d.dateOfBirth
-    // A date, not an instant: formatted in UTC so it never shifts a day in a western timezone.
     ? new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${d.dateOfBirth}T00:00:00Z`))
     : "—";
   const rows: [string, string][] = [

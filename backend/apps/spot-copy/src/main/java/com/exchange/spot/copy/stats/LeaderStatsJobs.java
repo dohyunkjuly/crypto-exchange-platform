@@ -11,13 +11,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/**
- * The nightly run of every active leader's figures (docs/reference/copy-trading.md).
- *
- * <p>Here because the copier is the app that already reads every table it needs and has no
- * request waiting on it. A missed night costs a day of freshness and nothing else: the next
- * snapshot is measured against the last one there is, however old.
- */
 @Component
 class LeaderStatsJobs {
 
@@ -47,7 +40,6 @@ class LeaderStatsJobs {
                 stats.refresh(leader, day, now, prices);
                 done++;
             } catch (RuntimeException e) {
-                // One leader failing must not leave the rest a day stale.
                 log.warn("could not refresh the figures of leader {}", leader.getId(), e);
             }
         }

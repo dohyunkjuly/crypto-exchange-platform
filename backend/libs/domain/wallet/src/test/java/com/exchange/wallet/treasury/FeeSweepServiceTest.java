@@ -19,10 +19,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-/**
- * The sweep reconciles a total; what it must never do is count an hour twice or move money
- * that the trader-side rows do not explain.
- */
 class FeeSweepServiceTest {
 
     private static final Long FEES = 398L;
@@ -40,7 +36,7 @@ class FeeSweepServiceTest {
     @Test
     @DisplayName("credits the difference between what was earned and what was swept before")
     void creditsTheDifference() {
-        earned(1_000L, 400L);          // 1000 summarised, 400 live
+        earned(1_000L, 400L);
         holds(900L);
 
         assertThat(sweeps.sweep(FEES, USDT, NOW)).isEqualTo(500L);
@@ -62,10 +58,10 @@ class FeeSweepServiceTest {
     @DisplayName("a run that died before committing is repeated, not doubled")
     void aDeadRunIsSimplyRepeated() {
         earned(1_000L, 0L);
-        holds(0L);                      // the credit never committed
+        holds(0L);
         assertThat(sweeps.sweep(FEES, USDT, NOW)).isEqualTo(1_000L);
 
-        holds(1_000L);                  // this time it did
+        holds(1_000L);
         assertThat(sweeps.sweep(FEES, USDT, NOW)).isZero();
     }
 
@@ -75,7 +71,7 @@ class FeeSweepServiceTest {
         earned(1_000L, 0L);
         holds(1_000L);
         Balance emptied = Mockito.mock(Balance.class);
-        Mockito.when(emptied.getTotal()).thenReturn(0L);   // staff moved all of it to the treasury
+        Mockito.when(emptied.getTotal()).thenReturn(0L);
         Mockito.when(balanceRows.findForUpdate(FEES, USDT)).thenReturn(Optional.of(emptied));
 
         assertThat(sweeps.sweep(FEES, USDT, NOW)).isZero();
@@ -101,8 +97,6 @@ class FeeSweepServiceTest {
 
         assertThat(sweeps.earned(USDT, NOW)).isEqualTo(1_400L);
 
-        // Summaries are read up to the end of the newest hour, and the ledger from exactly
-        // there -- the same instant, once each.
         Instant boundary = HOUR_14.plus(1, ChronoUnit.HOURS);
         Mockito.verify(totals).sumBefore(USDT, boundary);
         Mockito.verify(ledger).sumByAssetBetween(any(), eq(USDT), eq(boundary), eq(NOW));
@@ -122,7 +116,6 @@ class FeeSweepServiceTest {
     @Test
     @DisplayName("a summary that disagrees with the ledger it summarises is reported")
     void aWrongSummaryIsCaught() {
-        // The summaries say 1,400 earned; the ledger itself says 1,300.
         earned(1_000L, 400L);
         Mockito.when(ledger.assetIdsWithAnyOf(any())).thenReturn(List.of(USDT));
         Mockito.when(ledger.sumByAssetBetween(any(), eq(USDT), eq(Instant.EPOCH), eq(NOW)))
@@ -141,11 +134,9 @@ class FeeSweepServiceTest {
         Mockito.when(ledger.sumByAssetBetween(any(), eq(USDT), eq(Instant.EPOCH), eq(NOW)))
                 .thenReturn(-1_000L);
 
-        // Behind: the ordinary state between sweeps.
         holdsFor(600L);
         assertThat(sweeps.verify(FEES, NOW).get(0).ok()).isTrue();
 
-        // Ahead: money in the account that no customer row explains.
         holdsFor(1_200L);
         FeeSweepService.FeeCheck ahead = sweeps.verify(FEES, NOW).get(0);
         assertThat(ahead.withinWhatWasEarned()).isFalse();
@@ -156,14 +147,12 @@ class FeeSweepServiceTest {
         holds(amount);
     }
 
-    /** Ledger sums are signed: a fee debits the trader, so earning shows as a negative sum. */
     private void earned(long summarised, long live) {
         Mockito.when(totals.newestPeriodStart()).thenReturn(Optional.of(HOUR_14));
         Mockito.when(totals.sumBefore(eq(USDT), any())).thenReturn(-summarised);
         Mockito.when(ledger.sumByAssetBetween(any(), eq(USDT), any(), any())).thenReturn(-live);
     }
 
-    /** What the sweep has credited so far: the fee account's own FEE_SWEEP entries. */
     private void holds(long amount) {
         Mockito.when(ledger.sumForAccount(FEES, USDT, LedgerEntryType.FEE_SWEEP)).thenReturn(amount);
     }

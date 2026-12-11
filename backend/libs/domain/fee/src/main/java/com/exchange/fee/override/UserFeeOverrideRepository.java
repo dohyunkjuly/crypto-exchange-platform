@@ -12,6 +12,5 @@ public interface UserFeeOverrideRepository extends JpaRepository<UserFeeOverride
 
     List<UserFeeOverride> findByUserId(Long userId);
 
-    /** Overrides due to lapse, so somebody renegotiates rather than forgetting. */
     List<UserFeeOverride> findByExpiresAtBefore(Instant before);
 }

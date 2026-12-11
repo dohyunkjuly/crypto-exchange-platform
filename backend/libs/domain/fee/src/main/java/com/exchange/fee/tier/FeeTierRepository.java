@@ -9,15 +9,10 @@ import org.springframework.data.repository.query.Param;
 
 public interface FeeTierRepository extends JpaRepository<FeeTier, Long> {
 
-    /** The whole ladder for a product. Small enough to load and cache wholesale. */
     List<FeeTier> findByProductOrderByLevelAsc(FeeProduct product);
 
     Optional<FeeTier> findByProductAndLevel(FeeProduct product, int level);
 
-    /**
-     * The highest rung this volume reaches. Used by the daily tier job, not on the order
-     * path — order time reads the already-resolved assignment instead.
-     */
     @Query("""
             SELECT t FROM FeeTier t
              WHERE t.product = :product

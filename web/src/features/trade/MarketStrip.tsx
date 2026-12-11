@@ -8,7 +8,6 @@ import { useFavorites } from "./favorites";
 import { PairPicker } from "./PairPicker";
 import { useTicker } from "./useTicker";
 
-/** The pair, its last price and 24h figures -- live from the ticker channel. */
 export function MarketStrip({ market }: { market: MarketSymbol }) {
   const t = useT();
   const ticker = useTicker(market.symbol);
@@ -22,8 +21,6 @@ export function MarketStrip({ market }: { market: MarketSymbol }) {
     <div className="flex flex-col"><span className="text-xs text-muted">{label}</span><span className="num text-sm">{value}</span></div>
   );
   return (
-    // Below xl (the layout's own breakpoint) the pair sits on its own row, the price grows and the
-    // 24h figures form a 2x2 grid beside it, as a phone header must.
     <div className="relative z-20 shrink-0 border-b border-border px-4 whitespace-nowrap xl:flex xl:h-14 xl:items-center xl:gap-6">
       <div className="flex items-center gap-2 py-2 xl:py-0">
         <PairPicker market={market} />

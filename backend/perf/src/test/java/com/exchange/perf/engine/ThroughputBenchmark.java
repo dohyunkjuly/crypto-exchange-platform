@@ -13,11 +13,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/**
- * How many commands one partition handles a second, end to end: Kafka in, a real engine, Kafka
- * out. The ceiling (nothing fills), a realistic mix (every sixth command fills five), and how
- * much the ceiling moves between runs, so the other numbers are read with that spread in mind.
- */
 @Tag("performance")
 class ThroughputBenchmark {
 
@@ -32,7 +27,6 @@ class ThroughputBenchmark {
         try (ConfigurableApplicationContext engine = startEngine();
              KafkaProducer<String, byte[]> producer = producer()) {
 
-            // Warm-up: JIT and connections, discarded.
             try (KafkaConsumer<String, byte[]> reader = primedLatestReader()) {
                 String warm = symbol("PERFWARM");
                 commandsPerSecond(reader, restingLadder(producer, warm, 20_000));

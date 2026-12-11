@@ -4,10 +4,6 @@ import { exact } from "@/lib/money";
 import { when } from "@/lib/time";
 import { TYPES, type Entry } from "./api";
 
-/**
- * Ledger lines as a list shows them. Every digit, never rounded to the asset's display places:
- * the ledger is where a discrepancy is looked for, and rounding is where one would hide.
- */
 export function LedgerTable({ items, empty, footer, customer = true }: {
   items: Entry[]; empty: string; footer?: React.ReactNode; customer?: boolean;
 }) {
@@ -37,7 +33,6 @@ export function LedgerTable({ items, empty, footer, customer = true }: {
   );
 }
 
-/** What moved the balance. An order is a page of its own; anything else is named by its id. */
 function Cause({ entry }: { entry: Entry }) {
   if (!entry.referenceType || !entry.referenceId) return <span className="text-dim">—</span>;
   const label = `${entry.referenceType.charAt(0)}${entry.referenceType.slice(1).toLowerCase()} ${entry.referenceId.slice(0, 8)}`;

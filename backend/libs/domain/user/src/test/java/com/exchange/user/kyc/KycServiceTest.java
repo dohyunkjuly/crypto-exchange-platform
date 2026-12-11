@@ -39,8 +39,6 @@ class KycServiceTest {
         assertThatThrownBy(() -> kyc.submit(7L, "A", "B", LocalDate.of(1990, 1, 1), "KR", "KR", "127.0.0.1"))
                 .isInstanceOf(EmailNotVerifiedException.class);
 
-        // Identity checks start from a mailbox we know the user holds. Refusing must leave
-        // no half-written PENDING profile behind.
         verify(profiles, never()).save(any());
         verify(events, never()).publishEvent(any());
     }

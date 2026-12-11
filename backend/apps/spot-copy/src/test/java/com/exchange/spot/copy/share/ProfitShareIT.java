@@ -52,11 +52,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * The profit share against the real tables (docs/reference/copy-trading.md): paid once for
- * each unit of profit, a loss made up before anything more is due, a week settled once however
- * often it is asked, and a short account paying what it has and owing the rest.
- */
 @SpringBootTest(properties = {
         "spring.kafka.listener.auto-startup=false",
         "exchange.copy.close-sweep-ms=3600000",
@@ -118,7 +113,6 @@ class ProfitShareIT {
 
         Long followerMaster = account(new User("share-follower-" + suffix + "@x.dev", null));
         Long copyAccount = account(sub(followerMaster, SubPurpose.COPY, "c"));
-        // A tenth, agreed when the follower started; the settings row may say anything by now.
         follow = follows.save(new CopyFollow(Ulid.randomUuid(), leaderId, followerMaster, copyAccount,
                 CopyMode.FIXED_RATIO, null, 1_000));
         copyOrders.save(new CopyOrder(Ulid.randomUuid(), follow.getId(), Ulid.randomUuid(), Ulid.randomUuid(),
@@ -151,7 +145,6 @@ class ProfitShareIT {
             + "nothing until it is made up; a short account pays what it has and owes the rest")
     void theFormulaOverALife() {
         LocalDate week = LocalDate.parse("2026-10-05");
-        // Bought 10 at 100 with a fee of 0.1 coin, sold 10 at 150 with a fee of 1.5 USDT: 498.5 realized.
         buy(100 * ONE, 10 * ONE, ONE / 10);
         sell(150 * ONE, 10 * ONE, ONE + ONE / 2);
         usdtInCopyAccount(1_498 * ONE + ONE / 2);
@@ -166,25 +159,20 @@ class ProfitShareIT {
                 + "AND reference_id = ? ORDER BY user_id", String.class, first.getId().toString()))
                 .containsExactlyInAnyOrder("PROFIT_SHARE_OUT", "PROFIT_SHARE_IN");
 
-        // The same week again, by the job this time: nothing moves.
         jobs.run(Instant.parse("2026-10-05T00:05:00Z"));
         assertThat(shares.findByFollowIdOrderByCreatedAtDesc(follow.getId())).hasSize(1);
         assertThat(available(leaderMaster)).isEqualTo(first.getPaid());
 
-        // Then a loss of 500: realized is now -1.5, nothing is due, and nothing is clawed back.
         buy(150 * ONE, 10 * ONE, 0);
         sell(100 * ONE, 10 * ONE, 0);
         assertThat(service.settle(follow.getId(), ShareTrigger.WITHDRAWAL, null)).isEmpty();
         assertThat(mine().getRealizedProfit()).isEqualTo(-ONE - ONE / 2);
         assertThat(mine().getSharedProfit()).isEqualTo(first.getPaid());
 
-        // A gain of 200 brings realized to 198.5: a tenth of that is under what was already paid.
         buy(100 * ONE, 10 * ONE, 0);
         sell(120 * ONE, 10 * ONE, 0);
         assertThat(service.settle(follow.getId(), ShareTrigger.WEEKLY, week.plusWeeks(1))).isEmpty();
 
-        // A gain of 1,000 brings it to 1,198.5: 119.85 less the 49.85 paid is 70 due. The account
-        // holds 30 USDT, so 30 is paid and 40 stays owed.
         buy(100 * ONE, 10 * ONE, 0);
         sell(200 * ONE, 10 * ONE, 0);
         usdtInCopyAccount(30 * ONE);
@@ -193,7 +181,6 @@ class ProfitShareIT {
         assertThat(shortOf.getPaid()).isEqualTo(30 * ONE);
         assertThat(available(follow.getCopyUserId())).isZero();
 
-        // With USDT back in the account, the next settlement finds the 40 in the same formula.
         usdtInCopyAccount(100 * ONE);
         CopyProfitShare rest = service.settle(follow.getId(), ShareTrigger.CLOSE, null).orElseThrow();
         assertThat(rest.getDue()).isEqualTo(40 * ONE);
@@ -228,7 +215,6 @@ class ProfitShareIT {
         return balances.findByUserIdAndAssetId(userId, usdt).map(Balance::getAvailable).orElse(0L);
     }
 
-    /** Sets the copy account's USDT to exactly this, as settlement would have left it. */
     private void usdtInCopyAccount(long amount) {
         Optional<Balance> held = balances.findByUserIdAndAssetId(follow.getCopyUserId(), usdt);
         long now = held.map(Balance::getAvailable).orElse(0L);

@@ -16,17 +16,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * A leader's money in and out of the lead account (docs/reference/copy-trading.md).
- *
- * <p><b>While the leader leads, the account keeps its minimum, and only the quote asset comes
- * out.</b> The minimum is the leader's own money at stake. And a coin taken out without being
- * sold would shrink the leader's holding with no order for anyone to copy: the next sale would
- * be a larger share of what is left, and every follower would sell too much.
- *
- * <p>Once the leader has stopped, or staff have stopped them, nobody is copying and both rules
- * fall away: everything can be taken out, in whatever it is held.
- */
+/** While leading only the quote asset comes out: a coin withdrawn unsold has no order to copy, so every follower would oversell next time. */
 @Service
 public class CopyLeadAccountService {
 
@@ -45,37 +35,21 @@ public class CopyLeadAccountService {
         this.quoteAsset = quoteAsset;
     }
 
-    /**
-     * The lead account of a customer who has one, whatever became of their leading: it is
-     * theirs to trade and to empty.
-     *
-     * @throws NotALeaderException no lead account
-     */
     @Transactional(readOnly = true)
     public Long accountId(Long userId) {
         return account(userId).getLeadUserId();
     }
 
-    /** @throws NotALeaderException no lead account */
     @Transactional(readOnly = true)
     public List<Balance> balances(Long userId) {
         return balances.findByUserId(account(userId).getLeadUserId());
     }
 
-    /**
-     * From the leader's own account, in the quote asset: it is what a lead account buys with.
-     *
-     * @param transferId the client's id, so a retry is the same transfer
-     */
     @Transactional
     public void fund(Long userId, UUID transferId, long amount) {
         transfers.transfer(transferId, userId, account(userId).getLeadUserId(), quoteAsset.id(), amount, userId);
     }
 
-    /**
-     * @throws LeadBalanceBelowMinimumException leading, and it is not the quote asset or would
-     *         leave less of it than a lead account must keep
-     */
     @Transactional
     public void withdraw(Long userId, UUID transferId, Long assetId, long amount) {
         CopyLeader leader = account(userId);
@@ -90,7 +64,6 @@ public class CopyLeadAccountService {
         transfers.transfer(transferId, leader.getLeadUserId(), userId, assetId, amount, userId);
     }
 
-    /** The customer's leadership, if it ever got as far as a lead account. */
     private CopyLeader account(Long userId) {
         return leaders.findByUserId(userId).filter(l -> l.getLeadUserId() != null)
                 .orElseThrow(() -> new NotALeaderException("this account has no lead account"));

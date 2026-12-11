@@ -3,7 +3,6 @@ package com.exchange.spot.openapi.common.security;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 
-/** Whether an address falls in a CIDR block, or equals a bare address. IPv4 and IPv6. */
 public final class Cidr {
 
     private Cidr() {
@@ -15,7 +14,7 @@ public final class Cidr {
             byte[] net = InetAddress.getByName(parts[0]).getAddress();
             byte[] addr = InetAddress.getByName(address).getAddress();
             if (net.length != addr.length) {
-                return false; // an IPv4 block never contains an IPv6 address, or the reverse
+                return false;
             }
             int prefix = parts.length == 2 ? Integer.parseInt(parts[1]) : net.length * 8;
             if (prefix < 0 || prefix > net.length * 8) {

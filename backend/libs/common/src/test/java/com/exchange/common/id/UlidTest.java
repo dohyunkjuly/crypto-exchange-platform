@@ -30,7 +30,6 @@ class UlidTest {
         assertEquals(16, Ulid.toBytes(Ulid.randomUuid()).length);
     }
 
-    /** Compared as MySQL compares BINARY(16): unsigned bytes, left to right. */
     @Test
     void floor_boundsTheIdsOfItsMillisecond() {
         Instant before = Instant.now();

@@ -21,31 +21,9 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
- * The signed-request gate on every {@code /v1/**} route not excluded in {@code WebMvcConfig}.
- *
- * <p>Steps, each with its own code so a client can tell what to fix, in the order that costs
- * least first and reveals least to a stranger: an unknown key is refused before anything about
- * the account is looked at, and the signature is checked before the permission, so a caller
- * without the secret learns nothing about what the key may do.
- *
- * <ol>
- *   <li>key exists → 2101; active (not revoked, not expired) → 2106
- *   <li>|now − timestamp| ≤ recvWindow → 2103. One check covers replay and clock drift.
- *   <li>client IP on the allowlist, when one is set → 2104
- *   <li>signature over timestamp + method + path?query + body → 2102
- *   <li>the endpoint's {@link RequiresPermission} against the key's flags → 2105
- *   <li>{@link RequiresTrading} only: the account may trade right now → 2107 / 2108 / 2109.
- *       The owner's row is read for this, and for a controller that asks for the {@code User};
- *       every other request runs on the cached key alone and touches no table here.
- *   <li>last-used stamp, at most once a minute per key
- * </ol>
- *
- * <p>Two independent layers deliberately: the key gates what this credential may do; the
- * account gate what its owner may do today. A revoked key fails at 1; a key whose owner's KYC
- * lapsed fails at 6, and only when placing an order.
- *
- * <p>Fail-closed like web-bff's session interceptor: a new route under {@code /v1} is signed
- * unless someone excludes it on purpose.
+ * The signed-request gate on every {@code /v1/**} route not excluded in {@code WebMvcConfig}: fail-closed.
+ * The check order must not change: key, timestamp, IP, signature, permission, then the trading gate. Cheapest
+ * first, and the signature before the permission, so a caller without the secret learns nothing about the key.
  */
 @Component
 public class ApiKeyAuthInterceptor implements HandlerInterceptor {
@@ -62,7 +40,6 @@ public class ApiKeyAuthInterceptor implements HandlerInterceptor {
     private final UserRepository users;
     private final EligibilityService eligibility;
     private final Clock clock;
-    /** When each key's last-used stamp was last written from this instance. */
     private final Map<UUID, Instant> touched = new ConcurrentHashMap<>();
 
     public ApiKeyAuthInterceptor(SignedRequestAuthenticator authenticator, ApiKeyService apiKeys, UserRepository users,
@@ -88,10 +65,6 @@ public class ApiKeyAuthInterceptor implements HandlerInterceptor {
                         request.getHeader(RECV_WINDOW_HEADER), request.getHeader(SIGNATURE_HEADER)),
                 request.getRemoteAddr(), request.getMethod(), path, body, needed);
 
-        // The key's owner is a database read, and the key, which is cached, already names them:
-        // a cancel or a read needs the id and nothing else. So the row is loaded only for what
-        // reads it -- the trading gate, and a controller that declares a @CurrentUser User --
-        // which left every other request one transaction lighter.
         boolean gated = handler instanceof HandlerMethod method
                 && method.getMethodAnnotation(RequiresTrading.class) != null;
         User user = null;
@@ -100,7 +73,7 @@ public class ApiKeyAuthInterceptor implements HandlerInterceptor {
                     .orElseThrow(() -> new ApiException(OpenApiErrorCode.UNKNOWN_API_KEY));
         }
         if (gated) {
-            eligibility.requireCanTrade(user); // its exceptions are mapped by OpenApiEligibilityAdvice
+            eligibility.requireCanTrade(user);
         }
 
         touch(key.getId(), now);

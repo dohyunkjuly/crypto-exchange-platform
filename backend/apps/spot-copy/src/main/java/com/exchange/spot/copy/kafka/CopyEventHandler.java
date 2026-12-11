@@ -19,17 +19,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/**
- * Picks, out of everything the exchange does, the events about a lead account's order or a
- * copy's order, and hands each to whoever keeps it (docs/reference/copy-trading.md).
- *
- * <p>Almost every event is about neither. So a batch costs two reads -- which of its orders
- * are lead orders still open, which are copies -- however many events it holds, and an event
- * about nobody's order costs nothing after that.
- *
- * <p>In the order the engine published them: a lead order's fills before its closing, a copy's
- * trade before its cancel.
- */
 @Component
 public class CopyEventHandler {
 
@@ -93,17 +82,11 @@ public class CopyEventHandler {
                     }
                 }
                 default -> {
-                    // Accepted, or an amend refused: neither changes what is copied.
                 }
             }
         }
     }
 
-    /**
-     * Both sides: a lead order may be the maker that was hit as well as the taker that hit. The
-     * trade's status fields are not read: for a taker they carry the order's final state on
-     * every one of its trades, so they cannot say which trade is the last.
-     */
     private void traded(Event event, Map<UUID, CopyLeadOrder> lead, Map<UUID, CopyOrder> copy) {
         TradeExecuted trade = event.getTradeExecuted();
         for (UUID orderId : List.of(id(trade.getTakerOrderId()), id(trade.getMakerOrderId()))) {

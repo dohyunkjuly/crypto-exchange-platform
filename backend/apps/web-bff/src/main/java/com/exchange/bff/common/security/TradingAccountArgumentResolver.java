@@ -11,8 +11,6 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
-/** Resolves a {@code @TradingAccount User}: the session's customer, as {@link
- *  CurrentUserArgumentResolver} does, or the account the request names ({@link TradingAccounts}). */
 @Component
 public class TradingAccountArgumentResolver implements HandlerMethodArgumentResolver {
 

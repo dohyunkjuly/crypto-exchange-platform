@@ -13,8 +13,6 @@ import { FormError } from "@/components/ui/FormError";
 import { MIN_PASSWORD_LENGTH, confirmPasswordReset, requestPasswordReset } from "./api";
 import { needsSecondFactor } from "./secondFactor";
 
-/** Request a code, then use it. One component so the address carries into the confirm call.
- *  A code, never a link (AGENTS.md). */
 export function PasswordResetForm() {
   const t = useT();
   const locale = useLocale();
@@ -54,7 +52,6 @@ function ConfirmStep({ email, onDone }: { email: string; onDone: () => void }) {
     mutationFn: (a: { code: string; newPassword: string; mfaCode: string }) => confirmPasswordReset({ email, ...a }),
     onSuccess: onDone,
   });
-  // The account has 2FA and a reset must not be a way around it: the form grows a field.
   const needsMfa = needsSecondFactor(confirm.error, confirm.variables?.mfaCode);
 
   return (
@@ -71,7 +68,6 @@ function ConfirmStep({ email, onDone }: { email: string; onDone: () => void }) {
     >
       <div>
         <h1 className="text-xl font-semibold">{t("reset.codeTitle")}</h1>
-        {/* Must not say whether the address exists; the request endpoint answers the same either way. */}
         <p className="mt-1 text-sm text-muted">{t("reset.sent", { email })}</p>
       </div>
       <div className="flex flex-col gap-4">

@@ -18,10 +18,6 @@ import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 import org.springframework.data.domain.Persistable;
 
-/**
- * One settlement of one copy account (V21): what was owed at that moment and what was paid.
- * Written once; the difference stays owed and the next settlement finds it in the same formula.
- */
 @Entity
 @Table(name = "copy_profit_shares")
 @Getter
@@ -38,7 +34,6 @@ public class CopyProfitShare implements Persistable<UUID> {
     @Column(name = "trigger_kind", nullable = false, length = 16)
     private ShareTrigger trigger;
 
-    /** The Monday the week ended on, for a weekly settlement; null otherwise. */
     private LocalDate week;
 
     @Column(nullable = false)

@@ -4,14 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
-/**
- * SHA-256, for credentials that are compared and never recovered.
- *
- * <p>Right for a value that already carries its own entropy -- a session token, a recovery
- * code -- where bcrypt's work factor would add latency per request without making a
- * 160-bit random string harder to guess. <b>A password must never come through here</b>;
- * see AGENTS.md's Credentials table.
- */
+/** SHA-256, for high-entropy credentials that are only compared. A password must never come through here. */
 public final class Sha256 {
 
     private Sha256() {

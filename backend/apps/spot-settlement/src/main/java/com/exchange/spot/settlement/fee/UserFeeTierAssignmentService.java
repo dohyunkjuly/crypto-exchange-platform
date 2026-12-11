@@ -12,17 +12,6 @@ import java.util.Collection;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Places one family on the ladder from its trailing volume (docs/reference/fee-tiers.md).
- *
- * <p>The row is the master's, the volume is the whole family's: a sub pays its master's rate,
- * so what it trades earns the rate it pays. A family with nothing in the window lands on level
- * 0, which is how a VIP who stopped trading is demoted -- the caller revisits every tiered
- * master, not only those who traded.
- *
- * <p>Here rather than in the fee library because only this app assigns a tier; every other app
- * reads the row through {@code FeeQueryService}. {@link TierRefreshService} passes the family.
- */
 @Service
 public class UserFeeTierAssignmentService {
 
@@ -37,11 +26,6 @@ public class UserFeeTierAssignmentService {
         this.tiers = tiers;
     }
 
-    /**
-     * @param family the master and every sub, the master included
-     * @param from   the first day of the window, inclusive
-     * @param to     the last day, inclusive -- yesterday, when run after midnight
-     */
     @Transactional
     public UserFeeTier assign(Long masterId, Collection<Long> family, FeeProduct product,
                               LocalDate from, LocalDate to, Instant now) {

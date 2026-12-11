@@ -5,10 +5,6 @@ import { when } from "@/lib/time";
 import type { Order } from "./api";
 import { OrderStatusPill } from "./OrderStatusPill";
 
-/**
- * Orders as a list shows them. Without the customer column on a customer's own file, where every
- * row is theirs.
- */
 export function OrdersTable({ items, empty, footer, customer = true }: {
   items: Order[]; empty: string; footer?: React.ReactNode; customer?: boolean;
 }) {
@@ -42,7 +38,6 @@ export function Side({ side }: { side: "BUY" | "SELL" }) {
   return <span className={`font-semibold ${side === "BUY" ? "text-success" : "text-danger"}`}>{side === "BUY" ? "Buy" : "Sell"}</span>;
 }
 
-/** An order sized in quote shows the quote amount it asked for, with the quote named. */
 export function size(o: Order): string {
   if (o.quantity) return exact(o.quantity);
   return o.quoteOrderQty ? `${exact(o.quoteOrderQty)} ${o.quote}` : "—";

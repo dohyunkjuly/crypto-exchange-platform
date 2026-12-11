@@ -38,15 +38,6 @@ public class ApiKeyController {
         this.objectMapper = objectMapper;
     }
 
-    /**
-     * Mints a key. Requires a current 2FA code on top of the session -- see
-     * {@code CreateApiKeyRequest}.
-     *
-     * <p>Revoking deliberately does NOT require one. A leaked key needs killing
-     * immediately, and making that depend on having your phone is how a key stays live
-     * during the exact minutes it matters. Revocation can only reduce what an attacker
-     * can do, so the asymmetry is the right way round.
-     */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CreatedApiKeyView create(@Valid @RequestBody CreateApiKeyRequest request,
@@ -63,8 +54,6 @@ public class ApiKeyController {
         return apiKeyService.list(user.getId()).stream().map(this::toView).toList();
     }
 
-    /** The same body as creation, minus nothing: what the key may do, and the code that proves
-     *  whoever is asking holds the phone. Read permission cannot be removed, as at creation. */
     @PatchMapping("/{id}")
     public ApiKeyView update(@PathVariable UUID id, @Valid @RequestBody UpdateApiKeyRequest request,
                              @CurrentUser User user, HttpServletRequest http) {

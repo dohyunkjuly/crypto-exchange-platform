@@ -14,17 +14,6 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 
-/**
- * Which families the nightly job places, and the family each one is (docs/reference/fee-tiers.md).
- *
- * <p>Two sets of accounts need a look: anyone who traded in the window, so a climber is
- * promoted, and every master with a tier row, so a family that went quiet is demoted rather
- * than keeping its rate forever. Each account resolves to its master, and the master's family
- * is itself plus every sub, whether or not the sub traded.
- *
- * <p>An account without a {@code user_users} row -- a benchmark's synthetic id -- is its own
- * master with no subs, so its trades still count for what they are.
- */
 @Service
 public class TierRefreshService {
 
@@ -41,7 +30,6 @@ public class TierRefreshService {
         this.assignments = assignments;
     }
 
-    /** @return how many masters were placed */
     public int refresh(LocalDate from, LocalDate to, Instant now) {
         Set<Long> masters = new LinkedHashSet<>();
         List<Long> traded = volumes.findUserIdsWithVolumeSince(FeeProduct.SPOT, from);

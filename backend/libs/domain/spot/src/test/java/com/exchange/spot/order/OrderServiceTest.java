@@ -62,11 +62,6 @@ import org.springframework.kafka.support.SendResult;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/**
- * Every collaborator is mocked -- {@code BalanceServiceTest} style. The point is
- * {@code OrderService}'s own orchestration (which asset/amount it locks, which limit
- * it checks, when it saves vs. rejects vs. replays), not JPA or Kafka themselves.
- */
 @ExtendWith(MockitoExtension.class)
 class OrderServiceTest {
 
@@ -75,11 +70,11 @@ class OrderServiceTest {
     private static final Long BASE_ASSET_ID = 10L;
     private static final Long QUOTE_ASSET_ID = 20L;
 
-    private static final long PRICE_TICK = 100_000_000L;      // $1.00
-    private static final long QTY_STEP = 1_000_000L;          // 0.01
-    private static final long MIN_QTY = 1_000_000L;           // 0.01
-    private static final long MAX_QTY = 100_000_000_000L;     // 1000
-    private static final long MIN_NOTIONAL = 100_000_000L;    // $1.00
+    private static final long PRICE_TICK = 100_000_000L;
+    private static final long QTY_STEP = 1_000_000L;
+    private static final long MIN_QTY = 1_000_000L;
+    private static final long MAX_QTY = 100_000_000_000L;
+    private static final long MIN_NOTIONAL = 100_000_000L;
 
     @Mock
     private SpotOrderRepository spotOrders;
@@ -111,9 +106,6 @@ class OrderServiceTest {
 
     @BeforeEach
     void setUp() {
-        // A real outbox over a mocked table, a publisher with no lanes (so a hand-off is sent on
-        // this thread) and a transaction manager that does nothing: the service still runs
-        // "transaction, then hand off", and a test sees every command land on the Kafka mock.
         orderService = new OrderService(spotOrders, spotSymbols, exchangeLimits,
                 userLimitOverrides, symbolUserLimitOverrides, feeQuery, balanceService, kafka,
                 new CommandOutboxService(outboxRows, kafka, new CommandOutboxPublisher(outboxRows, kafka, 0, 10, 500)),
@@ -134,8 +126,6 @@ class OrderServiceTest {
         lenient().when(exchangeLimits.findById(SpotExchangeOrderLimits.SINGLETON_ID))
                 .thenReturn(Optional.of(defaults));
 
-        // -2 maker (a rebate) and 7 taker, as the base tier used to supply -- resolution
-        // itself is FeeQueryServiceTest's subject now.
         lenient().when(feeQuery.ratesFor(any(), any(), eq(FeeProduct.SPOT)))
                 .thenReturn(new com.exchange.fee.FeeRates(-2, 7));
 
@@ -163,7 +153,6 @@ class OrderServiceTest {
     void limit_buy_locks_price_times_quantity() {
         limit(Side.BUY, "63250.00", "0.5");
 
-        // 63250.00 * 0.5 = 31625.00
         verify(balanceService).lock(eq(USER_ID), eq(QUOTE_ASSET_ID), eq(3_162_500_000_000L),
                 any(ReferenceType.class), anyString(), anyString());
         verify(spotOrders).save(any(SpotOrder.class));
@@ -221,7 +210,6 @@ class OrderServiceTest {
 
     @Test
     void a_trailing_stop_with_no_activation_price_is_accepted() {
-        // No stopPrice -- trailingDeltaBps alone is enough, activation is optional.
         stop(Side.SELL, OrderType.STOP_LOSS, null, "0.5", 100);
 
         verify(spotOrders).save(any(SpotOrder.class));
@@ -270,7 +258,6 @@ class OrderServiceTest {
 
     @Test
     void algo_order_limit_exceeded_is_distinct_from_the_plain_order_limit() {
-        // Plain limit has headroom; the algo-specific cap is what's exhausted.
         when(spotOrders.countByUserIdAndSymbolIdAndOrderTypeInAndStatusIn(
                 eq(USER_ID), any(), any(), any())).thenReturn(50L);
 
@@ -295,9 +282,6 @@ class OrderServiceTest {
         verify(kafka, never()).send(anyString(), anyInt(), anyString(), any(byte[].class));
     }
 
-    /** The order is recorded whether or not Kafka answers: the command is a row in the same
-     *  transaction, and a failed publish leaves that row for the sweeper. Failing the request
-     *  instead is what used to leave the engine with orders the database had rolled back. */
     @Test
     void a_kafka_publish_failure_leaves_the_order_recorded_and_the_command_unpublished() {
         CompletableFuture<SendResult<String, byte[]>> failed = new CompletableFuture<>();
@@ -328,8 +312,6 @@ class OrderServiceTest {
         verify(outboxRows).markPublishedAll(eq(List.of(row.getValue().getId())), any());
     }
 
-    /** A cancel sent straight to Kafka would overtake a place still in the outbox, and the
-     *  engine answers a cancel for an order it has never seen with silence. */
     @Test
     void a_cancel_queues_behind_the_orders_own_unpublished_place() throws Exception {
         SpotOrder open = openOrder(1L);
@@ -413,8 +395,6 @@ class OrderServiceTest {
         verify(kafka, never()).send(anyString(), anyInt(), anyString(), any(byte[].class));
     }
 
-    /** The filters go on the command, not into a cancel per order: the engine is the one
-     *  that can still see an order placed after the rows were read. */
     @Test
     void a_filtered_cancel_all_sends_one_bulk_command_carrying_the_filters() throws Exception {
         ReflectionTestUtils.setField(symbol, "id", 1L);
@@ -425,7 +405,6 @@ class OrderServiceTest {
                 .thenReturn(List.of(buyLimit, sellLimit, buyStop));
         when(spotSymbols.findAllById(any())).thenReturn(List.of(symbol));
 
-        // The book tab, buys only: the parked stop and the sell are not counted.
         assertThat(orderService.cancelAllOrders(USER_ID, null, Side.BUY, null, OpenOrderScope.BOOK)).isEqualTo(1);
         CancelAllOrders bookBuys = onlyCancelAll();
         assertThat(bookBuys.getSide()).isEqualTo(com.exchange.contracts.spot.v1.Side.SIDE_BUY);
@@ -433,14 +412,12 @@ class OrderServiceTest {
         assertThat(bookBuys.getOrderType())
                 .isEqualTo(com.exchange.contracts.spot.v1.OrderType.ORDER_TYPE_UNSPECIFIED);
 
-        // The trigger tab: no side, so both sides of the trigger book.
         org.mockito.Mockito.clearInvocations(kafka);
         assertThat(orderService.cancelAllOrders(USER_ID, null, null, null, OpenOrderScope.TRIGGERS)).isEqualTo(1);
         CancelAllOrders triggers = onlyCancelAll();
         assertThat(triggers.getScope()).isEqualTo(CancelScope.CANCEL_SCOPE_TRIGGERS);
         assertThat(triggers.getSide()).isEqualTo(com.exchange.contracts.spot.v1.Side.SIDE_UNSPECIFIED);
 
-        // One order type, either book.
         org.mockito.Mockito.clearInvocations(kafka);
         assertThat(orderService.cancelAllOrders(USER_ID, null, null, OrderType.STOP_LOSS_LIMIT,
                 OpenOrderScope.ALL)).isEqualTo(1);
@@ -450,8 +427,6 @@ class OrderServiceTest {
         assertThat(stops.getScope()).isEqualTo(CancelScope.CANCEL_SCOPE_UNSPECIFIED);
     }
 
-    /** Unfiltered, every filter field stays UNSPECIFIED -- the same bytes an engine that
-     *  predates the filters would have read. */
     @Test
     void an_unfiltered_cancel_all_sets_no_filter() throws Exception {
         ReflectionTestUtils.setField(symbol, "id", 1L);
@@ -476,7 +451,6 @@ class OrderServiceTest {
         verify(kafka, never()).send(anyString(), anyInt(), anyString(), any(byte[].class));
     }
 
-    /** The single bulk cancel published, failing if the call sent a cancel per order instead. */
     private CancelAllOrders onlyCancelAll() throws Exception {
         ArgumentCaptor<byte[]> values = ArgumentCaptor.forClass(byte[].class);
         verify(kafka, org.mockito.Mockito.atLeast(0)).send(anyString(), anyInt(), anyString(), values.capture());
@@ -487,7 +461,6 @@ class OrderServiceTest {
         return command.getCancelAllOrders();
     }
 
-    /** Refused before anything is locked or saved: a market that cannot publish takes no money. */
     @Test
     void a_market_whose_partition_does_not_exist_takes_no_order_and_locks_nothing() {
         org.mockito.Mockito.doThrow(new com.exchange.spot.order.exception.OrderExceptions.MarketUnavailableException(SYMBOL))
@@ -500,7 +473,6 @@ class OrderServiceTest {
         verify(kafka, never()).send(anyString(), anyInt(), anyString(), any(byte[].class));
     }
 
-    /** Settlement cannot record a trade with one user on both sides, so an unset mode still prevents one. */
     @Test
     void self_trade_prevention_defaults_to_expire_maker() throws Exception {
         limit(Side.BUY, "63250.00", "0.5");
@@ -510,7 +482,6 @@ class OrderServiceTest {
                 .isEqualTo(com.exchange.contracts.spot.v1.SelfTradePreventionMode.SELF_TRADE_PREVENTION_MODE_EXPIRE_MAKER);
     }
 
-    /** FOK must leave the book untouched, and EXPIRE_BOTH asks to cancel the resting order. */
     @Test
     void fok_with_expire_both_is_refused_before_anything_locks() {
         assertThatThrownBy(() -> orderService.placeOrder(USER_ID, SYMBOL, Side.BUY, OrderType.LIMIT, TimeInForce.FOK,
@@ -529,7 +500,6 @@ class OrderServiceTest {
         verify(kafka).send(anyString(), anyInt(), anyString(), any(byte[].class));
     }
 
-    /** The setup market is on partition 3, where a hash of "BTCUSDT" would not put it (2). */
     @Test
     void a_place_and_its_cancel_go_to_the_markets_configured_partition() {
         ReflectionTestUtils.setField(symbol, "id", 1L);
@@ -559,11 +529,8 @@ class OrderServiceTest {
                 TimeInForce.GTC, 100_000_000L, null, 100_000_000L, null, -2, 7, null, null);
     }
 
-    // ------------------------------------------------------------------ amend
-
     private static final long ONE = 100_000_000L;
 
-    /** A resting LIMIT BUY of 2 @ $100 for USER_ID, on the setup market. */
     private SpotOrder resting(Side side, OrderType type, TimeInForce tif) {
         ReflectionTestUtils.setField(symbol, "id", 1L);
         SpotOrder order = new SpotOrder(UUID.randomUUID(), USER_ID, 1L, side, type, tif,
@@ -586,14 +553,12 @@ class OrderServiceTest {
 
         orderService.amendOrder(USER_ID, order.getId(), "110.00", null, null, null);
 
-        // 2 @ 110 needs 220, 2 @ 100 holds 200.
         verify(balanceService).lock(eq(USER_ID), eq(QUOTE_ASSET_ID), eq(20 * ONE), any(), any(), any());
         assertThat(sentAmend().getAdditionalLocked()).isEqualTo(20 * ONE);
         assertThat(sentAmend().getNewPrice()).isEqualTo(110 * ONE);
         assertThat(sentAmend().hasNewQuantity()).isFalse();
     }
 
-    /** No engine on the market's partition: refuse now, lock nothing, write nothing. */
     @Test
     void an_order_for_a_partition_no_engine_is_running_is_refused_before_anything_locks() {
         when(enginePresence.isLive(3)).thenReturn(false);
@@ -616,8 +581,6 @@ class OrderServiceTest {
         verify(kafka, never()).send(anyString(), anyInt(), anyString(), any());
     }
 
-    /** The one thing a trader must always be able to do while the engine is away: the cancel
-     *  path never even asks whether one is there. */
     @Test
     void a_cancel_is_never_refused_for_a_silent_engine() {
         SpotOrder open = openOrder(1L);
@@ -631,7 +594,6 @@ class OrderServiceTest {
         verifyNoInteractions(enginePresence);
     }
 
-    /** An amend can cross the book and trade, so a market closed to new orders refuses it. */
     @Test
     void an_amend_in_a_cancel_only_market_is_refused_before_anything_locks() {
         SpotOrder order = resting(Side.BUY, OrderType.LIMIT, TimeInForce.GTC);
@@ -653,8 +615,6 @@ class OrderServiceTest {
         assertThat(sentAmend().getAdditionalLocked()).isZero();
     }
 
-    /** 2 @ 100 to 10 @ 50. From the row (nothing filled) the extra is 500 - 200 = 300, but if
-     *  the whole 2 fills first the engine's amend needs 8 @ 50 = 400 with nothing left held. */
     @Test
     void a_lower_price_with_a_larger_size_locks_for_the_worst_fill_in_flight() {
         SpotOrder order = resting(Side.BUY, OrderType.LIMIT, TimeInForce.GTC);
@@ -802,7 +762,6 @@ class OrderServiceTest {
     @Test
     @DisplayName("the copier's order skips the hook, and its own record is written before anything is sent")
     void a_copy_order_skips_the_hook_and_records_before_the_send() {
-        // A transaction manager that runs the work at once, as the mocked one does everywhere here.
         List<String> order = new java.util.ArrayList<>();
         when(kafka.send(anyString(), anyInt(), anyString(), any(byte[].class))).thenAnswer(call -> {
             order.add("sent");

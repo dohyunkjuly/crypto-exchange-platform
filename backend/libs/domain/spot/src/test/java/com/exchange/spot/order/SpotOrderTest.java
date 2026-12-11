@@ -10,7 +10,7 @@ class SpotOrderTest {
 
     @Test
     void applyFill_onPlainQuantityOrder_accumulatesAndTransitionsToPartiallyFilled() {
-        SpotOrder order = limitBuy(1_000_000_000L); // 10.0
+        SpotOrder order = limitBuy(1_000_000_000L);
 
         order.applyFill(300_000_000L, 600_000_000L);
 
@@ -21,7 +21,7 @@ class SpotOrderTest {
 
     @Test
     void applyFill_onPlainQuantityOrder_transitionsToFilledWhenFullyFilled() {
-        SpotOrder order = limitBuy(1_000_000_000L); // 10.0
+        SpotOrder order = limitBuy(1_000_000_000L);
 
         order.applyFill(1_000_000_000L, 2_000_000_000L);
 
@@ -30,7 +30,7 @@ class SpotOrderTest {
 
     @Test
     void applyFill_onPlainQuantityOrder_rejectsOverfill() {
-        SpotOrder order = limitBuy(1_000_000_000L); // 10.0
+        SpotOrder order = limitBuy(1_000_000_000L);
 
         assertThatThrownBy(() -> order.applyFill(1_000_000_001L, 1L))
                 .isInstanceOf(IllegalStateException.class)
@@ -39,10 +39,7 @@ class SpotOrderTest {
 
     @Test
     void applyFill_onQuoteOrderQtyOrder_doesNotCrashOnFirstFill() {
-        // Regression test: quantity stays 0 for the order's whole life on a
-        // quoteOrderQty order, so remainingQuantity() would go negative and the
-        // plain-quantity overfill guard would reject every fill of one.
-        SpotOrder order = marketBuyByQuote(1_000_000_000L); // $10 budget
+        SpotOrder order = marketBuyByQuote(1_000_000_000L);
 
         order.applyFill(150_000_000L, 900_000_000L);
 
@@ -52,17 +49,17 @@ class SpotOrderTest {
 
     @Test
     void applyFill_onQuoteOrderQtyOrder_acceptsFillsUpToTheQuoteBudget() {
-        SpotOrder order = marketBuyByQuote(1_000_000_000L); // $10 budget
+        SpotOrder order = marketBuyByQuote(1_000_000_000L);
 
         order.applyFill(50_000_000L, 400_000_000L);
-        order.applyFill(70_000_000L, 600_000_000L); // cumulative quote == budget exactly
+        order.applyFill(70_000_000L, 600_000_000L);
 
         assertThat(order.getCumulativeQuoteQuantity()).isEqualTo(1_000_000_000L);
     }
 
     @Test
     void applyFill_onQuoteOrderQtyOrder_rejectsAFillThatExceedsTheRemainingQuoteBudget() {
-        SpotOrder order = marketBuyByQuote(1_000_000_000L); // $10 budget
+        SpotOrder order = marketBuyByQuote(1_000_000_000L);
         order.applyFill(50_000_000L, 400_000_000L);
 
         assertThatThrownBy(() -> order.applyFill(80_000_000L, 700_000_000L))

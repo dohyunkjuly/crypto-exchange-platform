@@ -4,10 +4,6 @@ import { useLocale } from "@/lib/i18n";
 
 const W = 600; const H = 220; const PAD = { top: 12, right: 12, bottom: 28, left: 44 };
 
-/**
- * The cumulative return over the snapshots, as an area under a line, with a percentage scale on
- * the left and dates along the bottom. Drawn to the box: the SVG scales, the text does not.
- */
 export function ReturnChart({ points, label }: { points: { day: string; value: string }[]; label: string }) {
   const locale = useLocale();
   if (points.length < 2) return null;
@@ -19,7 +15,6 @@ export function ReturnChart({ points, label }: { points: { day: string; value: s
   const line = values.map((v, i) => `${x(i)},${y(v)}`).join(" ");
   const area = `${x(0)},${y(lo)} ${line} ${x(values.length - 1)},${y(lo)}`;
   const up = values[values.length - 1] >= 0;
-  // Four horizontal rules at round percentages, so the scale reads at a glance.
   const step = niceStep(span / 4);
   const ticks: number[] = [];
   for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(Number(v.toFixed(6)));
@@ -43,7 +38,6 @@ export function ReturnChart({ points, label }: { points: { day: string; value: s
   );
 }
 
-/** 1, 2, 5 or 10 times a power of ten, whichever is nearest above the raw step. */
 function niceStep(raw: number): number {
   const pow = 10 ** Math.floor(Math.log10(raw || 1));
   const n = raw / pow;

@@ -4,7 +4,6 @@ import type { Summary } from "@/features/users/api";
 export type KycStatus = "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED";
 export type Level = "BASIC" | "INTERMEDIATE" | "ADVANCED";
 
-/** What the customer typed. Documents are with the provider, never here. */
 export type Submission = {
   user: Summary; status: KycStatus | "NOT_STARTED" | "IN_REVIEW"; level: string;
   legalFirstName: string | null; legalLastName: string | null; dateOfBirth: string | null;

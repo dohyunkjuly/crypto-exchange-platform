@@ -14,18 +14,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.springframework.data.domain.Persistable;
 
-/**
- * An execution: two orders crossed. The public tape, and the input to every candle, every
- * balance movement and every volume rollup.
- *
- * <p>Immutable — a trade is a fact. There are no setters and nothing corrects one; a
- * mistake becomes a compensating ledger adjustment, not an edit here.
- *
- * <p>{@code buyerIsMaker} decides who pays which rate. The maker rested on the book and
- * provided liquidity; the taker crossed the spread and removed it. The charged amounts are
- * stored rather than the rates, because the rates came from the orders — stamped at
- * acceptance — and this table never reads the fee schedule either.
- */
+/** Immutable: a mistake is a compensating ledger adjustment. */
 @Entity
 @Table(name = "spot_trades")
 @Getter
@@ -45,7 +34,6 @@ public class SpotTrade implements Persistable<UUID> {
     @Column(nullable = false)
     private long quantity;
 
-    /** price*quantity, carried rather than derived — it is summed constantly. */
     @Column(nullable = false)
     private long quoteQuantity;
 
@@ -75,23 +63,12 @@ public class SpotTrade implements Persistable<UUID> {
 
     private Long sellerFeeAssetId;
 
-    /**
-     * The engine's monotonic counter for this market. Two trades can share a microsecond;
-     * this is what makes "which came first" answerable, and what a replay reproduces.
-     */
     @Column(nullable = false)
     private long sequence;
 
     @Column(nullable = false)
     private Instant executedAt;
 
-    // Set in Java, not left to the column's DB-side DEFAULT -- see AGENTS.md:
-    // "Java-side defaults are what fire, not SQL defaults, Hibernate puts every column
-    // in the INSERT." Also, empirically, what makes bulk-inserting many trades at once
-    // batchable at all: @Generated(event = INSERT), reading the DB-computed value back
-    // after each individual insert, defeats JDBC batching the same way an
-    // IDENTITY-generated id does -- confirmed the same way SpotOrderFillLog's identical
-    // fix was confirmed, via Hibernate's own batch statistics, not assumed.
     private Instant createdAt;
 
     @Transient

@@ -26,42 +26,13 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Component;
 
-/**
- * This app's read of {@code exchange.spot.events.v1}, feeding both projections it builds.
- *
- * <p><b>One consumer, three writers.</b> Candles, depth and the public trade tape read the
- * same events under one group and one offset, rather than a listener each. Separate groups
- * would multiply this app's read of the topic to build three things from the same records,
- * and would let the projections sit at different offsets -- so a chart, the book beneath it
- * and the tape beside it could disagree about what has happened, which is exactly the sort
- * of inconsistency nobody thinks to look for.
- *
- * <p>They take different slices. Candles and the tape need only {@code TradeExecuted}: an
- * order resting or being withdrawn moves no volume and prints no price. Depth needs the
- * other three as well -- most orders never trade, and a feed of fills alone cannot build a
- * book at all.
- *
- * <p>Failure handling follows {@code spot-settlement}'s precedent, with one deliberate
- * difference in what it means. A malformed record is a poison pill -- logged and skipped,
- * because retrying will never parse it. Anything else hands the batch back with {@code nack},
- * which rewinds the consumer to its first record -- returning without acknowledging would
- * not, the next batch's commit would step over it -- and that is safe because every writer
- * is idempotent. The difference is the
- * stakes: a batch stuck here means charts and the book lag and then catch up on their own,
- * whereas the same situation in settlement means balances are behind. That is the entire
- * reason these are two processes.
- */
 @Component
 public class EventConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(EventConsumer.class);
 
-    /** Market.SPOT throughout, because this listener is on exchange.spot.events.v1. A
-     *  futures listener would sit beside it and pass Market.FUTURES -- the reason ids carry
-     *  a product at all, see Market's javadoc. */
     private static final Market MARKET = Market.SPOT;
 
-    /** Long enough not to hammer a store that is down, short enough that a blip barely shows. */
     static final Duration RETRY_AFTER = Duration.ofMillis(500);
 
     private final CandleWriter candles;
@@ -109,8 +80,6 @@ public class EventConsumer {
         ack.acknowledge();
     }
 
-    /** Strips the fill down to what a stranger may see -- no user ids, no fees. See
-     *  {@code PublicTrade} for why that subset is the whole point of the type. */
     private static TapeEntry toTapeEntry(Event event) {
         TradeExecuted trade = event.getTradeExecuted();
         return new TapeEntry(MARKET, event.getSymbol(), new PublicTrade(
@@ -129,20 +98,10 @@ public class EventConsumer {
                 trade.getPrice(), trade.getQuantity(), trade.getQuoteQuantity());
     }
 
-    /**
-     * The levels this event changed: none, one, or two for an amend that moved an order from
-     * one price to another.
-     *
-     * <p>Only quantity that was on the book can leave it, and the engine says which: an
-     * accept carries {@code resting_quantity}, a cancel carries {@code rested}. A price on
-     * the event is not enough -- an IOC remainder has one and never rested -- and neither is
-     * its absence: a quote-sized market order's cancel has none and reports its
-     * {@code canceled_quantity} in the QUOTE asset.
-     */
+    /** Only quantity that was on the book leaves it; an amend moves two levels (docs/reference/depth-fold.md). */
     private static List<LevelDelta> toDeltas(Event event) {
         if (event.getPayloadCase() == Event.PayloadCase.ORDER_AMENDED) {
             OrderAmended amended = event.getOrderAmended();
-            // A parked order was never on the book, before or after.
             if (amended.getPendingTrigger()) {
                 return List.of();
             }
@@ -175,17 +134,11 @@ public class EventConsumer {
                                 accepted.getRestingQuantity())
                         : null;
             }
-            // The price is the MAKER's, and so is the side: the maker was resting there and
-            // the taker crossed to it, so a buy taker consumes an ASK. Copying taker_side
-            // across would take liquidity off whichever half of the book was not involved.
             case TRADE_EXECUTED -> {
                 TradeExecuted trade = event.getTradeExecuted();
                 yield delta(event, makerSideOf(trade.getTakerSide()), trade.getPrice(),
                         -trade.getQuantity());
             }
-            // Only what was on the book leaves it. An IOC remainder or a taker cut short by
-            // self-trade prevention carries a price too, but subtracting it would take other
-            // users' quantity off a level the order was never on.
             case ORDER_CANCELED -> {
                 OrderCanceled canceled = event.getOrderCanceled();
                 yield canceled.getRested() && canceled.hasPrice() && canceled.getCanceledQuantity() > 0
@@ -193,7 +146,6 @@ public class EventConsumer {
                                 -canceled.getCanceledQuantity())
                         : null;
             }
-            // A rejected order never reached the book, so there is nothing to remove.
             default -> null;
         };
     }
@@ -204,8 +156,6 @@ public class EventConsumer {
                         side, price, quantityDelta);
     }
 
-    /** Null for {@code SIDE_UNSPECIFIED} or a value this build does not know, which skips
-     *  the event rather than guessing a side and corrupting the book. */
     private static BookSide sideOf(Side side) {
         return switch (side) {
             case SIDE_BUY -> BookSide.BID;
@@ -214,7 +164,6 @@ public class EventConsumer {
         };
     }
 
-    /** The maker sits opposite the taker: a taker buying was filled by a resting ask. */
     private static BookSide makerSideOf(Side takerSide) {
         return switch (takerSide) {
             case SIDE_BUY -> BookSide.ASK;

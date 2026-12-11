@@ -17,12 +17,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The login in two halves. {@code login} sets the cookie on a PENDING session and says
- * whether to ask for a code or to enrol first; {@code totp/enrol} hands out the QR once;
- * {@code totp/verify} takes the code and makes the session ACTIVE. {@code me} is what the
- * admin app calls on every page to learn who is logged in and whether the login is complete.
- */
 @RestController
 @RequestMapping("/admin/auth")
 public class AdminAuthController {
@@ -55,8 +49,6 @@ public class AdminAuthController {
         return AdminView.of(who.admin());
     }
 
-    /** 401 on a PENDING session, like everything outside this controller: the app treats
-     *  "not logged in" and "half logged in" the same way, by sending the admin to the login. */
     @GetMapping("/me")
     public AdminView me(@CurrentAdmin Authenticated who) {
         return AdminView.of(who.admin());

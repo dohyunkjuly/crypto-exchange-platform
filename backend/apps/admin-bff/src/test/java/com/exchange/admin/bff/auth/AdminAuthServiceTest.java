@@ -192,7 +192,6 @@ class AdminAuthServiceTest {
         assertThat(auth.validate("unknown")).isEmpty();
     }
 
-    /** An admin whose authenticator is already confirmed. Returns the seed. */
     private String enrolled() {
         String secret = Totp.generateSecret();
         Authenticated who = new Authenticated(admin, mock(AdminSession.class));

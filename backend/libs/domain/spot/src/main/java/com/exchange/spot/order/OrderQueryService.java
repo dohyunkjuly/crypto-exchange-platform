@@ -17,23 +17,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Reading orders back. Separate from {@link OrderService}, which is entirely about
- * placing them: this class touches no balances, publishes no commands, and runs
- * read-only -- sharing a class with the write path would mean sharing its transaction
- * semantics for no reason.
- *
- * <p>Lives in {@code libs/domain/spot} rather than in web-bff because spot-open-api
- * needs the identical queries for its own {@code /v1/openOrders} and
- * {@code /v1/allOrders} -- the "does more than one app need it?" test in
- * AGENTS.md. It therefore throws plain exceptions with no error code attached;
- * each app maps them to its own contract.
- *
- * <p><b>Every query is scoped by {@code userId}.</b> There is no method here that can
- * return another user's order, by construction rather than by the caller remembering to
- * filter -- which is why {@link #byId} takes a user id it does not strictly need to find
- * the row.
- */
 @Service
 @Transactional(readOnly = true)
 public class OrderQueryService {
@@ -46,28 +29,12 @@ public class OrderQueryService {
         this.spotSymbols = spotSymbols;
     }
 
-    /** Every order of this user's that can still fill, newest first. */
     public List<OrderDetail> openOrders(Long userId) {
-        // The repository method has no ordering of its own -- unlike the history query,
-        // which is sorted in the database. Sorted here rather than by adding a second
-        // repository method, because an open-order list is bounded by the account's
-        // open-order cap (a few hundred at most), not by history.
         return withSymbols(spotOrders.findByUserIdAndStatusIn(userId, OrderStatus.OPEN).stream()
                 .sorted(Comparator.comparing(SpotOrder::getCreatedAt).reversed())
                 .toList());
     }
 
-    /**
-     * Order history, newest first, including the open ones -- a user looking at "my
-     * orders" means all of them, and splitting the two would make an order appear to
-     * vanish the instant it filled.
-     *
-     * <p>{@code range} and the ordering both apply to {@code timeField}. A null
-     * {@code symbol} or {@code side} means all; an unknown symbol is an empty page, as in
-     * {@code TradeQueryService#history}.
-     *
-     * @param page zero-based
-     */
     public List<OrderDetail> history(Long userId, String symbol, Side side, TimeRange range,
                                      OrderTimeField timeField, int page, int size) {
         Long symbolId = null;
@@ -83,8 +50,6 @@ public class OrderQueryService {
                 : spotOrders.findHistoryByCreatedAt(userId, symbolId, side, range.from(), range.to(), request));
     }
 
-    /** @throws OrderNotFoundException if no such order exists <b>or</b> it is not this
-     *          user's -- see that exception for why those are one answer. */
     public OrderDetail byId(Long userId, UUID orderId) {
         SpotOrder order = spotOrders.findById(orderId)
                 .filter(o -> o.getUserId().equals(userId))
@@ -92,7 +57,6 @@ public class OrderQueryService {
         return new OrderDetail(order, symbolCode(order.getSymbolId()));
     }
 
-    /** One query for every distinct symbol in the page, not one per order. */
     private List<OrderDetail> withSymbols(List<SpotOrder> orders) {
         if (orders.isEmpty()) {
             return List.of();
@@ -112,10 +76,6 @@ public class OrderQueryService {
                 .collect(Collectors.toMap(SpotSymbol::getId, SpotSymbol::getSymbol));
     }
 
-    /** A symbol row is never deleted, so a missing one means the order references a
-     *  symbol that no longer exists -- surface it as null rather than throwing, since
-     *  refusing to show the order at all would be worse for the user than showing it
-     *  without a name. */
     private String symbolCode(Long symbolId) {
         return spotSymbols.findById(symbolId).map(SpotSymbol::getSymbol).orElse(null);
     }

@@ -13,11 +13,6 @@ import { fetchKyc, submitKyc } from "../shared/api";
 import { BackLink } from "../shared/BackLink";
 import { canSubmit } from "./Identification";
 
-/**
- * The verification step on its own page, like creating an API key: the identification page
- * says where you stand and offers the button; this is what the button opens. Submitting sends
- * you back there, where the status carries on.
- */
 export function VerifyIdentity() {
   const t = useT();
   const locale = useLocale();
@@ -37,7 +32,6 @@ export function VerifyIdentity() {
       router.replace(back);
     },
   });
-  // Nothing to submit from here: already in review, or verified. Sent back rather than shown a form the server would refuse.
   if (kyc.data && !canSubmit(kyc.data)) {
     router.replace(back);
     return null;

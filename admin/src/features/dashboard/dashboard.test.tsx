@@ -31,12 +31,11 @@ afterEach(() => vi.clearAllMocks());
 describe("Dashboard", () => {
   it("compares today with yesterday up to the same time, and says nothing when there is no yesterday", async () => {
     render(<Dashboard />);
-    expect(await screen.findByText("↑ 20.0% vs same time yesterday")).toBeInTheDocument();   // signups 12 vs 10
-    expect(screen.getByText("↓ 20.0% vs same time yesterday")).toBeInTheDocument();          // trades 80 vs 100
-    // Volume and fees had nothing yesterday: no line under them at all.
+    expect(await screen.findByText("↑ 20.0% vs same time yesterday")).toBeInTheDocument();
+    expect(screen.getByText("↓ 20.0% vs same time yesterday")).toBeInTheDocument();
     expect(screen.getAllByText(/vs same time yesterday/)).toHaveLength(2);
     expect(screen.queryByText(/none/)).not.toBeInTheDocument();
-    expect(screen.getAllByText("250,000.50")).toHaveLength(2);   // the tile, and the one pair that traded
+    expect(screen.getAllByText("250,000.50")).toHaveLength(2);
   });
 
   it("lists the pairs that traded and what staff did, linking a customer target", async () => {
@@ -68,7 +67,7 @@ describe("Dashboard", () => {
     });
     const second = render(<Dashboard />);
     const table = (await screen.findByText("A")).closest("table")!;
-    expect(within(table).getAllByRole("row")).toHaveLength(6);   // the header and five rows, four of them blank
+    expect(within(table).getAllByRole("row")).toHaveLength(6);
     second.unmount();
 
     api.fetchDashboard.mockResolvedValue({
@@ -79,7 +78,7 @@ describe("Dashboard", () => {
     });
     render(<Dashboard />);
     const quiet = (await screen.findByText("Nothing has traded today.")).closest("table")!;
-    expect(within(quiet).getAllByRole("row")).toHaveLength(6);   // still five rows, the first one saying why
+    expect(within(quiet).getAllByRole("row")).toHaveLength(6);
   });
 
   it("charts USDT fees and changes the range without refetching the rest", async () => {

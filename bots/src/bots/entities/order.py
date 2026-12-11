@@ -1,9 +1,3 @@
-"""The exchange's order vocabulary, as the wire spells it.
-
-`StrEnum`, so a member *is* its wire value: `Side.BUY == "BUY"`, and it goes into a request
-body or a query string without a `.value`. docs/reference/order-types.md has the rules.
-"""
-
 import time
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -27,7 +21,6 @@ class OrderType(StrEnum):
     STOP_LOSS_LIMIT = "STOP_LOSS_LIMIT"
     TAKE_PROFIT = "TAKE_PROFIT"
     TAKE_PROFIT_LIMIT = "TAKE_PROFIT_LIMIT"
-    # Refused outright if it would cross, so it can only ever make.
     LIMIT_MAKER = "LIMIT_MAKER"
 
 
@@ -54,7 +47,6 @@ class OrderStatus(StrEnum):
 
 
 class CancelScope(StrEnum):
-    """Which open orders a cancel-all reaches."""
     ALL = "ALL"
     BOOK = "BOOK"
     TRIGGERS = "TRIGGERS"
@@ -68,20 +60,16 @@ class SelfTradePrevention(StrEnum):
 
 @dataclass(slots=True)
 class Order:
-    """An open order, as much of it as a bot steers by."""
-
     order_id: str
     symbol: str
     side: Side
     price: Decimal | None
     remaining: Decimal
     status: OrderStatus
-    # When this process first held it (monotonic), not when the exchange made it.
     held_since: float = field(default_factory=time.monotonic)
 
     @classmethod
     def from_api(cls, raw: dict) -> "Order":
-        """From `GET /v1/orders/open`, or the `order` inside an `orderUpdate`: one shape."""
         return cls(order_id=raw["orderId"], symbol=raw["symbol"], side=Side(raw["side"]),
                    price=D(raw["price"]) if raw.get("price") is not None else None,
                    remaining=D(raw.get("remainingQuantity") or raw.get("quantity") or "0"),

@@ -38,14 +38,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/**
- * The order path's hook for lead and copy accounts, wired and against the real tables
- * (docs/reference/copy-trading.md). An app that places orders without it places them
- * unchecked, and nothing else would say so.
- *
- * <p>It calls the hook, not {@code placeOrder}: a placed order is a command the running engine
- * would match, and its row could not be cleaned up from under settlement.
- */
 @SpringBootTest(properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
         "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
 class CopyOrderPathIT {
@@ -81,7 +73,6 @@ class CopyOrderPathIT {
     void removeWhatWasMade() {
         jdbc.update("DELETE FROM copy_lead_orders WHERE leader_id = ?", (Object) Ulid.toBytes(leaderId));
         jdbc.update("DELETE FROM copy_leaders WHERE id = ?", (Object) Ulid.toBytes(leaderId));
-        // Subs before their master: parent_user_id is a real foreign key, same domain.
         for (Long id : accounts.reversed()) {
             jdbc.update("DELETE FROM wallet_ledger_entries WHERE user_id = ?", id);
             jdbc.update("DELETE FROM wallet_balances WHERE user_id = ?", id);

@@ -32,10 +32,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * A customer's fee and limit overrides over HTTP. A master and its sub are seeded per test; a test
- * has two authenticator codes, so at most two fee writes.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
                 "EXCHANGE_NAME=Example Exchange"})
@@ -193,7 +189,6 @@ class UserOverridesIT {
         String cookie = login.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
         String uri = call(cookie, HttpMethod.POST, "/admin/auth/totp/enrol", Map.of(), null).getBody().get("data").get("provisioningUri").asText();
         secret = uri.replaceAll(".*secret=([A-Z2-7]+).*", "$1");
-        // One step back for the login, leaving the current step and the next for two writes.
         call(cookie, HttpMethod.POST, "/admin/auth/totp/verify", Map.of("code", Totp.codeAt(secret, Instant.now().minusSeconds(30))), null);
         return cookie;
     }

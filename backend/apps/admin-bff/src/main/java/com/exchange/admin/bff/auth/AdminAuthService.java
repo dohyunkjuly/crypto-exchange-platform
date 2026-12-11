@@ -23,15 +23,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Logging staff in, and everything a login needs: the password, the mandatory second
- * factor, the session it ends in, and the step-up a sensitive write asks for again.
- *
- * <p>A session is PENDING from the password until the TOTP code -- or, at first login, until
- * the authenticator is enrolled and its first code typed. Nothing but {@code /admin/auth/**}
- * accepts a PENDING session, so a stolen password alone opens nothing. There is no recovery
- * code: a locked-out admin is reset by a SUPERADMIN or the CLI. docs/reference/admin.md.
- */
 @Service
 public class AdminAuthService {
 
@@ -39,7 +30,6 @@ public class AdminAuthService {
     static final Duration LOGIN_FAILURE_WINDOW = Duration.ofMinutes(15);
     static final int MAX_FAILURES_PER_EMAIL = 5;
     static final int MAX_FAILURES_PER_IP = 20;
-    /** One step of drift either side, as customers get. */
     static final int DRIFT_STEPS = 1;
 
     private final AdminUserRepository admins;
@@ -48,8 +38,6 @@ public class AdminAuthService {
     private final AdminAuditService audit;
     private final PasswordEncoder passwords;
     private final AesGcmCipher cipher;
-    /** What the authenticator app shows above the code. The operator's name, never a brand
-     *  from this repo: the product is white-label, and this string ends up on every staff phone. */
     private final String issuer;
 
     public AdminAuthService(AdminUserRepository admins, AdminSessionRepository sessions,
@@ -65,16 +53,9 @@ public class AdminAuthService {
         this.issuer = exchangeName.trim() + " Admin";
     }
 
-    /** What the login answered, and what the browser must do next. */
     public record Login(AdminSessionToken token, AdminSession session, boolean totpEnrolled) {
     }
 
-    /**
-     * The password half. The session it mints is PENDING.
-     *
-     * @throws ApiException INVALID_CREDENTIALS, or TOO_MANY_ATTEMPTS after five failures for the
-     *         address or twenty from the IP in fifteen minutes
-     */
     @Transactional
     public Login login(String email, String rawPassword, String ipAddress, String userAgent) {
         Instant now = Instant.now();
@@ -98,11 +79,6 @@ public class AdminAuthService {
         return new Login(token, session, admin.isTotpConfirmed());
     }
 
-    /**
-     * First login: a fresh seed, stored encrypted and unconfirmed. The provisioning URI is
-     * what the admin scans. Refused once an authenticator is confirmed -- a reset is an
-     * admin operation, not something the owner of a password can do alone.
-     */
     @Transactional
     public String startTotpEnrolment(Authenticated who) {
         AdminUser admin = who.admin();
@@ -115,7 +91,6 @@ public class AdminAuthService {
         return Totp.provisioningUri(issuer, admin.getEmail(), secret);
     }
 
-    /** The code half. Confirms an enrolment in progress, and turns the session ACTIVE. */
     @Transactional
     public void completeLogin(Authenticated who, String code, String ipAddress) {
         AdminUser admin = who.admin();
@@ -135,7 +110,6 @@ public class AdminAuthService {
         audit.record(admin.getId(), AdminAction.LOGIN, "admin", admin.getId().toString(), null, null, ipAddress);
     }
 
-    /** A fresh code for a write that cannot be undone. The code is spent, as at login. */
     @Transactional
     public void stepUp(AdminUser admin, String code) {
         if (code == null || !admin.isTotpConfirmed()) {
@@ -145,7 +119,6 @@ public class AdminAuthService {
         admins.save(admin);
     }
 
-    /** The row behind a cookie, if it is live. Touches last-seen. */
     @Transactional
     public Optional<Authenticated> validate(String rawToken) {
         Instant now = Instant.now();
@@ -160,7 +133,6 @@ public class AdminAuthService {
                         }));
     }
 
-    /** Tolerant of a cookie that is already dead: logging out must always succeed. */
     @Transactional
     public void logout(String rawToken, String ipAddress) {
         if (rawToken == null) {

@@ -27,11 +27,8 @@ class ReturnMathTest {
     @Test
     @DisplayName("money added is not a gain and money taken out is not a loss")
     void transfersAreTakenOff() {
-        // 1,000 grew to 1,100 and 500 was added: 1,600 on the books, a tenth earned.
         assertThat(ReturnMath.chainedBps(List.of(new Point(1_000, 0), new Point(1_600, 500)))).isEqualTo(1_000);
-        // 1,000 lost a tenth and 400 was taken out: 500 on the books.
         assertThat(ReturnMath.chainedBps(List.of(new Point(1_000, 0), new Point(500, -400)))).isEqualTo(-1_000);
-        // Doubling 100 and then adding 10,000 still shows the double.
         assertThat(ReturnMath.chainedBps(List.of(new Point(100, 0), new Point(200, 0), new Point(10_200, 10_000))))
                 .isEqualTo(10_000);
     }
@@ -55,7 +52,6 @@ class ReturnMathTest {
     @DisplayName("the drawdown is the deepest fall from a high, and what was earned is in the account's own units")
     void drawdownAndEarnings() {
         List<Point> points = List.of(new Point(1_000, 0), new Point(1_200, 0), new Point(900, 0), new Point(1_500, 500));
-        // 1,200 to 900 is a quarter off the high; the later rise does not undo it.
         assertThat(ReturnMath.maxDrawdownBps(points)).isEqualTo(2_500);
         assertThat(ReturnMath.earned(points)).isEqualTo(0);
         assertThat(ReturnMath.maxDrawdownBps(List.of(new Point(1_000, 0), new Point(1_100, 0)))).isZero();

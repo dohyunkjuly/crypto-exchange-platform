@@ -12,24 +12,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/**
- * Checked against RFC 6238's own published test vectors rather than against this
- * implementation's output -- a self-consistent TOTP is worthless if it disagrees with
- * Google Authenticator, and reproducing the numbers printed in the spec is the only way
- * to know it does not.
- */
 class TotpTest {
 
-    /** RFC 6238 Appendix B uses the ASCII seed "12345678901234567890" for SHA-1. */
     private static final byte[] RFC_SECRET =
             "12345678901234567890".getBytes(StandardCharsets.US_ASCII);
 
     private static final Instant NOW = Instant.parse("2026-09-07T12:00:00Z");
 
-    /**
-     * The spec prints 8-digit codes; we emit 6, which is the low-order slice of the same
-     * value -- so these are the RFC's digits with the leading two dropped.
-     */
     @ParameterizedTest(name = "t={0}s -> {1}")
     @CsvSource({
             "59,          287082",
@@ -67,8 +56,6 @@ class TotpTest {
                 Totp.verify(secret, Totp.codeAt(raw, step + 1), NOW, 1));
     }
 
-    /** The drift window is also the replay window: every extra step is another 30 seconds
-     *  a stolen code stays live, so it has to stop somewhere. */
     @Test
     @DisplayName("rejects a code from outside the drift window")
     void rejectsCodeBeyondDrift() {
@@ -110,8 +97,6 @@ class TotpTest {
         assertNotEquals(first, Totp.generateSecret());
     }
 
-
-
     @Test
     @DisplayName("the provisioning URI carries what an authenticator app needs")
     void provisioningUriIsScannable() {
@@ -119,13 +104,10 @@ class TotpTest {
 
         assertTrue(uri.startsWith("otpauth://totp/Exchange:trader%40example.com?"), uri);
 
-        // A space is %20, not +: authenticator apps do not decode form encoding, and would show
-        // the + on the phone.
         String spaced = Totp.provisioningUri("Example Exchange Admin", "ops@example.com", "JBSWY3DPEHPK3PXP");
         assertTrue(spaced.startsWith("otpauth://totp/Example%20Exchange%20Admin:ops%40example.com?"), spaced);
         assertTrue(spaced.contains("&issuer=Example%20Exchange%20Admin"), spaced);
         assertTrue(uri.contains("secret=JBSWY3DPEHPK3PXP"), uri);
-        // Both spellings of the issuer -- older apps read only one of them.
         assertTrue(uri.contains("issuer=Exchange"), uri);
         assertTrue(uri.contains("algorithm=SHA1"), uri);
         assertTrue(uri.contains("digits=6"), uri);

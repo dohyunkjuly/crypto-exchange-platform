@@ -18,7 +18,6 @@ class CandleBackfillTest {
 
     private static final Instant T0 = Instant.parse("2026-01-31T22:00:00Z");
 
-    /** Populated the way the Mongo mapper does it; the entity has no public constructor or setters. */
     private static Candle minute(int offset, long open, long high, long low, long close, long volume, long seq) {
         Candle c = BeanUtils.instantiateClass(Candle.class);
         Instant openTime = T0.plusSeconds(60L * offset);
@@ -57,8 +56,8 @@ class CandleBackfillTest {
     @DisplayName("a month bucket follows the calendar, so minutes either side of midnight on the 1st split")
     void monthBucketsSplitAtTheCalendarBoundary() {
         List<Bucket> months = CandleBackfill.rollup(Stream.of(
-                minute(0, 100, 100, 100, 100, 1, 1),      // Jan 31 22:00
-                minute(150, 100, 100, 100, 100, 1, 2)),   // Feb 1 00:30
+                minute(0, 100, 100, 100, 100, 1, 1),
+                minute(150, 100, 100, 100, 100, 1, 2)),
                 CandleInterval.ONE_MONTH);
         assertThat(months).extracting(Bucket::openTime)
                 .containsExactly(Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-02-01T00:00:00Z"));

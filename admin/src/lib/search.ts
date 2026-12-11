@@ -4,10 +4,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AdminApiError } from "./api";
 
-/**
- * A search screen's filters and page, kept in the URL: a refresh keeps them, and a link means the
- * search you sent. Changing a filter goes back to the first page.
- */
 export function useSearch<K extends string>(keys: readonly K[]) {
   const router = useRouter();
   const pathname = usePathname();
@@ -28,18 +24,12 @@ export function useSearch<K extends string>(keys: readonly K[]) {
 
   return {
     query, page, go,
-    /** Changes whenever the search does; what a load keys on. */
     key: params.toString(),
     filtered: keys.some((k) => query[k]),
     clear: () => router.replace(pathname),
   };
 }
 
-/**
- * What `load` returns for `key`, fetched again whenever the key changes. `load` is a module-level
- * function of the key alone, so nothing a render recreates can refetch by accident. A 401 is left
- * to the session hook, which is already sending the admin to the login.
- */
 export function useLoad<T>(load: (key: string) => Promise<T>, key: string) {
   const [state, setState] = useState<{ data: T | null; error: string | null }>({ data: null, error: null });
   useEffect(() => {

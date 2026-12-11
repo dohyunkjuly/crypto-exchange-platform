@@ -43,14 +43,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * Order entry through the signed API, as an account and on a market of the test's own.
- *
- * <p>The account is verified and funded, so the gate and the balance lock are real; the market
- * is quoted in USDT like any other. Both are made here and removed afterwards, with the keys,
- * the orders and the funds: the database is shared with a developer's own trading, and a test
- * on a seeded account and BTCUSDT leaves orders in their book and events on the topic.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=" + OrdersIT.ENCRYPTION_KEY,
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
@@ -80,9 +72,7 @@ class OrdersIT {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private SymbolCatalog catalog;
 
-    // Six digits: a symbol is twenty characters at most.
     private final String suffix = Long.toString(System.nanoTime() % 1_000_000L);
-    /** The test's market: tick 0.01, step 0.00001, as BTCUSDT's, so the same prices and sizes are valid on it. */
     private final String symbol = "OI" + suffix + "USDT";
     private Long traderId;
     private SpotSymbol market;
@@ -98,7 +88,6 @@ class OrdersIT {
         made.setStatus(SymbolStatus.TRADING);
         market = markets.save(made);
 
-        // What the gate asks of anyone who trades: a confirmed address, KYC and a second factor.
         User trader = new User("orders-it-" + suffix + "@x.dev", null);
         trader.setEmailVerified(true);
         trader.setKycLevel(KycLevel.INTERMEDIATE);
@@ -117,10 +106,6 @@ class OrdersIT {
         readOnlyKey = keys.save(readOnlyKey);
     }
 
-    /**
-     * The market first: once it is gone, settlement skips whatever events are still on their
-     * way for it, so the order rows can be removed from under them.
-     */
     @AfterEach
     void removeWhatWasMade() {
         if (market != null) {
@@ -163,15 +148,12 @@ class OrdersIT {
         assertThat(byId.get("price").asText()).isEqualTo("1000");
         assertThat(byId.get("quantity").asText()).isEqualTo("0.02");
         assertThat(byId.get("triggerDirection").isNull()).isTrue();
-        // The 202 is built from the row the transaction wrote, not from a read: it has to carry what
-        // only the database knows and what only the symbol table knows all the same.
         assertThat(data.get("symbol").asText()).isEqualTo(symbol);
         assertThat(data.get("transactTime").asText()).isEqualTo(byId.get("createdAt").asText());
 
         JsonNode open = call(key, HttpMethod.GET, "/v1/orders/open?symbol=" + symbol, "").getBody().get("data");
         assertThat(open.findValuesAsText("orderId")).contains(orderId);
 
-        // Idempotent on the client's id: the same order, not a second one.
         ResponseEntity<JsonNode> replay = call(key, HttpMethod.POST, "/v1/orders", body);
         assertThat(replay.getBody().get("data").get("orderId").asText()).isEqualTo(orderId);
         assertThat(replay.getBody().get("data").get("symbol").asText()).isEqualTo(symbol);
@@ -189,11 +171,6 @@ class OrdersIT {
         assertThat(call(key, HttpMethod.GET, "/v1/trades?symbol=" + symbol, "").getBody().get("data").isArray()).isTrue();
     }
 
-    /**
-     * The amend test's precondition: nothing may apply the first amend before the second is
-     * sent. With settlement running the order stops being "pending" within milliseconds, and
-     * the second amend is rightly accepted -- the product is correct and the test would fail.
-     */
     private static void assumeNothingSettles() {
         try (org.apache.kafka.clients.admin.AdminClient admin = org.apache.kafka.clients.admin.AdminClient.create(
                 java.util.Map.<String, Object>of("bootstrap.servers", "localhost:9092"))) {
@@ -211,7 +188,6 @@ class OrdersIT {
     @DisplayName("amend is queued with 202 and marks the order; a second one, a no-op and a bad field are refused")
     void amend() {
         assumeNothingSettles();
-        // HttpURLConnection, TestRestTemplate's default, cannot send PATCH.
         rest.getRestTemplate().setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
         String clientId = "it-amend-" + UUID.randomUUID();
         String body = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\","
@@ -257,7 +233,7 @@ class OrdersIT {
             assertThat(call(key, HttpMethod.PATCH, "/v1/orders/" + orderId, "{\"price\":\"1001.00\"}")
                     .getBody().get("code").asInt()).isEqualTo(5031);
 
-            catalog.refresh();   // the listing is a cache on a timer; the market was made moments ago
+            catalog.refresh();
             JsonNode listed = rest.getForEntity("http://localhost:" + port + "/v1/markets/info", JsonNode.class)
                     .getBody().get("data").get("symbols");
             JsonNode mine = null;
@@ -286,7 +262,6 @@ class OrdersIT {
                 .getBody().get("code").asInt()).isEqualTo(5017);
         String fokExpireBoth = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"FOK\",\"price\":\"1000.00\",\"quantity\":\"0.02\",\"selfTradePreventionMode\":\"EXPIRE_BOTH\"}";
         assertThat(call(key, HttpMethod.POST, "/v1/orders", fokExpireBoth).getBody().get("code").asInt()).isEqualTo(5020);
-        // Each enum field's bad value has its own code, not a generic parse error.
         String badSide = "{\"symbol\":\"" + symbol + "\",\"side\":\"HOLD\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"0.02\"}";
         assertThat(call(key, HttpMethod.POST, "/v1/orders", badSide).getBody().get("code").asInt()).isEqualTo(5021);
         String badType = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"ICEBERG\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"0.02\"}";

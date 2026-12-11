@@ -2,7 +2,6 @@
 
 import { useId } from "react";
 
-/** Error wired through aria-describedby/aria-invalid so colour is never the only signal. */
 export function Field({
   label,
   error,
@@ -13,7 +12,6 @@ export function Field({
   label: string;
   error?: string | null;
   hint?: string;
-  /** A small control on the label row -- "Forgot?" beside a password. */
   trailing?: React.ReactNode;
 } & React.InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();

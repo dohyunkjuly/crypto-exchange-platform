@@ -18,7 +18,6 @@ export function Security() {
   return (
     <div className="flex flex-col gap-8">
       <h1 className="text-xl font-semibold">{t("security.title")}</h1>
-      {/* Flat on the page, rows split by hairlines (docs/STYLE.md "Surfaces"). */}
       <section className="divide-y divide-border rounded-lg border border-border">
         <TwoFactor />
         <Password />
@@ -49,7 +48,6 @@ function Row({ title, status, body, action, children }: {
   );
 }
 
-/** Status here; the setting itself is on its own page. */
 function TwoFactor() {
   const t = useT();
   const locale = useLocale();
@@ -126,7 +124,6 @@ function Devices() {
       {confirming && (
         <div role="alertdialog" aria-label={t("security.logoutAll")} className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5 text-sm">
           <span className="text-muted">{t("security.logoutAllConfirm")}</span>
-          {/* It ends this session too, so the login page is the only place left to go. */}
           <Button pending={everywhere.isPending}
                   onClick={() => everywhere.mutateAsync().finally(() => router.replace(localePath(locale, "/login")))}>{t("security.logoutAll")}</Button>
           <Button variant="ghost" onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>

@@ -8,7 +8,6 @@ export const metadata: Metadata = { title: "Treasury" };
 export default function TreasuryPage() {
   return (
     <Shell title="Treasury">
-      {/* The view lives in the URL, and reading it needs a boundary to prerender behind. */}
       <Suspense>
         <Treasury />
       </Suspense>

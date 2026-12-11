@@ -38,12 +38,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * The order domain's plain exceptions rendered with this app's codes -- the same mapping web-bff's
- * {@code OrderExceptionAdvice} makes, with the same numbers by convention (a shared module owns
- * no error code, AGENTS.md). One table rather than a handler per class, since every entry is
- * "this exception is that code".
- */
 @RestControllerAdvice
 public class OrderExceptionAdvice {
 

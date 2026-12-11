@@ -6,8 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** One consumer group per instance, for the reason the shared {@code MarketWsConsumerGroup} gives:
- *  a subscriber on this instance may watch a market whose partition another instance owns. */
+/** One group per instance: a subscriber here may watch a market whose partition another instance owns. */
 @Component
 public class DepthUpdateConsumerGroup {
 

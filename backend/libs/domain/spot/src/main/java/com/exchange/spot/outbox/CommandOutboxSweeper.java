@@ -12,16 +12,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/**
- * Publishes what {@link CommandOutboxPublisher} could not, or chose not to: rows still
- * unpublished after {@code minAge}, oldest first. Runs on every instance of every app that
- * places orders, uncoordinated: two instances may send the same row, and the engine skips
- * the second copy. Cheaper than a lock, which would have to be held across the publish.
- *
- * <p>Order within a market is kept: after a row for a market fails, the rest of that
- * market's rows are left for the next pass rather than sent ahead of it. Other markets carry
- * on -- one market's broker trouble is not another's.
- */
+/** After a market's row fails, the rest of that market waits for the next pass, so its order is kept. */
 @Component
 public class CommandOutboxSweeper {
 
@@ -34,8 +25,6 @@ public class CommandOutboxSweeper {
     private final Duration keepPublished;
 
     public CommandOutboxSweeper(SpotCommandOutboxRepository rows, CommandOutboxService outbox,
-                                // Younger than this may still be the publisher's: just past
-                                // CommandOutboxPublisher.ACK_TIMEOUT_SECONDS.
                                 @Value("${exchange.spot.outbox.min-age-ms:6000}") long minAgeMs,
                                 @Value("${exchange.spot.outbox.batch:500}") int batch,
                                 @Value("${exchange.spot.outbox.keep-published-ms:3600000}")
@@ -57,7 +46,6 @@ public class CommandOutboxSweeper {
         rows.deletePublishedBefore(now.minus(keepPublished));
     }
 
-    /** @return how many were published; exposed for the test */
     int publishInOrder(List<SpotCommandOutbox> due) {
         Set<String> stalled = new HashSet<>();
         int published = 0;

@@ -3,14 +3,6 @@
 import { useId, useRef, useState } from "react";
 import { useT } from "@/lib/i18n";
 
-/**
- * One box per digit for the six-digit codes every email flow uses. Typing advances, Backspace
- * on an empty box retreats, and a paste of the whole code fills every box from wherever it
- * lands -- that last one matters most, since most codes arrive by copy from a mail client.
- *
- * Submits through a hidden input named `name`, so a form reads it with FormData exactly as it
- * would a plain field.
- */
 export function CodeInput({
   name = "code",
   length = 6,
@@ -21,11 +13,9 @@ export function CodeInput({
 }: {
   name?: string;
   length?: number;
-  /** Defaults to the localized "Code". */
   label?: string;
   autoFocus?: boolean;
   disabled?: boolean;
-  /** Fires once each time the last box is filled -- a form may submit on it. */
   onComplete?: (code: string) => void;
 }) {
   const t = useT();
@@ -42,7 +32,6 @@ export function CodeInput({
     if (joined.length === length) onComplete?.(joined);
   };
 
-  /** Writes `text` starting at box `from`; used by both typing and pasting. */
   const fill = (from: number, text: string) => {
     const clean = text.replace(/\D/g, "");
     if (!clean) return;
@@ -72,8 +61,6 @@ export function CodeInput({
             maxLength={length}
             value={d}
             onChange={(e) => {
-              // maxLength allows a multi-character value here so an OS autofill of the whole
-              // code lands in one event; take everything after what was already in the box.
               const typed = e.target.value.slice(d ? 1 : 0) || e.target.value;
               if (!typed) { const n = [...digits]; n[i] = ""; commit(n); return; }
               fill(i, typed);

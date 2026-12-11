@@ -13,14 +13,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
-/**
- * The records of one or more runs, as the page a reader sees. The newest record wins when a
- * metric was measured twice on the same topology, so a re-run of one benchmark refreshes its
- * rows and leaves the rest. A metric measured on both topologies gets both columns.
- *
- * <p>Usage: {@code ReportRenderer <output.md> <results dir>...}; every {@code results.jsonl}
- * under the given directories is read.
- */
 public final class ReportRenderer {
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(ZoneOffset.UTC);
@@ -43,7 +35,6 @@ public final class ReportRenderer {
     }
 
     static String render(List<Measurement> all) {
-        // section -> metric -> topology -> newest measurement
         Map<String, Map<String, Map<String, Measurement>>> table = new LinkedHashMap<>();
         for (String s : Report.sections()) table.put(s, new LinkedHashMap<>());
         all.stream().sorted((a, b) -> Long.compare(a.at(), b.at())).forEach(m ->
@@ -97,7 +88,6 @@ public final class ReportRenderer {
                     Report.number(m.p50()), Report.number(m.p95()), Report.number(m.p99()), m.samples());
         }
         if (m.unit().endsWith("slower") && m.value() < 0) {
-            // Faster with snapshots on is noise, not a gain: say so, and keep the measurement.
             return "**no measurable cost** (" + Report.number(m.value()) + " %, inside the run-to-run spread)";
         }
         return "**" + Report.number(m.value()) + "** " + m.unit();

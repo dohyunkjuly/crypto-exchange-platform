@@ -8,10 +8,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Every trade, both sides of it, for support and surveillance. Read only. The work is
- * {@link TradesService}'s.
- */
 @RestController
 @RequestMapping("/admin/trades")
 public class TradesController {
@@ -22,10 +18,6 @@ public class TradesController {
         this.service = service;
     }
 
-    /**
-     * @param customer an email or a customer id; their trades on either side
-     * @param from inclusive; {@code to} is exclusive
-     */
     @GetMapping
     public Chunk<Row> list(@RequestParam(required = false) String customer, @RequestParam(required = false) String symbol,
                            @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,

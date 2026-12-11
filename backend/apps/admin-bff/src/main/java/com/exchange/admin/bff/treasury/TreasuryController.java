@@ -33,15 +33,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * What the exchange holds and what trading has earned (docs/reference/treasury.md). Reading is
- * unannotated, so any admin may see it: a VIEWER who cannot read the balance sheet has nothing to
- * view. Moving money is an OPERATOR's, behind a fresh code, like everything else that moves money.
- *
- * <p>Windows are UTC days, and the boundaries are the ones the ledger is stamped in. An
- * operator reading this in another timezone sees a UTC day, which is the only definition that
- * agrees with the hourly summaries next to it.
- */
 @RestController
 @RequestMapping("/admin/treasury")
 public class TreasuryController {
@@ -104,14 +95,9 @@ public class TreasuryController {
         return new TreasuryView(lines, treasury.lastSweptAt(house.feeAccountId()).orElse(null));
     }
 
-    /** One day's fees and rebates, as decimal strings. */
     public record Day(LocalDate day, String fees, String rebates) {
     }
 
-    /**
-     * One asset's fee flow per UTC day, oldest first, for the chart. Capped at 90 days: the
-     * chart answers "is this normal", and past a quarter that is a report, not a glance.
-     */
     @GetMapping("/revenue")
     public List<Day> revenue(@RequestParam String asset, @RequestParam(defaultValue = "30") int days) {
         Asset found = assets.getBySymbol(asset);
@@ -122,7 +108,6 @@ public class TreasuryController {
         return series;
     }
 
-    /** Where each window starts, UTC. "all" is the epoch: everything the ledger holds. */
     private static Map<String, Instant> windows(Instant now) {
         LocalDate today = now.atZone(ZoneOffset.UTC).toLocalDate();
         Map<String, Instant> windows = new LinkedHashMap<>();

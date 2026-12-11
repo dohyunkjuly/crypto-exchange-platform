@@ -11,11 +11,6 @@ import { useT, useTOptional } from "@/lib/i18n";
 import { amendOrder, openOrdersKey, type Order } from "../shared/api";
 import { amendableFields, draftOf, isQuoteSized, toAmendRequest, validateAmend } from "./amendMath";
 
-/**
- * Edits an open order. Shows only the fields this order can change (amendMath), and sends only
- * the ones that did. The PATCH answers 202 before the engine decides, so success just marks the
- * row pending and closes; the socket's orderUpdate frame brings the new terms or the refusal.
- */
 export function AmendOrder({ order, market, account, onClose }: { order: Order; market: MarketSymbol; account?: "lead"; onClose: () => void }) {
   const t = useT();
   const tOpt = useTOptional();
@@ -28,13 +23,10 @@ export function AmendOrder({ order, market, account, onClose }: { order: Order; 
     : null;
   const amend = useMutation({
     mutationFn: (body: Parameters<typeof amendOrder>[0]) => amendOrder({ ...body, account }),
-    // Never retried (AGENTS.md): a timeout says nothing about whether the engine has it.
     retry: false,
     onSuccess: () => {
       queryClient.setQueryData<Order[]>(openOrdersKey(account), (list) =>
         list?.map((o) => (o.orderId === order.orderId ? { ...o, amendPending: true, amendRejectReason: null } : o)));
-      // Nothing is announced here or on failure: the dialog keeps the error, and the
-      // engine's frame brings the outcome.
       onClose();
     },
   });

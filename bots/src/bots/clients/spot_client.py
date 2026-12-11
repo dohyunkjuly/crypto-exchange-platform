@@ -1,15 +1,3 @@
-"""Our exchange: every REST endpoint and every websocket stream, in one class.
-
-It only talks to the exchange -- signs, sends, returns the answer. No caching, no background
-tasks. Two hosts:
-
-    api_request   spot-open-api, the trading API. Signed.
-    dev_request   web-bff /dev. Not signed. Exists only on a local dev stack: create and fund accounts.
-
-Never retry a request that changes something. Placing an order answers 202 before it is matched,
-so a timeout does not tell you whether the order exists. Send a client_order_id and read it back.
-"""
-
 import hashlib
 import hmac
 import json
@@ -25,9 +13,8 @@ from ..utils.money import fmt
 
 __all__ = ["SpotAsyncClient", "SpotApiError"]
 
-class SpotApiError(Exception):
-    """The exchange answered with an error. `status` is the HTTP status, `code` the exchange's own."""
 
+class SpotApiError(Exception):
     def __init__(self, status: int, code: int | None, message: str, path: str):
         self.status = status
         self.code = code
@@ -47,7 +34,6 @@ class SpotAsyncClient:
         dev_url: str = "http://localhost:8081",
         request_timeout: float = 15.0,
     ):
-        """One client is one account. No key is fine for public data and /dev."""
         self.api_key = api_key
         self.api_secret = api_secret
         self.request_timeout = request_timeout
@@ -74,15 +60,12 @@ class SpotAsyncClient:
         if self._session is not None and not self._session.is_closed:
             await self._session.aclose()
 
-    # ------------------------------------------------------------------ signing
-
     @staticmethod
     def _get_timestamp() -> int:
         return int(time.time() * 1000)
 
     @staticmethod
     def _generate_signature(api_secret: str, timestamp: str, method: str, path: str, body: str = "") -> str:
-        """HMAC-SHA256 of timestamp + METHOD + path (with its query) + body, as lowercase hex."""
         payload = f"{timestamp}{method.upper()}{path}{body}"
         return hmac.new(api_secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
 
@@ -96,11 +79,8 @@ class SpotAsyncClient:
             "X-ACCESS-SIGN": self._generate_signature(self.api_secret, timestamp, method, path, body),
         }
 
-    # ------------------------------------------------------------------ requests
-
     @staticmethod
     def _to_wire(value: Any) -> Any:
-        """A Decimal goes out as a plain string like "0.00000001", never a float, never "1E-8"."""
         return fmt(value) if isinstance(value, Decimal) else value
 
     @staticmethod
@@ -116,7 +96,6 @@ class SpotAsyncClient:
         if self._session is None or self._session.is_closed:
             await self._init_session()
 
-        # Built here, once, because these exact strings are what gets signed.
         query = urlencode({k: self._to_wire(v) for k, v in (params or {}).items() if v is not None})
         if query:
             path = f"{path}?{query}"
@@ -134,7 +113,6 @@ class SpotAsyncClient:
 
     @staticmethod
     def _parse_response(response: httpx.Response, path: str) -> Any:
-        """Every answer is {status, code, data, message}. Returns `data`, or raises SpotApiError."""
         try:
             answer = response.json()
         except ValueError:
@@ -156,36 +134,24 @@ class SpotAsyncClient:
                                    "on a stack running the dev profile", path) from None
             raise
 
-    # ------------------------------------------------------------------ dev (local stack only)
-
     async def create_dev_accounts(self, count: int, label: str, fund: str) -> dict:
-        """`count` NEW accounts, ready to trade, each funded `fund` of every asset.
-
-        Returns {"password", "accounts": [{email, userId, apiKey, apiSecret, totpSecret}]}.
-        The API secrets are returned this once and can never be fetched again.
-        """
         return await self.dev_request("POST", "/dev/accounts",
                                       body={"count": count, "label": label, "fund": fund})
 
     async def dev_fund(self, email: str, asset: str, amount: Decimal | str, reference: str) -> dict:
-        """Credits one account. The same `reference` twice credits once."""
         return await self.dev_request("POST", "/dev/fund", body={
             "email": email, "asset": asset, "amount": amount, "reference": reference})
-
-    # ------------------------------------------------------------------ market data (public)
 
     async def get_server_time(self) -> dict:
         return await self.api_request("GET", "/v1/time")
 
     async def get_markets_info(self) -> dict:
-        """Every market with its order rules (tick size, min quantity, ...), and the rate limits."""
         return await self.api_request("GET", "/v1/markets/info")
 
     async def get_tickers(self) -> list[dict]:
         return await self.api_request("GET", "/v1/markets/tickers")
 
     async def get_ticker(self, symbol: str) -> dict:
-        """Raises SpotApiError with code 6002 on a market that has never traded."""
         return await self.api_request("GET", f"/v1/markets/{quote(symbol)}/ticker")
 
     async def get_depth(self, symbol: str, limit: int | None = None, grouping: str | None = None) -> dict:
@@ -200,10 +166,7 @@ class SpotAsyncClient:
         return await self.api_request("GET", f"/v1/markets/{quote(symbol)}/candles", params={
             "interval": interval, "limit": limit, "startTime": start_time, "endTime": end_time})
 
-    # ------------------------------------------------------------------ account (signed)
-
     async def get_account(self) -> dict:
-        """Who this key belongs to, whether it may trade, and its fee rates."""
         return await self.api_request("GET", "/v1/account", signed=True)
 
     async def get_balances(self) -> list[dict]:
@@ -225,8 +188,6 @@ class SpotAsyncClient:
     async def get_order(self, order_id: str) -> dict:
         return await self.api_request("GET", f"/v1/orders/{quote(order_id)}", signed=True)
 
-    # ------------------------------------------------------------------ orders (signed, never retried)
-
     async def create_order(
         self,
         symbol: str,
@@ -241,11 +202,6 @@ class SpotAsyncClient:
         client_order_id: str | None = None,
         self_trade_prevention_mode: str | None = None,
     ) -> dict:
-        """Answers 202 with the order, before the engine has matched anything.
-
-        A BUY of type MARKET, STOP_LOSS or TAKE_PROFIT is sized by `quote_order_qty` (how much
-        to spend). Everything else is sized by `quantity`.
-        """
         return await self.api_request("POST", "/v1/orders", signed=True, body={
             "symbol": symbol,
             "side": side,
@@ -269,7 +225,6 @@ class SpotAsyncClient:
         quantity: Decimal | None = None,
         quote_order_qty: Decimal | None = None,
     ) -> dict:
-        """`quantity` is the new TOTAL size, filled part included. One amend at a time per order."""
         path = self._order_path(order_id, client_order_id)
         return await self.api_request("PATCH", path, signed=True, body={
             "price": price, "stopPrice": stop_price,
@@ -280,19 +235,8 @@ class SpotAsyncClient:
 
     async def cancel_all_orders(self, symbol: str | None = None, side: str | None = None,
                                 order_type: str | None = None, scope: str | None = None) -> dict:
-        """Cancels every open order matching the filters. `scope`: ALL, BOOK or TRIGGERS."""
         return await self.api_request("DELETE", "/v1/orders/open", signed=True, params={
             "symbol": symbol, "side": side, "type": order_type, "scope": scope})
-
-    # ------------------------------------------------------------------ websocket
-    #
-    # Each ws_* opens a connection, subscribes, and returns it. The caller reads it:
-    #
-    #     ws = await client.ws_trade("BTCUSDT")
-    #     async for message in ws:
-    #         frame = json.loads(message)
-    #
-    # Nothing is replayed after a reconnect: re-read open orders and balances over REST.
 
     async def ws_ticker(self, symbol: str):
         return await self._ws_open_and_subscribe("ticker", symbol)
@@ -301,24 +245,20 @@ class SpotAsyncClient:
         return await self._ws_open_and_subscribe("trade", symbol)
 
     async def ws_depth(self, symbol: str, grouping: str | None = None):
-        """The top 50 levels of each side, sent whole on every change."""
         return await self._ws_open_and_subscribe("depth", symbol, grouping=grouping)
 
     async def ws_depth_update(self, symbol: str):
-        """The full book, as changes only. The client has to keep the book itself."""
         return await self._ws_open_and_subscribe("depthUpdate", symbol)
 
     async def ws_klines(self, symbol: str, interval: str):
         return await self._ws_open_and_subscribe("kline", symbol, interval=interval)
 
     async def ws_user_data(self):
-        """This account's own orderUpdate, fill and balanceChanged frames."""
         ws = await self._connect_websocket()
         await self._ws_login(ws)
         return ws
 
     async def ws_subscribe(self, ws, channel: str, symbol: str, **options: Any) -> None:
-        """Adds a subscription to a connection that is already open. 50 per connection at most."""
         request = {"id": self._next_ws_request_id(), "action": "subscribe",
                    "channel": channel, "symbol": symbol}
         request.update({k: v for k, v in options.items() if v is not None})
@@ -345,7 +285,6 @@ class SpotAsyncClient:
             "action": "auth",
             "apiKey": self.api_key,
             "timestamp": timestamp,
-            # The socket is never called over REST; "GET /v1/ws" is simply the agreed string to sign.
             "signature": self._generate_signature(self.api_secret, timestamp, "GET", "/v1/ws"),
         }))
 

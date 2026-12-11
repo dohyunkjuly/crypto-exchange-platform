@@ -16,8 +16,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** {@code /v1/wallet}: balances only. Deposits and withdrawals do not exist here on purpose
- *  (AGENTS.md: nothing in this product touches a chain). */
 @RestController
 @RequestMapping("/v1/wallet")
 public class BalanceController {

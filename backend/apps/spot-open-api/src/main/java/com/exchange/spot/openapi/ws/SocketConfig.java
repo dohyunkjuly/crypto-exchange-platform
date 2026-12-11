@@ -12,9 +12,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** The handler and its limits as beans, apart from {@code WebSocketConfig}, which depends on the
- *  handler (a bean method there would be a cycle). Fifty subscriptions, the private stream counting
- *  as one; a 256 KB send buffer, past which a slow bot is dropped rather than holding up the fan-out. */
 @Configuration
 public class SocketConfig {
 
@@ -23,7 +20,6 @@ public class SocketConfig {
         return new SocketLimits(50, 5_000, 256 * 1024);
     }
 
-    /** Also the {@code UserFanout} the shared private consumers deliver through. */
     @Bean
     public OpenApiWsHandler openApiWsHandler(ObjectMapper json, ProtocolErrors errors, SocketLimits limits,
                                              List<WsChannel> channels, SignedRequestAuthenticator authenticator,

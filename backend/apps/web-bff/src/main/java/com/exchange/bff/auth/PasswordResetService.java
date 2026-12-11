@@ -27,13 +27,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Setting a new password after forgetting the old one.
- *
- * <p>Unlike email verification, this cannot be session-bound -- someone resetting a
- * password is logged out by definition. So the address and the code travel together, and
- * the code is the only proof that whoever is asking holds the inbox.
- */
 @Service
 public class PasswordResetService {
 
@@ -41,14 +34,7 @@ public class PasswordResetService {
 
     private static final Duration TTL = Duration.ofMinutes(15);
 
-    /**
-     * Same 60 seconds as email verification, but enforced <b>silently</b>.
-     *
-     * <p>This endpoint answers identically for an address with no account, so it cannot
-     * report a cooldown: a 429 would mean "this address is registered and asked recently"
-     * and a 204 would mean "unknown", which is the enumeration oracle the whole flow is
-     * shaped to avoid. The caller sees success and simply gets no second email.
-     */
+    /** Enforced silently: a 429 would reveal the address is registered, so the caller just gets no second mail. */
     private static final Duration RESEND_COOLDOWN = Duration.ofSeconds(60);
     private static final int CODE_BOUND = 1_000_000;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -75,12 +61,7 @@ public class PasswordResetService {
         this.mailer = mailer;
     }
 
-    /**
-     * Emails a code, if that address has an account.
-     *
-     * <p>Says nothing either way. Answering differently for a registered address would
-     * make this a way to test which emails have an account here.
-     */
+    /** Says nothing either way, or this would test which emails have an account. */
     @Transactional
     public void request(String email, String ipAddress) {
         Optional<User> found = users.findByEmail(email);
@@ -90,9 +71,6 @@ public class PasswordResetService {
         }
         User user = found.get();
         if (!user.canLogIn()) {
-            // A suspended or closed account should not be recoverable by whoever holds
-            // the inbox -- reinstating it is a decision, not a self-service action. Nor a
-            // sub-account: its master holds the inbox, and a sub never gets a password.
             log.info("password reset refused for a {} account", user.getStatus());
             return;
         }
@@ -118,21 +96,8 @@ public class PasswordResetService {
     }
 
     /**
-     * Sets the new password.
-     *
-     * <p><b>An account with a second factor must still produce a code.</b> Otherwise
-     * whoever compromises the mailbox owns the account outright, and 2FA -- which exists
-     * precisely to survive that -- is bypassed by the recovery flow it was meant to be
-     * protected by. A recovery code works here too, which is what covers a lost
-     * authenticator.
-     *
-     * <p>Every session is revoked afterwards. If an attacker was already inside, the reset
-     * has to end that, not merely change what they would need to get back in.
-     *
-     * @throws ApiException {@code INVALID_RESET_CODE} for anything wrong with the code --
-     *         unknown, expired, spent, exhausted, or for a different address
-     * @throws com.exchange.user.mfa.exception.MfaExceptions.InvalidMfaCodeException the second factor
-     *         did not check out
+     * A second factor must still produce a code (a recovery code works), or a stolen mailbox bypasses 2FA.
+     * Every session is revoked: a reset must also end an attacker who is already inside.
      */
     @Transactional(noRollbackFor = ApiException.class)
     public void confirm(String email, String code, String newPassword, String mfaCode,
@@ -148,8 +113,7 @@ public class PasswordResetService {
             throw new ApiException(BffHttpErrorCode.INVALID_RESET_CODE);
         }
         if (!MessageDigest.isEqual(pending.getCodeHash(), Sha256.of(code))) {
-            // noRollbackFor above is what lets this survive the throw. Without it the
-            // increment is rolled back and the cap silently does nothing.
+            // noRollbackFor above lets this survive the throw; without it the cap silently does nothing.
             pending.recordFailedAttempt();
             codes.save(pending);
             record(user.getId(), email, AuthEventType.PASSWORD_RESET_COMPLETED,
@@ -157,7 +121,6 @@ public class PasswordResetService {
             throw new ApiException(BffHttpErrorCode.INVALID_RESET_CODE);
         }
 
-        // Proving inbox access is not proving possession of the factor.
         if (user.isMfaEnabled()) {
             mfa.challenge(user.getId(), mfaCode, ipAddress);
         }

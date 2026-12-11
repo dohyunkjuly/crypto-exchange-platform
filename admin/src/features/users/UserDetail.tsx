@@ -22,11 +22,6 @@ type Pending =
   | { kind: "freeze" } | { kind: "unfreeze" } | { kind: "suspend" } | { kind: "resume" } | { kind: "sessions" }
   | { kind: "key"; key: KeyLine };
 
-/**
- * One customer: who they are, what they hold, and what an OPERATOR may do about it. Actions
- * sit with the identity block; each goes through the one confirm dialog and refetches when
- * done, so the screen shows what the server did rather than what the button hoped.
- */
 export function UserDetail({ id }: { id: number }) {
   const admin = useAdmin();
   const [data, setData] = useState<Detail | null>(null);
@@ -51,8 +46,6 @@ export function UserDetail({ id }: { id: number }) {
   const canAct = admin.role !== "VIEWER";
   const done = (message: string) => { setPending(null); setNotice(message); load(); };
 
-  // Orders, trades and the ledger are fetched when their tab opens, a page at a time: no count on
-  // those, since counting them is the one cost their lists avoid.
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "balances", label: "Balances", count: data.balances.length },
     { id: "open", label: "Open orders" },
@@ -129,7 +122,6 @@ export function UserDetail({ id }: { id: number }) {
                }))} />
       )}
 
-      {/* Keyed by customer: another customer's file starts on page one. */}
       {tab === "open" && <CustomerOrders key={u.id} userId={u.id} state="open" />}
       {tab === "history" && <CustomerOrders key={u.id} userId={u.id} state="closed" />}
       {tab === "trades" && <CustomerTrades key={u.id} userId={u.id} />}

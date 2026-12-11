@@ -38,11 +38,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * V17__copy_trading.sql against its entities (docs/reference/copy-trading.md): each table
- * takes and gives back its row, and the three things the schema itself must refuse are refused
- * -- they are what the copier leans on without checking.
- */
 @SpringBootTest(properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
         "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
 class CopySchemaIT {
@@ -58,7 +53,6 @@ class CopySchemaIT {
     @Autowired private UserRepository users;
     @Autowired private JdbcTemplate jdbc;
 
-    // Ids no real row has: nothing here is a foreign key, so they need not exist anywhere.
     private final long master = System.nanoTime();
     private final long copyAccount = master + 1;
     private final long market = master + 2;
@@ -128,7 +122,6 @@ class CopySchemaIT {
         position.setCost(60_000 * ONE);
         positions.save(position);
         assertThat(positions.findByFollowIdAndAssetId(followId, market).orElseThrow().getCost()).isEqualTo(60_000 * ONE);
-
     }
 
     @Test
@@ -170,7 +163,6 @@ class CopySchemaIT {
         sub.setSubPurpose(SubPurpose.LEAD);
         Long subId = users.save(sub).getId();
         assertThat(users.findById(subId).orElseThrow().getSubPurpose()).isEqualTo(SubPurpose.LEAD);
-        // The sub first: parent_user_id is a real foreign key, same domain.
         jdbc.update("DELETE FROM user_users WHERE id = ?", subId);
     }
 }

@@ -5,10 +5,6 @@ import { useT } from "@/lib/i18n";
 type Variant = "primary" | "secondary" | "ghost" | "up" | "down";
 type Size = "sm" | "md" | "lg";
 
-/**
- * Hierarchy by fill, never hue -- there is no accent colour. `up`/`down` exist only for
- * Buy/Sell, the one control allowed to carry a price colour.
- */
 const styles: Record<Variant, string> = {
   primary: "bg-text text-bg hover:opacity-85",
   secondary: "bg-surface-raised text-text border border-border hover:border-border-strong",
@@ -17,12 +13,6 @@ const styles: Record<Variant, string> = {
   down: "bg-down text-white hover:opacity-90",
 };
 
-/**
- * Height belongs to a prop, not to `className`. Tailwind resolves two height utilities by
- * their order in the stylesheet, not by the order they appear in the class string, and `h-10`
- * is emitted after `h-7`, `h-8` and `h-9` -- so a caller passing a smaller height silently got
- * this one. Larger ones happened to work, which is worse than if none had.
- */
 const sizes: Record<Size, string> = {
   sm: "h-8 px-3",
   md: "h-10 px-4",

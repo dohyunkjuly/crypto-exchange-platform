@@ -16,11 +16,6 @@ import { CreateSubAccount } from "./CreateSubAccount";
 const MAX = 20;
 const PER_PAGE = 10;
 
-/**
- * The subs, one row each: freeze, unfreeze and transfer from here, with the filters above them.
- * Creating is a dialog rather than a page -- one field, and landing back on a list that has
- * changed is the whole point of it.
- */
 export function SubAccounts() {
   const t = useT();
   const describe = useDescribe();
@@ -60,7 +55,6 @@ export function SubAccounts() {
   );
 }
 
-/** `empty` distinguishes an account with no subs at all from a filter that matched none. */
 function List({ subs, empty }: { subs: SubAccount[]; empty: string }) {
   const t = useT();
   const locale = useLocale();
@@ -79,8 +73,6 @@ function List({ subs, empty }: { subs: SubAccount[]; empty: string }) {
         <ConfirmDialog title={t("subAccounts.freezeTitle")} message={t("subAccounts.freezeConfirm")} pending={frozen.isPending}
                        onConfirm={() => frozen.mutate({ id: freezing.id, frozen: true })} onClose={() => setFreezing(null)} />
       )}
-      {/* Cards on a phone: five columns of an account row do not survive a narrow screen, and a
-          sideways scroll hides exactly the one column anyone came for. */}
       <ul className="flex flex-col gap-3 sm:hidden">
         {subs.map((s) => (
           <li key={s.id} className="flex flex-col gap-2 rounded-lg border border-border p-4">
@@ -124,13 +116,11 @@ function List({ subs, empty }: { subs: SubAccount[]; empty: string }) {
                 <td className="num px-4 py-3 text-muted">{date(s.createdAt)}</td>
                 <td className="px-4 py-3">
                   <span className="flex items-center justify-end gap-4">
-                    {/* Nothing may reach a frozen sub, so it is offered no transfer. */}
                     {!s.frozen && (
                       <LocaleLink href={`/my/sub-accounts/transfer?to=${s.id}`} className="text-text underline-offset-4 hover:underline">
                         {t("subAccounts.transfer")}
                       </LocaleLink>
                     )}
-                    {/* Unfreezing is undoing; only freezing asks. */}
                     {s.frozen
                       ? <button onClick={() => frozen.mutate({ id: s.id, frozen: false })} className="text-text underline-offset-4 hover:underline">{t("subAccounts.unfreeze")}</button>
                       : <button onClick={() => setFreezing(s)} className="text-muted underline-offset-4 hover:text-text hover:underline">{t("subAccounts.freeze")}</button>}
@@ -141,8 +131,6 @@ function List({ subs, empty }: { subs: SubAccount[]; empty: string }) {
           </tbody>
         </table>
       </div>
-      {/* Below the columns rather than instead of them, and one element for both layouts: two
-          copies of the same line is two things for a screen reader to read out. */}
       {subs.length === 0 && <Empty className="rounded-lg border border-border sm:-mt-3 sm:rounded-t-none sm:border-t-0">{empty}</Empty>}
     </div>
   );

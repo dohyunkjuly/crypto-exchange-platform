@@ -30,11 +30,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * Listing and running a market over HTTP. Each test lists a pair of seeded assets that has no
- * market yet, and removes it after. A test has two authenticator codes -- the current step and the
- * next -- so each covers at most two writes.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
                 "EXCHANGE_NAME=Example Exchange"})
@@ -70,7 +65,6 @@ class MarketsIT {
     @BeforeEach
     void seed() {
         adminId = admins.save(new AdminUser(email, passwords.encode(PASSWORD), AdminRole.OPERATOR)).getId();
-        // Two assets with no market between them, the base first: anything seeded that is not yet a pair.
         Map<String, Object> pair = jdbc.queryForMap("SELECT b.id AS base, q.id AS quote, CONCAT(b.symbol, q.symbol) AS symbol "
                 + "FROM wallet_assets b JOIN wallet_assets q ON b.id <> q.id "
                 + "WHERE NOT EXISTS (SELECT 1 FROM spot_symbols s WHERE (s.base_asset_id = b.id AND s.quote_asset_id = q.id) "
@@ -142,7 +136,6 @@ class MarketsIT {
         assertThat(changed.get("qtyStep").asText()).isEqualTo("0.001");
         assertThat(changed.get("priceTick").asText()).isEqualTo("0.01");
 
-        // Off the step: no order could ever meet it.
         ResponseEntity<JsonNode> off = call(session, HttpMethod.PATCH, "/admin/markets/" + id + "/limits",
                 limitsBody("0.0015"), code(30));
         assertThat(off.getBody().get("code").asInt()).isEqualTo(5031);
@@ -170,7 +163,6 @@ class MarketsIT {
         assertThat(call(session, HttpMethod.POST, "/admin/markets", newMarket(8), code(0))
                 .getBody().get("code").asInt()).isEqualTo(5031);
 
-        // The role is read on every request, so the same session is now a VIEWER's.
         jdbc.update("UPDATE admin_users SET role = 'VIEWER' WHERE id = ?", adminId);
         assertThat(get(session, "/admin/markets").get("markets").size()).isGreaterThan(0);
         assertThat(call(session, HttpMethod.POST, "/admin/markets", newMarket(0), code(30))
@@ -178,7 +170,6 @@ class MarketsIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM spot_symbols WHERE symbol = ?", Integer.class, symbol)).isZero();
     }
 
-    /** Listed without HTTP, so a test's two codes go to what it is about. */
     private long listDirectly() {
         jdbc.update("INSERT INTO spot_symbols (symbol, base_asset_id, quote_asset_id, command_partition, status, "
                 + "price_tick, qty_step, min_qty, max_qty, min_notional) VALUES (?, ?, ?, 0, 'PRE_TRADING', "
@@ -198,7 +189,6 @@ class MarketsIT {
         return limits;
     }
 
-    /** The code for {@code seconds} from now: 0 and 30 are the two a test may spend. */
     private String code(int seconds) {
         return Totp.codeAt(secret, Instant.now().plusSeconds(seconds));
     }
@@ -212,7 +202,6 @@ class MarketsIT {
         String cookie = login.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
         String uri = call(cookie, HttpMethod.POST, "/admin/auth/totp/enrol", Map.of(), null).getBody().get("data").get("provisioningUri").asText();
         secret = uri.replaceAll(".*secret=([A-Z2-7]+).*", "$1");
-        // One step back for the login, leaving the current step and the next for two writes.
         call(cookie, HttpMethod.POST, "/admin/auth/totp/verify", Map.of("code", Totp.codeAt(secret, Instant.now().minusSeconds(30))), null);
         return cookie;
     }

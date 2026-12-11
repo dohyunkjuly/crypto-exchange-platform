@@ -24,24 +24,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * The sweep and its hourly summaries, against a real database (docs/reference/treasury.md).
- *
- * <p>The unit tests cover the arithmetic with the repositories mocked. What only a database
- * can answer is whether the summary of an hour actually equals the ledger for that hour, and
- * whether the two halves of {@code earned} meet exactly at their boundary.
- *
- * <p>On an asset and a fee account of its own. The database is shared with whatever a
- * developer has traded and with a running settlement app that sweeps every minute, so a test
- * on USDT and {@code fees@exchange} would read their history as its own, and cleaning up after
- * itself would delete real summaries and real ledger rows.
- */
 @SpringBootTest(properties = {
         "API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
         "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
 class FeeSweepIT {
 
-    /** Far enough back that the hours are closed, and outside any other test's data. */
     private static final Instant HOUR = Instant.now().minus(5, ChronoUnit.HOURS)
             .truncatedTo(ChronoUnit.HOURS);
 
@@ -76,12 +63,10 @@ class FeeSweepIT {
     @Autowired
     private JdbcTemplate jdbc;
 
-    // Neither is a real account: balances and the ledger carry a plain user id, no foreign key.
     private final long trader = System.nanoTime();
     private final long feeAccountId = trader + 1;
     private Long assetId;
 
-    /** By asset, whoever holds it: the running settlement app may have swept it to the real fee account. */
     @AfterEach
     void removeSeededData() {
         if (assetId == null) {
@@ -98,12 +83,9 @@ class FeeSweepIT {
             + "summarised and live flow exactly once each")
     void summariesAndLiveFlowMeetAtTheBoundary() {
         setUp();
-        // Two fees and a rebate inside the hour being summarised: 300 - 50.
         fee(120_00000000L, HOUR.plusSeconds(60));
         fee(180_00000000L, HOUR.plusSeconds(120));
         rebate(50_00000000L, HOUR.plusSeconds(180));
-        // One in the hour after it, and one since: both belong to the live half, and an hour
-        // that reaches past its own end would count the first of them twice.
         fee(80_00000000L, HOUR.plus(1, ChronoUnit.HOURS).plusSeconds(60));
         fee(40_00000000L, Instant.now().minusSeconds(30));
 
@@ -122,13 +104,11 @@ class FeeSweepIT {
         assertThat(summarised).as("the summary is the hour, not an approximation of it")
                 .isEqualTo(fromLedger);
 
-        // The hour is summarised, the last fee is not: both must reach the account, once.
         assertThat(sweeps.earned(assetId, Instant.now())).isEqualTo(370_00000000L);
         assertThat(sweeps.sweep(feeAccountId, assetId, Instant.now())).isEqualTo(370_00000000L);
         assertThat(balances.findByUserIdAndAssetId(feeAccountId, assetId).orElseThrow().getTotal())
                 .isEqualTo(370_00000000L);
 
-        // Run again: the account is square, so nothing moves and no second entry is written.
         assertThat(sweeps.sweep(feeAccountId, assetId, Instant.now())).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wallet_ledger_entries "
                 + "WHERE user_id = ? AND asset_id = ? AND entry_type = 'FEE_SWEEP'",
@@ -162,8 +142,6 @@ class FeeSweepIT {
                 .filteredOn(c -> c.assetId().equals(assetId))
                 .allMatch(FeeSweepService.FeeCheck::ok);
 
-        // Corrupt the hour as a botched backfill or a lost row would. The sweep would now
-        // believe 60 was earned; only a check that reads the ledger itself can tell.
         jdbc.update("UPDATE wallet_fee_hourly_totals SET amount = ? "
                 + "WHERE period_start = ? AND asset_id = ? AND entry_type = 'FEE'",
                 -60_00000000L, java.sql.Timestamp.from(HOUR), assetId);
@@ -173,14 +151,10 @@ class FeeSweepIT {
         assertThat(check.summariesAgree()).isFalse();
         assertThat(check.viaSummaries()).isEqualTo(60_00000000L);
         assertThat(check.fromLedger()).isEqualTo(100_00000000L);
-        // The account is ahead of what the summaries claim and square with the ledger: it is
-        // the summary that is wrong, and the money is not.
         assertThat(check.withinWhatWasEarned()).isTrue();
     }
 
     private void setUp() {
-        // Which hours are summarised is one mark for every asset. If real fees have been
-        // summarised into this test's hours, its own rows there would be skipped as already done.
         java.sql.Timestamp newest = jdbc.queryForObject(
                 "SELECT MAX(period_start) FROM wallet_fee_hourly_totals", java.sql.Timestamp.class);
         Assumptions.assumeTrue(newest == null || newest.toInstant().isBefore(HOUR),
@@ -189,7 +163,6 @@ class FeeSweepIT {
                 AssetType.CRYPTO, 8)).getId();
     }
 
-    /** A fee as settlement writes one: a debit, so a negative ledger amount. */
     private void fee(long amount, Instant at) {
         entry(LedgerEntryType.FEE, -amount, at);
     }

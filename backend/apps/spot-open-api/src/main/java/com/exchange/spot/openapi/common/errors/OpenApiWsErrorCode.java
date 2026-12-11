@@ -3,12 +3,6 @@ package com.exchange.spot.openapi.common.errors;
 import com.exchange.core.api.error.ErrorCode;
 import lombok.Getter;
 
-/**
- * Every code open-api can send over its socket. Implements {@link ErrorCode} directly, not
- * {@code HttpErrorCode}: a frame has no status line. The 7000s are the socket's own protocol
- * failures; a condition that also exists over REST (the signed-request family at {@code auth})
- * carries the same number as {@link OpenApiErrorCode}, pinned by {@code ErrorCodeAgreementTest}.
- */
 @Getter
 public enum OpenApiWsErrorCode implements ErrorCode {
     MALFORMED_MESSAGE(7001, "Malformed message -- expected JSON"),

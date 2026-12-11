@@ -10,9 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/** This app's codes for the shared market socket; see web-bff's {@code BffProtocolErrors} for the
- *  same mapping with that app's numbers. An {@code ApiException} keeps whatever code it carries,
- *  which is how the signed-request family reaches the socket at {@code auth}. */
 @Component
 public class OpenApiProtocolErrors implements ProtocolErrors {
 

@@ -59,7 +59,6 @@ class TestLifecycle:
         assert controller.events[-1] == "stop"
 
     async def test_a_controller_that_cannot_start_still_stops_cleanly(self):
-        """_on_stop is where resting orders are cancelled. It must run however the run ended."""
         controller = Recorder(fail_on_start=True)
         await asyncio.wait_for(controller.run(), timeout=1)
 
@@ -117,8 +116,6 @@ class TestRunner:
 
 
 class FakeSocket:
-    """Yields its frames, then drops the way a real connection does."""
-
     def __init__(self, frames):
         self._frames = list(frames)
         self.closed = False
@@ -167,7 +164,6 @@ class Listener(ControllerBase):
 
 class TestConsume:
     async def test_a_dropped_socket_is_reopened_and_on_connect_runs_each_time(self):
-        """Nothing is replayed after a reconnect, so on_connect is where state gets re-read."""
         first = FakeSocket([json.dumps({"n": 1})])
         second = FakeSocket([json.dumps({"n": 2})])
         listener = Listener([first, second])

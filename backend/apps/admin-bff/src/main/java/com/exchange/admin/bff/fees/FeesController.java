@@ -18,10 +18,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The spot fee schedule, for staff. A change moves what the exchange earns, so it is an
- * OPERATOR's with a fresh authenticator code. The work is {@link FeesService}'s.
- */
 @RestController
 @RequestMapping("/admin/fees")
 public class FeesController {

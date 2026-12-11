@@ -19,22 +19,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-/**
- * Every HTTP controller in every app renders errors through here, in one shape, instead of
- * each one hand-rolling its own. Picked up automatically -- both apps' {@code
- * scanBasePackages} already include {@code com.exchange.core}.
- *
- * <p>HTTP-specific on purpose: {@link ApiException} itself is transport-neutral (it can be
- * thrown from domain code with no idea whether HTTP or a future WebSocket handler will
- * catch it), but rendering it as a status line + JSON body is exactly what makes this class
- * HTTP's, not shared with whatever a WS error frame ends up looking like.
- */
 @RestControllerAdvice
 public class HttpApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(HttpApiExceptionHandler.class);
 
-    /** A caller did something the domain rejected -- an expected, named failure. */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<HttpApiResponse<Void>> handleApiException(ApiException e) {
         ErrorCode errorCode = e.getErrorCode();
@@ -45,8 +34,6 @@ public class HttpApiExceptionHandler {
                 .body(HttpApiResponse.error(errorCode, e.getMessage()));
     }
 
-    /** A {@code @Valid} request body failed. First field error wins -- good enough for a
-     *  human to fix their request; the full set is in the framework's own log line. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<HttpApiResponse<Void>> handleValidation(
             MethodArgumentNotValidException e) {
@@ -56,15 +43,12 @@ public class HttpApiExceptionHandler {
         return validationFailed(message);
     }
 
-    /** A body that is not JSON, or has a value of the wrong type. An app that wants a
-     *  dedicated code for a field binds it as a String and parses it itself. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<HttpApiResponse<Void>> handleUnreadableBody(
             HttpMessageNotReadableException e) {
         return validationFailed("Malformed request body");
     }
 
-    /** A path or query parameter that does not convert, such as an unknown enum name. */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<HttpApiResponse<Void>> handleTypeMismatch(
             MethodArgumentTypeMismatchException e) {
@@ -77,7 +61,6 @@ public class HttpApiExceptionHandler {
         return validationFailed("Parameter '" + e.getParameterName() + "' is required");
     }
 
-    /** The caller's mistake, not a bug: without these two, a wrong path or verb is a logged 500. */
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<HttpApiResponse<Void>> handleNoSuchEndpoint(NoResourceFoundException e) {
         return ResponseEntity.status(CommonErrorCode.NOT_FOUND.getStatus())
@@ -91,8 +74,6 @@ public class HttpApiExceptionHandler {
                 .body(HttpApiResponse.error(CommonErrorCode.METHOD_NOT_ALLOWED));
     }
 
-    /** Anything unclassified is a bug: logged loudly here, reported to the client as a
-     *  bare 500 rather than leaking a stack trace or an exception message. */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<HttpApiResponse<Void>> handleUnexpected(Exception e) {
         log.error("Unhandled exception", e);

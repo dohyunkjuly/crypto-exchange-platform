@@ -30,7 +30,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
-/** What a lead order leaves behind, and what each kind of sub-account is refused. */
 class CopyAccountOrderHookTest {
 
     private static final long ONE = 100_000_000L;

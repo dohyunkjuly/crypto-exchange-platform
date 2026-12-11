@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 
 class OrderStatusTest {
 
-    /** A status added later must land in one of the two lists, or every open-order count is wrong. */
     @Test
     void openIsExactlyWhatIsNotTerminal() {
         assertThat(OrderStatus.OPEN).containsExactlyInAnyOrderElementsOf(

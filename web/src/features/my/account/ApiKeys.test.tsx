@@ -110,7 +110,6 @@ describe("A key's card", () => {
     await waitFor(() => expect(api.updateApiKey).toHaveBeenCalled());
     const sent = api.updateApiKey.mock.calls[0][0];
     expect(sent).toMatchObject({ id: "01a0cf7b-0000-7000-8000-000000000007", label: "renamed", canTrade: false, ipAllowlist: ["10.0.0.0/8"], mfaCode: "654321" });
-    // "In 90 days" is the default for a key that expires: from now, not the old date carried over.
     expect(new Date(sent.expiresAt).getTime()).toBeGreaterThan(Date.now() + 89 * 86_400_000);
   });
 });

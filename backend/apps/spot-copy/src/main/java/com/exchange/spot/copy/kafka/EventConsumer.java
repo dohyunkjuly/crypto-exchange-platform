@@ -13,23 +13,12 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Component;
 
-/**
- * {@code exchange.spot.events.v1}, a batch at a time (docs/reference/delivery-guarantees.md).
- *
- * <p>The offset is committed only after the whole batch is handled. A batch that fails is
- * handed back with {@code nack}, which rewinds the consumer to its first record: returning
- * without acknowledging would not, and the next batch's commit would step over this one.
- * Everything downstream is safe to see twice.
- *
- * <p>A record that cannot be parsed is logged and skipped: no retry can fix it, and it must
- * not hold up everything behind it.
- */
+/** A failed batch is nacked, which rewinds; returning unacknowledged would let the next commit step over it. */
 @Component
 public class EventConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(EventConsumer.class);
 
-    /** Long enough for a database or a broker to come back; a failing batch is retried forever. */
     private static final Duration RETRY_AFTER = Duration.ofSeconds(2);
 
     private final CopyEventHandler handler;

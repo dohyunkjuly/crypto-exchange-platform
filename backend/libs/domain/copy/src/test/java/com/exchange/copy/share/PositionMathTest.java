@@ -34,7 +34,7 @@ class PositionMathTest {
     @DisplayName("a sell realizes the proceeds net of fee over the sold share of the average cost, and leaves the rest")
     void aSellOfPart() {
         PositionMath.apply(position, buy(1, 100 * ONE, 10 * ONE, 0, null), ACCOUNT, BASE, USDT);
-        PositionMath.apply(position, buy(2, 200 * ONE, 10 * ONE, 0, null), ACCOUNT, BASE, USDT);   // 20 held at 150 average
+        PositionMath.apply(position, buy(2, 200 * ONE, 10 * ONE, 0, null), ACCOUNT, BASE, USDT);
 
         long realized = PositionMath.apply(position, sell(3, 180 * ONE, 5 * ONE, ONE, USDT), ACCOUNT, BASE, USDT);
 

@@ -18,16 +18,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * One user's traded volume on one day for one product.
- *
- * <p>The table that makes tiering affordable: 30-day volume becomes a sum over thirty rows
- * rather than an aggregate over every trade ever.
- *
- * <p>Recounted from {@code spot_trades} once a day, never written on the fill path: a day is
- * deleted and rewritten whole, so the table can only ever say what the trades say
- * (docs/reference/fee-tiers.md).
- */
+/** Recounted from {@code spot_trades} daily, never written on the fill path (docs/reference/fee-tiers.md). */
 @Entity
 @Table(name = "fee_user_daily_volumes")
 @Getter
@@ -48,7 +39,6 @@ public class UserDailyVolume {
     @Column(nullable = false, length = 16)
     private FeeProduct product;
 
-    /** Notional in the volume asset, scaled by 1e8: other quotes are converted at the day's close. */
     @Column(nullable = false)
     private long volume;
 

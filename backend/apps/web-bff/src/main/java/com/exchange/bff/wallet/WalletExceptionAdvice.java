@@ -8,13 +8,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Maps {@code AssetService}/{@code BalanceService}'s plain domain exceptions to this
- * app's own {@link BffHttpErrorCode}. Both services live in {@code libs/domain/wallet}
- * because open-api needs them too, and can't depend on either app's error codes -- so
- * each app owns this translation for itself. An equivalent small advice in open-api
- * does the same with its own codes.
- */
 @RestControllerAdvice
 public class WalletExceptionAdvice {
 

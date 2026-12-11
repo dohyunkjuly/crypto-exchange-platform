@@ -5,13 +5,11 @@ import com.exchange.fee.tier.FeeTier;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 
-/** The Fees page's shapes. */
 public final class FeeViews {
 
     private FeeViews() {
     }
 
-    /** Volume is a decimal string in the quote asset; rates are whole basis points. */
     public record Level(int level, String name, String min30dVolume, int makerFeeBps, int takerFeeBps,
                         Instant updatedAt) {
 

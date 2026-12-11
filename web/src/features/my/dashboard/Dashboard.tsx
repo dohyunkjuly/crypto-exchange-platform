@@ -9,8 +9,6 @@ import { Holdings } from "./Holdings";
 import { fetchBalances, fetchFees } from "../shared/api";
 import { estimateTotal, QUOTE } from "./estimate";
 
-/** Who is signed in, what the account is worth, and what it holds. Everything else has a
- *  page of its own in the sidebar, and the header carries the account's standing. */
 export function Dashboard() {
   const t = useT();
   const [balances, tickers, fees] = useQueries({

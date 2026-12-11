@@ -12,9 +12,6 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
-/** Hands a controller the {@link User} or {@link UserApiKey} the interceptor authenticated.
- *  Reaching this with nothing stashed means the route was left off the interceptor's patterns --
- *  a configuration bug, refused rather than resolved to null. */
 @Component
 public class CurrentUserArgumentResolver implements HandlerMethodArgumentResolver {
 
@@ -35,8 +32,6 @@ public class CurrentUserArgumentResolver implements HandlerMethodArgumentResolve
         if (!User.class.isAssignableFrom(parameter.getParameterType())) {
             return signed.key();
         }
-        // The interceptor loads the user for exactly the parameters this resolves, so none here
-        // means the two have drifted apart: refused, never a null handed to a controller.
         if (signed.user() == null) {
             throw new IllegalStateException("@CurrentUser User on a request whose user was not loaded");
         }

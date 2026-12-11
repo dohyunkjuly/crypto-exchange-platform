@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.kafka.support.Acknowledgment;
 
-/** A batch is committed only once it is handled; one that fails is handed back whole. */
 class EventConsumerTest {
 
     private final CopyEventHandler handler = Mockito.mock(CopyEventHandler.class);

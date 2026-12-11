@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-/**
- * Each case re-imports the module, because the validation runs once at load. `resetModules`
- * is what makes that possible -- without it the first import wins and every later case
- * silently asserts against the first one's result.
- */
 async function loadEnv(values: Record<string, string | undefined>) {
   vi.resetModules();
   for (const [key, value] of Object.entries(values)) {
@@ -24,8 +19,6 @@ afterEach(() => {
 
 describe("env", () => {
   it("throws when the BFF URL is missing rather than guessing localhost", async () => {
-    // The point of the whole module: a default here means a typo in production points the
-    // exchange at nothing and the page merely looks broken.
     await expect(loadEnv({ NEXT_PUBLIC_BFF_URL: undefined })).rejects.toThrow(
       /NEXT_PUBLIC_BFF_URL is not set/,
     );
@@ -42,7 +35,6 @@ describe("env", () => {
   it("takes a lone slash as the page's own origin, which is the case behind the edge proxy", async () => {
     const env = await loadEnv({ NEXT_PUBLIC_BFF_URL: "/" });
     expect(env.BFF_ORIGIN).toBe("");
-    // jsdom's page lives at http://localhost:3000.
     expect(env.bffWsOrigin()).toBe("ws://localhost:3000");
   });
 
@@ -53,14 +45,11 @@ describe("env", () => {
   });
 
   it("normalises away a trailing slash and any path", async () => {
-    // Otherwise every call site has to remember, and "/bff//auth/me" is the result of one
-    // of them forgetting.
     const env = await loadEnv({ NEXT_PUBLIC_BFF_URL: "http://localhost:8081/" });
     expect(env.BFF_ORIGIN).toBe("http://localhost:8081");
   });
 
   it("derives the websocket origin rather than taking a second variable", async () => {
-    // Two variables that must agree is one variable and a bug waiting to happen.
     expect((await loadEnv({ NEXT_PUBLIC_BFF_URL: "http://localhost:8081" })).bffWsOrigin())
       .toBe("ws://localhost:8081");
     expect((await loadEnv({ NEXT_PUBLIC_BFF_URL: "https://api.example.com" })).bffWsOrigin())
@@ -68,8 +57,6 @@ describe("env", () => {
   });
 
   it("treats a missing Google client id as configuration, not an error", async () => {
-    // An operator is free not to offer Google sign-in; web-bff refuses the flow anyway
-    // unless its own client id is set. Absent means "hide the button".
     const env = await loadEnv({
       NEXT_PUBLIC_BFF_URL: "http://localhost:8081",
       NEXT_PUBLIC_GOOGLE_CLIENT_ID: "",

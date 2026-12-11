@@ -14,11 +14,6 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/**
- * A lead account at the end of one UTC day, valued in the copy asset (V20). Written once: a
- * day that is over is a fact, and a return is read from the chain of them
- * (docs/reference/copy-trading.md).
- */
 @Entity
 @Table(name = "copy_leader_snapshots")
 @IdClass(CopyLeaderSnapshot.Key.class)
@@ -35,7 +30,6 @@ public class CopyLeaderSnapshot {
     @Column(nullable = false)
     private long equity;
 
-    /** In minus out since the snapshot before: taken off before two snapshots are compared. */
     @Column(nullable = false)
     private long netTransfers;
 
@@ -50,7 +44,6 @@ public class CopyLeaderSnapshot {
         this.takenAt = takenAt;
     }
 
-    /** JPA needs the composite key as its own type; nothing else uses it. */
     public static class Key implements Serializable {
         private UUID leaderId;
         private LocalDate day;

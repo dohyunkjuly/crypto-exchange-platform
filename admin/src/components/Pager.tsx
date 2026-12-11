@@ -2,11 +2,6 @@
 
 import { useState } from "react";
 
-/**
- * Paging over rows already in hand. The page is clamped rather than reset, so a filter that
- * leaves fewer pages lands on the last one that exists instead of on an empty table.
- * Copied from web/, not shared: the two apps deploy apart and must not import across.
- */
 export function usePage<T>(rows: T[], perPage: number) {
   const [page, setPage] = useState(0);
   const pages = Math.max(1, Math.ceil(rows.length / perPage));
@@ -14,7 +9,6 @@ export function usePage<T>(rows: T[], perPage: number) {
   return { current, pages, setPage, rows: rows.slice(current * perPage, (current + 1) * perPage) };
 }
 
-/** For a table's footer. Nothing on a single page: a pager that cannot move is furniture. */
 export function Pager({ current, pages, onPage }: { current: number; pages: number; onPage: (page: number) => void }) {
   if (pages <= 1) return null;
   return (
@@ -26,10 +20,6 @@ export function Pager({ current, pages, onPage }: { current: number; pages: numb
   );
 }
 
-/**
- * For a list that knows whether more follows but not how much: the trades and the ledger, where
- * counting every row on every page costs more than the page.
- */
 export function MorePager({ page, more, onPage }: { page: number; more: boolean; onPage: (page: number) => void }) {
   if (page === 0 && !more) return null;
   return (

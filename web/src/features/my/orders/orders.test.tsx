@@ -41,7 +41,6 @@ describe("coalesced", () => {
     expect(fired).toHaveLength(2);
     vi.advanceTimersByTime(1);
     expect(fired).toEqual([["orders", "open"], ["balances"], ["orders", "open"], ["balances"]]);
-    // The trailing refetch opened a gap of its own; quiet after it, nothing more fires.
     vi.advanceTimersByTime(5_000);
     expect(fired).toHaveLength(4);
   });
@@ -87,7 +86,6 @@ describe("applyOrderUpdate", () => {
     const sized = { ...row, quantity: "2" };
     const [next] = applyOrderUpdate([sized], { orderId: "a", status: "PARTIALLY_FILLED", executedQuantity: null, remainingQuantity: "1.25", lastFillQuantity: "0.75", time: "t1" }) as Order[];
     expect(next).toMatchObject({ filledQuantity: "0.75", remainingQuantity: "1.25" });
-    // Again, as a redelivered frame would: absolute, so it cannot count twice.
     expect((applyOrderUpdate([next], { orderId: "a", status: "PARTIALLY_FILLED", executedQuantity: null, remainingQuantity: "1.25", lastFillQuantity: "0.75" }) as Order[])[0].filledQuantity).toBe("0.75");
   });
   it("a quote-sized order has no base quantity to subtract from, so the fill's own quantity is added", () => {
@@ -156,14 +154,12 @@ describe("toastForUpdate", () => {
   });
 
   it("announces an order that rested, and a trigger that is armed", () => {
-    // toEqual ignores undefined members, so this fails if a quantity or reason is attached.
     expect(toastForUpdate({ orderId: "a", symbol: "BTCUSDT", status: "NEW" }, row))
       .toEqual({ tone: "success", kind: "placed", symbol: "BTCUSDT", side: "BUY" });
     expect(toastForUpdate({ orderId: "a", symbol: "BTCUSDT", status: "PENDING_TRIGGER" }, row))
       .toEqual({ tone: "success", kind: "armed", symbol: "BTCUSDT", side: "BUY" });
   });
 
-  /** The row is not in the list yet when it is accepted; the frame carries it instead. */
   it("names the side of an order the list has never seen, from the frame's own copy", () => {
     expect(toastForUpdate({ orderId: "a", symbol: "ETHUSDT", status: "NEW", order: { side: "SELL" } as Order }, undefined))
       .toEqual({ tone: "success", kind: "placed", symbol: "ETHUSDT", side: "SELL" });
@@ -174,7 +170,6 @@ describe("toastForUpdate", () => {
   });
 
   it("explains a cancel nobody asked for, and stays quiet about one they did", () => {
-    // toEqual ignores undefined members, so this fails if a reason is ever attached.
     expect(toastForUpdate({ orderId: "a", status: "CANCELED", cancelReason: "CANCEL_REASON_USER_REQUESTED" }, row))
       .toEqual({ tone: "info", kind: "canceled", symbol: "BTCUSDT", side: "BUY" });
     expect(toastForUpdate({ orderId: "a", status: "CANCELED", cancelReason: "CANCEL_REASON_IOC_REMAINDER" }, row))

@@ -42,20 +42,6 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-/**
- * The {@code depth} channel, from a real browser-shaped client.
- *
- * <p>Books are written straight into MongoDB rather than published through Kafka, because
- * {@code market-data} is a different process and is not running here. That is the correct
- * seam anyway: what this app promises is to serve whatever that projection holds, and the
- * fold itself is proved end to end by {@code DepthBuildingIT}.
- *
- * <p>Two of these tests are negative controls, and they are the reason channels exist at
- * all. Before channels a subscription was a symbol, so every subscriber to a market would
- * have received every kind of frame for it -- a chart client parsing order-book updates it
- * never asked for. Asserting that each channel receives <em>only</em> its own frames is
- * what makes the routing meaningful rather than decorative.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
@@ -84,17 +70,6 @@ class DepthWsIT {
     private final ObjectMapper json = new ObjectMapper();
     private final List<String> inserted = new ArrayList<>();
 
-    /**
-     * Frames {@link #awaitMessage} read while looking for a different type.
-     *
-     * <p>It used to drop them, which made this suite quietly lossy in two ways. A test waiting
-     * for a second {@code subscribed} ack could discard the first subscription's opening depth
-     * frame -- and since the publisher does not resend an unchanged book, that frame never came
-     * again, so the test failed intermittently depending on arrival order. Worse, the isolation
-     * tests assert that a channel receives <em>nothing</em> it did not ask for, and a leaked
-     * frame discarded here would have gone unnoticed: the assertion would pass for the wrong
-     * reason. Everything read is kept.
-     */
     private final List<String> stashed = new ArrayList<>();
     private WebSocketSession session;
 
@@ -109,11 +84,6 @@ class DepthWsIT {
         }
     }
 
-    /**
-     * The whole reason a channel can carry an opening frame. Depth is state, not events: a
-     * subscriber who had to wait for the next change would show an empty ladder until then,
-     * which on a quiet market is minutes.
-     */
     @Test
     @DisplayName("subscribing to depth returns the book immediately, before anything changes")
     void subscribingSendsTheCurrentBookAtOnce() throws Exception {
@@ -130,8 +100,6 @@ class DepthWsIT {
         assertThat(data.get("bids").get(0).get("quantity").asText()).isEqualTo("2");
     }
 
-    /** A symbol nobody has ever quoted still gets a frame: a client cannot tell "empty
-     *  market" from "still loading" if the server simply says nothing. */
     @Test
     void subscribingToAMarketWithNoBookStillGetsAnEmptyLadder() throws Exception {
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
@@ -157,15 +125,12 @@ class DepthWsIT {
         assertThat(awaitMessage(received, "depth").get("data").get("lastSequence").asLong())
                 .isEqualTo(11L);
 
-        // What market-data's writer does: new quantity, watermark moved forward.
         updateBestBid(symbol, 12, 7 * ONE);
 
         JsonNode data = awaitFrameAtSequence(received, 12);
         assertThat(data.get("bids").get(0).get("quantity").asText()).isEqualTo("7");
     }
 
-    /** The selector on a trading screen, over the socket: same book, collapsed into
-     *  buckets, still a complete refresh so nothing has to be reconciled. */
     @Test
     void aGroupedSubscriptionReceivesBucketedLevels() throws Exception {
         String symbol = insertBook("WSDEPTHGROUP", 11, 2 * ONE);
@@ -178,13 +143,10 @@ class DepthWsIT {
         assertThat(ack.get("grouping").asText()).isEqualTo("1");
 
         JsonNode data = awaitMessage(received, "depth").get("data");
-        // 101.25 rounds DOWN to 101 on the bid side; 103 is already on a boundary.
         assertThat(data.get("bids").get(0).get("price").asText()).isEqualTo("101");
         assertThat(data.get("asks").get(0).get("price").asText()).isEqualTo("103");
     }
 
-    /** One market watched at two bucket sizes at once -- a user switching the selector, or
-     *  two tabs. Each subscription is its own series and must get its own view. */
     @Test
     void twoGroupingsOfOneMarketEachGetTheirOwnFrames() throws Exception {
         String symbol = insertBook("WSDEPTHTWO", 11, 2 * ONE);
@@ -207,13 +169,9 @@ class DepthWsIT {
                 bidPrices.add(price);
             }
         }
-        // 101.25 buckets to 101 at grouping 1, and to 100 at grouping 10.
         assertThat(bidPrices).containsExactlyInAnyOrder("101", "100");
     }
 
-    /** A grouping the market does not offer is refused rather than quietly served: an
-     *  arbitrary bucket size can put boundaries mid-tick, which renders a subtly wrong
-     *  book instead of failing. */
     @Test
     void aGroupingThisMarketDoesNotOfferIsRefused() throws Exception {
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
@@ -227,8 +185,6 @@ class DepthWsIT {
         assertThat(error.get("id").asInt()).isEqualTo(5);
     }
 
-    /** One a listed market does offer must be accepted -- the negative control above would
-     *  also pass against a channel that refused everything. */
     @Test
     void aGroupingThisMarketDoesOfferIsAccepted() throws Exception {
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
@@ -241,11 +197,6 @@ class DepthWsIT {
                 .isEqualTo("0.1");
     }
 
-    /**
-     * A book that is not moving costs nothing. Depth frames are full refreshes, so
-     * resending an identical one is pure waste -- and most markets are quiet most of the
-     * time, at ten ticks a second each.
-     */
     @Test
     void aQuietBookIsNotResentEveryTick() throws Exception {
         String symbol = insertBook("WSDEPTHQUIET", 11, 2 * ONE);
@@ -255,21 +206,14 @@ class DepthWsIT {
         subscribe(DepthChannel.NAME, symbol, received);
         awaitSubscriber(DepthChannel.NAME, symbol);
 
-        // Settle: the opening frame, plus the publisher's own first tick for this symbol.
         Thread.sleep(1_000);
         received.clear();
 
-        // Fifteen publish intervals with nothing changing.
         Thread.sleep(1_500);
 
         assertThat(typesReceived(received)).doesNotContain("depth");
     }
 
-    /**
-     * Negative control. A chart client asked for trades; order-book frames are somebody
-     * else's data and would arrive at ten a second on a market it never asked to watch
-     * that way.
-     */
     @Test
     void aTradeSubscriberIsSentNoDepthFrames() throws Exception {
         String symbol = insertBook("WSDEPTHISOLA", 11, 2 * ONE);
@@ -279,14 +223,12 @@ class DepthWsIT {
         subscribe(TradeChannel.NAME, symbol, received);
         awaitSubscriber(TradeChannel.NAME, symbol);
 
-        // Several publish intervals' worth: a leaking frame has every chance to arrive.
         updateBestBid(symbol, 12, 7 * ONE);
         Thread.sleep(1_500);
 
         assertThat(typesReceived(received)).doesNotContain("depth");
     }
 
-    /** The other half of the control: depth must not carry trades either. */
     @Test
     void aDepthSubscriberIsNotAlsoSubscribedToTrades() throws Exception {
         String symbol = insertBook("WSDEPTHONLY", 11, 2 * ONE);
@@ -299,12 +241,6 @@ class DepthWsIT {
         assertThat(handler.subscriberCount(Subscription.of(TradeChannel.NAME, symbol))).isZero();
     }
 
-    /**
-     * The trading screen's header, live. Worth an end-to-end test rather than only a unit
-     * one because the interesting part is the wiring: that {@code ticker} is a registered
-     * channel at all, and that a subscriber is handed the summary without waiting for a
-     * trade that may not come for minutes.
-     */
     @Test
     void subscribingToTheTickerReturnsTheSummaryAtOnce() throws Exception {
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
@@ -316,15 +252,12 @@ class DepthWsIT {
 
         JsonNode data = awaitMessage(received, "ticker").get("data");
         assertThat(data.get("symbol").asText()).isEqualTo("BTCUSDT");
-        // The fields a client cannot maintain itself: a 24h window slides at both ends.
         assertThat(data.has("volume")).isTrue();
         assertThat(data.has("highPrice")).isTrue();
         assertThat(data.has("priceChangePercent")).isTrue();
-        // Money as strings, the rule every view here follows.
         assertThat(data.get("lastPrice").isTextual()).isTrue();
     }
 
-    /** Negative control: a ticker subscriber must not also receive the book. */
     @Test
     void aTickerSubscriberIsSentNoDepthFrames() throws Exception {
         String symbol = insertBook("WSTICKERISO", 11, 2 * ONE);
@@ -352,8 +285,6 @@ class DepthWsIT {
         assertThat(error.get("code").asInt()).isEqualTo(7005);
         assertThat(error.get("id").asInt()).isEqualTo(9);
     }
-
-    // ------------------------------------------------------------------ helpers
 
     private WebSocketSession connect(BlockingQueue<String> sink) throws Exception {
         WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
@@ -393,7 +324,6 @@ class DepthWsIT {
     }
 
     private JsonNode awaitMessage(BlockingQueue<String> received, String type) throws Exception {
-        // Anything stashed by an earlier wait may already be the frame being asked for.
         for (java.util.Iterator<String> it = stashed.iterator(); it.hasNext(); ) {
             String payload = it.next();
             JsonNode node = json.readTree(payload);
@@ -417,8 +347,6 @@ class DepthWsIT {
         throw new AssertionError("no " + type + " frame arrived within " + TIMEOUT);
     }
 
-    /** Skips past frames still carrying the old book -- the publisher may have a tick in
-     *  flight when the document changes. */
     private JsonNode awaitFrameAtSequence(BlockingQueue<String> received, long sequence)
             throws Exception {
         Instant deadline = Instant.now().plus(TIMEOUT);
@@ -431,8 +359,6 @@ class DepthWsIT {
         throw new AssertionError("no depth frame at sequence " + sequence);
     }
 
-    /** Everything seen, stash included -- an isolation assertion that looked only at the queue
-     *  could pass because a leaked frame had been set aside rather than because none arrived. */
     private List<String> typesReceived(BlockingQueue<String> received) throws Exception {
         List<String> types = new ArrayList<>();
         for (String payload : stashed) {
@@ -446,7 +372,6 @@ class DepthWsIT {
         return types;
     }
 
-    /** Writes the document shape {@code DepthWriter} produces. */
     private String insertBook(String prefix, long lastSequence, long bestBidQuantity) {
         String symbol = prefix + (System.nanoTime() % 1_000_000);
         String id = DepthBook.idOf(Market.SPOT, symbol);

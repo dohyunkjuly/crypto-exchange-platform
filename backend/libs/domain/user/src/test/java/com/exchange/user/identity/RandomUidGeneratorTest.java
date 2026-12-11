@@ -30,7 +30,6 @@ class RandomUidGeneratorTest {
     @DisplayName("a taken id is drawn again, and the one returned is free")
     void takenIsDrawnAgain() {
         List<Long> drawn = new ArrayList<>();
-        // The first draw is "taken": the second one is what comes back.
         long id = RandomUidGenerator.pick(x -> drawn.add(x) && drawn.size() == 1, new SplittableRandom(1));
         assertThat(drawn).hasSize(2);
         assertThat(id).isEqualTo(drawn.get(1));

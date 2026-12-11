@@ -32,7 +32,6 @@ beforeEach(() => {
   api.fetchAssets.mockResolvedValue([{ symbol: "USDT", name: "Tether", assetType: "STABLE", displayDecimals: 2 }, { symbol: "BTC", name: "Bitcoin", assetType: "COIN", displayDecimals: 5 }]);
   api.fetchBalances.mockResolvedValue([
     { asset: "USDT", available: "100.5", locked: "0", total: "100.5", version: 1 },
-    // Held, but all of it is in orders: there is nothing here to send.
     { asset: "BTC", available: "0", locked: "0.5", total: "0.5", version: 1 },
   ]);
   api.fetchSubAccountBalances.mockResolvedValue([{ asset: "USDT", available: "20", locked: "0", total: "20", version: 1 }]);
@@ -88,10 +87,8 @@ describe("Sub-accounts", () => {
     expect(funnel).toHaveAttribute("aria-expanded", "false");
     await user.click(funnel);
     expect(funnel).toHaveAttribute("aria-expanded", "true");
-    // The same selects, not a second copy of them: one document, one control per label.
     expect(screen.getAllByRole("combobox", { name: "Status" })).toHaveLength(1);
 
-    // Searching closes it: the answer is the list, not the form.
     await user.click(screen.getByRole("button", { name: "Search" }));
     expect(funnel).toHaveAttribute("aria-expanded", "false");
   });
@@ -119,7 +116,7 @@ describe("Sub-accounts", () => {
     withClient(<SubAccounts />);
 
     await screen.findByRole("cell", { name: "bot 0" });
-    expect(screen.getAllByRole("row")).toHaveLength(11); // 10 subs and the header
+    expect(screen.getAllByRole("row")).toHaveLength(11);
     expect(screen.queryByRole("cell", { name: "bot 15" })).toBeNull();
     expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
 
@@ -127,7 +124,6 @@ describe("Sub-accounts", () => {
     expect(screen.getByRole("cell", { name: "bot 15" })).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "bot 0" })).toBeNull();
 
-    // A filter leaving one page while standing on page two: the match shows, not an empty table.
     await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "frozen");
     await user.click(screen.getByRole("button", { name: "Search" }));
     expect(screen.getByRole("cell", { name: "bot 15" })).toBeInTheDocument();
@@ -167,7 +163,6 @@ describe("Transfer", () => {
     expect(within(from).getAllByRole("option").map((o) => o.textContent)).toEqual(["Master account", "arb bot"]);
     expect(within(to).getAllByRole("option").map((o) => o.textContent)).toEqual(["arb bot"]);
     expect(to).toHaveValue("2");
-    // Only what the sender can actually send: BTC is all locked, so it is not offered.
     expect(within(screen.getByRole("combobox", { name: "Asset" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["USDT"]);
     expect(await screen.findByText("Available: 100.50 USDT")).toBeInTheDocument();
 

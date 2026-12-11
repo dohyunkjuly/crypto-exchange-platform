@@ -7,6 +7,5 @@ public enum ReferenceType {
     WITHDRAWAL,
     TRANSFER,
     ADMIN,
-    /** A copy_profit_shares row. */
     PROFIT_SHARE
 }

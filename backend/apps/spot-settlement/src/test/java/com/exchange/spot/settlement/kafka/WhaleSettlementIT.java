@@ -47,28 +47,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/**
- * The exact scenario that drove this whole design: one taker order fragmenting into
- * many fills against many distinct makers -- proving the repeated-taker side collapses
- * into few transactions while every distinct maker still settles correctly, and that
- * every individual trade still gets its own {@code SpotTrade}/{@code LedgerEntry} row
- * (grouping controls transaction boundaries, not audit granularity). 20 makers, not
- * 1,000 -- same code path at a smaller, faster-to-run scale.
- *
- * <p>Skips the matching engine entirely and publishes synthetic {@code TradeExecuted}
- * events directly -- {@code spot-settlement}'s job starts at {@code events.v1}, and
- * whether the engine itself produces correct events is already covered by its own
- * extensive test suite.
- */
 class WhaleSettlementIT {
 
     private static final String BOOTSTRAP = "localhost:9092";
     private static final int MAKER_COUNT = 20;
-    private static final long PRICE = 1_000_000_000_000L;      // 10,000.00000000
-    private static final long QUANTITY_PER_MAKER = 100_000_000L; // 1.0 BTC
-    private static final long QUOTE_QUANTITY_PER_TRADE = PRICE;  // quantity == 1.0 exactly
+    private static final long PRICE = 1_000_000_000_000L;
+    private static final long QUANTITY_PER_MAKER = 100_000_000L;
+    private static final long QUOTE_QUANTITY_PER_TRADE = PRICE;
     private static final int TAKER_FEE_BPS = 10;
-    private static final int MAKER_FEE_BPS = -2; // a rebate, deliberately, for coverage
+    private static final int MAKER_FEE_BPS = -2;
 
     @BeforeAll
     static void requireInfrastructure() throws Exception {
@@ -89,9 +76,6 @@ class WhaleSettlementIT {
     @DisplayName("one taker order fragmenting into many fills settles correctly for the "
             + "repeated taker and every distinct maker")
     void whale_settlesCorrectlyForTheRepeatedTakerAndEveryDistinctMaker() throws Exception {
-        // SpotSymbol.symbol and Asset.symbol are both varchar(20); nanoTime's full
-        // digit string doesn't fit alongside a prefix, so truncate to stay
-        // unique-enough within one test run.
         String suffix = Long.toString(System.nanoTime() % 10_000_000_000L);
         String symbolCode = "WHALE" + suffix;
         String assetSuffix = suffix;
@@ -105,9 +89,6 @@ class WhaleSettlementIT {
             BalanceService balanceService = ctx.getBean(BalanceService.class);
             AssetRepository assets = ctx.getBean(AssetRepository.class);
 
-            // wallet_balances.asset_id has a real FK to wallet_assets (same-domain,
-            // unlike spot_orders.user_id -- see AGENTS.md's "no FK across
-            // domains" rule, which does not apply within one domain).
             long baseAssetId = assets.save(new Asset("WBASE" + assetSuffix, "test base asset",
                     AssetType.CRYPTO, 8)).getId();
             long quoteAssetId = assets.save(new Asset("WQUOTE" + assetSuffix, "test quote asset",
@@ -115,11 +96,7 @@ class WhaleSettlementIT {
 
             SpotSymbol symbol = spotSymbols.save(new SpotSymbol(symbolCode, baseAssetId,
                     quoteAssetId, 1L, 1L, 1L, Long.MAX_VALUE / 2, 1L, 0));
-            // Opened before anything settles, and seeked to the end: these announcements are
-            // transient and nothing replays them, so a consumer that joins afterwards sees
-            // nothing and the assertion would pass for the wrong reason.
             KafkaConsumer<String, byte[]> settlements = settlementReader();
-            // Whatever this test asserts, its rows do not outlive it.
             try {
 
                 long takerQuoteOrderQty = QUOTE_QUANTITY_PER_TRADE * MAKER_COUNT;
@@ -145,17 +122,10 @@ class WhaleSettlementIT {
                     makerOrderIds.add(makerOrderId);
                 }
 
-                // events.v1 is long-retained and shared across every test run against this
-                // latest is resolved at ASSIGNMENT time, so publishing before the group
-                // has joined means the consumer starts past these events and never sees
-                // them. A fixed sleep was a guess at how long that takes; it held locally
-                // and failed on CI. See ConsumerReadiness.
                 ConsumerReadiness.awaitLive(ctx, BOOTSTRAP, group, symbolCode, Duration.ofMinutes(1));
                 RecordMetadata last = publishTrades(symbolCode, takerOrderId, takerUserId,
                         makerOrderIds, makerUserIds);
 
-                // Not the taker's balance: fills and balances commit concurrently, so a settled
-                // balance says nothing about the order row. See awaitSettledPast.
                 ConsumerReadiness.awaitSettledPast(BOOTSTRAP, group,
                         new TopicPartition(last.topic(), last.partition()), last.offset(),
                         Duration.ofSeconds(90),
@@ -175,7 +145,7 @@ class WhaleSettlementIT {
                 assertThat(taker.getStatus()).isEqualTo(com.exchange.spot.order.OrderStatus.FILLED);
 
                 Balance takerQuote = balanceForUpdate(ctx, takerUserId, quoteAssetId);
-                assertThat(takerQuote.getLocked()).isEqualTo(0L); // fully settled, no dust
+                assertThat(takerQuote.getLocked()).isEqualTo(0L);
                 long takerFeeTotal = (QUANTITY_PER_MAKER * TAKER_FEE_BPS / 10_000) * MAKER_COUNT;
                 Balance takerBase = balanceForUpdate(ctx, takerUserId, baseAssetId);
                 assertThat(takerBase.getAvailable())
@@ -194,10 +164,6 @@ class WhaleSettlementIT {
                             .isEqualTo(QUOTE_QUANTITY_PER_TRADE + rebatePerTrade);
                 }
 
-                // Every one of the MAKER_COUNT trades got its own row -- grouping collapsed
-                // transaction boundaries, never audit granularity. buyerOrderId is the
-                // SAME taker order on every one of them, so this alone already selects
-                // every trade in the batch -- no need to also query per maker.
                 assertThat(spotTrades.findByBuyerOrderIdOrSellerOrderId(takerOrderId, takerOrderId))
                         .hasSize(MAKER_COUNT);
 
@@ -209,8 +175,6 @@ class WhaleSettlementIT {
         }
     }
 
-
-    /** Reads exchange.spot.settlements.v1 from the end, so only what this test causes is seen. */
     private static KafkaConsumer<String, byte[]> settlementReader() {
         KafkaConsumer<String, byte[]> consumer = new KafkaConsumer<>(Map.of(
                 org.apache.kafka.clients.consumer.ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
@@ -226,19 +190,10 @@ class WhaleSettlementIT {
                         .toList();
         consumer.assign(partitions);
         consumer.seekToEnd(partitions);
-        consumer.poll(Duration.ofMillis(200)); // force the seek to resolve
+        consumer.poll(Duration.ofMillis(200));
         return consumer;
     }
 
-    /**
-     * The whole chain, end to end: a fill settles, the fee is computed, the row is written, and
-     * the announcement carries the amount that was actually charged.
-     *
-     * <p>The maker rate here is negative, so this is also the assertion that a rebate survives
-     * as a rebate -- through Money.applyBps, past the CHECK that used to forbid a negative fee
-     * (V4__spot.sql), onto the row, and out onto the wire. Every link in that chain reported a charge
-     * instead until it was fixed.
-     */
     private static void assertSettlementsAnnounced(KafkaConsumer<String, byte[]> settlements,
                                                    long takerUserId, List<Long> makerUserIds)
             throws Exception {
@@ -253,14 +208,11 @@ class WhaleSettlementIT {
         List<com.exchange.contracts.spot.v1.Settlement> fills = received.stream()
                 .filter(com.exchange.contracts.spot.v1.Settlement::hasFillSettled)
                 .toList();
-        // One per participant per fill: the taker gets MAKER_COUNT, each maker gets one.
         assertThat(fills).as("a FillSettled per side of every fill").hasSize(MAKER_COUNT * 2);
         assertThat(fills).filteredOn(f -> f.getUserId() == takerUserId).hasSize(MAKER_COUNT);
         assertThat(fills).extracting(com.exchange.contracts.spot.v1.Settlement::getUserId)
                 .containsAll(makerUserIds);
 
-        // The taker crossed, so pays; the makers rested, so are paid. A rebate reaching the
-        // wire as a positive number is the bug this asserts against.
         assertThat(fills).filteredOn(f -> f.getUserId() == takerUserId)
                 .allSatisfy(f -> {
                     assertThat(f.getFillSettled().getIsMaker()).isFalse();
@@ -272,11 +224,9 @@ class WhaleSettlementIT {
                     assertThat(f.getFillSettled().getFee()).isNegative();
                 });
 
-        // And the balances were announced too -- the other half of the topic.
         assertThat(received).anyMatch(com.exchange.contracts.spot.v1.Settlement::hasBalanceChanged);
     }
 
-    /** Returns the last event's position; every event shares the symbol's partition. */
     private RecordMetadata publishTrades(String symbolCode, UUID takerOrderId, long takerUserId,
                                          List<UUID> makerOrderIds, List<Long> makerUserIds)
             throws Exception {
@@ -329,8 +279,6 @@ class WhaleSettlementIT {
         return id;
     }
 
-    /** {@code BalanceService} has no plain get-by-id -- {@code list} is the closest thing,
-     *  filtered to the one asset under test. */
     private static Balance balanceForUpdate(ConfigurableApplicationContext ctx, long userId,
                                             long assetId) {
         return balanceForUpdateOrNull(ctx, userId, assetId)

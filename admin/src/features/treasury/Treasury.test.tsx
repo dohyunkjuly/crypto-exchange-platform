@@ -14,7 +14,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("./api", async (orig) => ({ ...(await orig<object>()), ...api }));
 const { Treasury } = await import("./Treasury");
 
-/** Net is what is left after the rebates, so the three columns are three numbers. */
 const flow = (fees: number, rebates: number) => ({
   fees: String(fees), rebates: String(rebates), net: String(fees - rebates),
 });
@@ -42,10 +41,9 @@ describe("Treasury", () => {
     render(<Treasury />);
 
     const row = (await screen.findByText("USDT")).closest("tr")!;
-    expect(within(row).getByText("600.00")).toBeInTheDocument();  // customers
-    expect(within(row).getByText("7.00")).toBeInTheDocument();    // the fee account, its own column
+    expect(within(row).getByText("600.00")).toBeInTheDocument();
+    expect(within(row).getByText("7.00")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Held now" })).toHaveAttribute("aria-selected", "true");
-    // No window applies to a reading taken now, so no period control is offered here.
     expect(screen.queryByRole("tab", { name: "All time" })).toBeNull();
   });
 
@@ -63,10 +61,9 @@ describe("Treasury", () => {
     const user = userEvent.setup();
     render(<Treasury />);
 
-    // The asset selector also says USDT; the row is the cell that does.
     const row = (await screen.findByRole("cell", { name: /USDT/ })).closest("tr")!;
     expect(within(row).getByText("3.00")).toBeInTheDocument();
-    expect(within(row).getByText("2.00")).toBeInTheDocument();   // net, its own number
+    expect(within(row).getByText("2.00")).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "All time" }));
     expect(within(row).getByText("400.00")).toBeInTheDocument();
@@ -78,7 +75,6 @@ describe("Treasury", () => {
     nav.query = "view=earned";
     render(<Treasury />);
 
-    // BTC is listed first and has earned nothing; the chart starts on USDT instead.
     expect(await screen.findByRole("combobox", { name: "Asset charted" })).toHaveValue("USDT");
     expect(api.fetchRevenue).toHaveBeenCalledWith("USDT", 30);
     expect(await screen.findByRole("img", { name: /USDT fees per day/ })).toBeInTheDocument();
@@ -91,13 +87,12 @@ describe("Treasury", () => {
     render(<Treasury />);
 
     await screen.findByRole("cell", { name: /A00/ });
-    expect(screen.getAllByRole("row")).toHaveLength(21); // twenty assets and the header
+    expect(screen.getAllByRole("row")).toHaveLength(21);
     expect(screen.queryByRole("cell", { name: /ZZZ/ })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("cell", { name: /ZZZ/ })).toBeInTheDocument();
 
-    // One match while standing on page two: the row shows rather than an empty table.
     await user.type(screen.getByRole("textbox", { name: "Filter assets" }), "zed");
     expect(screen.getByRole("cell", { name: /ZZZ/ })).toBeInTheDocument();
     expect(screen.getAllByRole("row")).toHaveLength(2);
@@ -145,7 +140,6 @@ describe("Treasury", () => {
     await user.click(screen.getByRole("button", { name: "Move" }));
 
     expect(api.moveFees).toHaveBeenCalledWith({ id: expect.any(String), asset: "USDT", amount: "7", reason: "monthly" }, "123456");
-    // The page shows what the server says now, not a guess.
     const after = (await screen.findByText("USDT")).closest("tr")!;
     expect(within(after).queryByRole("button", { name: "Move to treasury" })).toBeNull();
   });

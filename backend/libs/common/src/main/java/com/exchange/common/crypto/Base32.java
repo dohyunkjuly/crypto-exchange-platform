@@ -3,17 +3,6 @@ package com.exchange.common.crypto;
 import java.io.ByteArrayOutputStream;
 import java.util.Locale;
 
-/**
- * RFC 4648 base32, without padding.
- *
- * <p>Used wherever a secret has to survive a human: an authenticator secret typed in by
- * hand, a recovery code copied off a printed sheet. Its alphabet deliberately omits 0, 1
- * and 8 because they misread as O, I and B -- which is the entire reason it exists here
- * rather than base64, whose case-sensitivity and {@code +/} make it hostile to retyping.
- *
- * <p>No {@code =} padding: the only places these strings appear are an {@code otpauth://}
- * query parameter, where {@code =} would need escaping, and a code a person reads aloud.
- */
 public final class Base32 {
 
     private static final String ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -33,16 +22,12 @@ public final class Base32 {
                 bits -= 5;
             }
         }
-        // A trailing partial group is left-aligned and zero-filled.
         if (bits > 0) {
             encoded.append(ALPHABET.charAt((buffer << (5 - bits)) & 0x1F));
         }
         return encoded.toString();
     }
 
-    /** Tolerates the ways a person retypes one of these: spaces, hyphens, lower case and
-     *  stray padding all mean nothing here. An out-of-alphabet character does not, and
-     *  fails loudly rather than decoding to something subtly wrong. */
     public static byte[] decode(String encoded) {
         ByteArrayOutputStream decoded = new ByteArrayOutputStream();
         int buffer = 0;

@@ -4,10 +4,6 @@ import type { MessageKey } from "@/lib/i18n";
 export type NavItem = { href: string; key: MessageKey };
 export type NavGroup = { id: string; key: MessageKey; icon: NavIconName; items: NavItem[] };
 
-/**
- * Every account destination, once. The rail and the account menu both read it, so a new section
- * appears in both or in neither -- two lists that must agree is one list and a bug waiting.
- */
 export const TOP: { href: string; key: MessageKey; icon: NavIconName }[] = [
   { href: "/my/dashboard", key: "menu.dashboard", icon: "dashboard" },
   { href: "/my/assets", key: "menu.assets", icon: "assets" },
@@ -29,6 +25,5 @@ export const GROUPS: NavGroup[] = [
   ] },
 ];
 
-/** A list page is a prefix of its own sections, so it lights only on an exact match. */
 export const isPrefixOfAnother = (item: NavItem) =>
   GROUPS.some((g) => g.items.some((other) => other !== item && other.href.startsWith(`${item.href}/`)));

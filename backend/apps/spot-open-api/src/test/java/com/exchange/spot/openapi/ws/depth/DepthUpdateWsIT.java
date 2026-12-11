@@ -29,9 +29,6 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-/** Level changes published to the depth topic reach a subscriber as one frame with absolute
- *  quantities and the sequence range, in pair form. Published straight to Kafka, so no market-data
- *  is needed. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
@@ -93,7 +90,6 @@ class DepthUpdateWsIT {
         assertThat(data.get("firstSequence").asLong()).isEqualTo(7);
         assertThat(data.get("bids").get(0).get(0).asText()).isEqualTo("100");
         assertThat(data.get("bids").get(0).get(1).asText()).isEqualTo("2");
-        // The second change may land in the same frame or the next; either way the ask shows as gone.
         JsonNode asks = data.get("asks");
         if (asks.isEmpty()) {
             asks = await("depthUpdate").get("data").get("asks");

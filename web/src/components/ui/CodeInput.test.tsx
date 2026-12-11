@@ -43,7 +43,6 @@ describe("CodeInput", () => {
     const user = userEvent.setup();
     render(<CodeInput autoFocus />);
     await user.keyboard("12");
-    // Focus is on box 3 (empty) after typing two digits.
     await user.keyboard("{Backspace}");
 
     expect(box(2).value).toBe("");

@@ -13,15 +13,12 @@ import { LocaleLink } from "@/lib/i18n/LocaleLink";
 
 type Tab = "open" | "triggers" | "history" | "trades" | "assets";
 
-/** The strip under chart and book: the tabs from /my/orders for the account being traded, defaulting to this pair. */
 export function AccountPanel({ market, account }: { market: MarketSymbol; account?: "lead" }) {
   const t = useT();
   const session = useSession();
   const [tab, setTab] = useState<Tab>("open");
   const [thisPair, setThisPair] = useState(true);
   const lock = thisPair ? market.symbol : undefined;
-  // The same cache entry the tabs below read, so the counts cost nothing and follow the socket.
-  // They count what the tab would show, so they follow "this pair" too.
   const orders = useQuery({ queryKey: openOrdersKey(account), queryFn: ({ signal }) => fetchOrders(signal, account), enabled: session.status === "signedIn" });
   const count = (kind: OpenKind) => orders.data
     ? ` (${orders.data.filter((o) => inKind(o, kind) && (!lock || o.symbol === lock)).length})` : "";

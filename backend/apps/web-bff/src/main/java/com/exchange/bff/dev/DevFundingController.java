@@ -21,26 +21,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Money from nowhere, for a local stack only.
- *
- * <p>Nothing else in this codebase can put funds in an account. That is deliberate as far as it
- * goes -- deposits and withdrawals touch a blockchain and this is white-label
- * (docs/reference/white-label.md) -- but it leaves no way at all to set up an account that can
- * trade, which is what {@code bots/} and anyone evaluating the project both need first.
- *
- * <p>Behind {@code @Profile("dev")}, the same fence {@link DevSeeder}
- * stands behind, and for the same reason: it hands out something a real deployment sells.
- *
- * <p>Topping up an account that already exists; {@link DevAccountsController} funds the ones it
- * makes. Named by email rather than taken from a session: every account that endpoint creates
- * has a second factor, so logging one in is a two-phase MFA flow, and a bot holding an API key
- * has no session to offer at all. Nothing is lost by it -- an endpoint that mints funded
- * accounts on request is already standing next to this one.
- *
- * <p>The real thing this stands in for is an operator credit path: an exchange whose custody
- * system has seen a deposit needs to say so. That endpoint does not exist yet.
- */
 @RestController
 @RequestMapping("/dev")
 @Profile("dev")
@@ -48,10 +28,6 @@ public class DevFundingController {
 
     private static final Logger log = LoggerFactory.getLogger(DevFundingController.class);
 
-    /**
-     * Per call. Enough to trade any market here for a long time, and small enough that a typo
-     * shows up as a refusal rather than as a chart with 10^18 on the axis.
-     */
     static final long MAX_PER_CALL = Money.toWire("10000000");
 
     private final BalanceService balances;
@@ -64,12 +40,6 @@ public class DevFundingController {
         this.users = users;
     }
 
-    /**
-     * @throws ApiException {@link CommonErrorCode#VALIDATION_FAILED} no such account, or the
-     *         amount is not a decimal within {@link #MAX_PER_CALL}. A dev endpoint that will be
-     *         deleted does not get error codes of its own: those are a promise and are never
-     *         renumbered (docs/reference/error-codes.md).
-     */
     @PostMapping("/fund")
     public BalanceView fund(@Valid @RequestBody FundRequest request) {
         User user = users.findByEmail(request.email())
@@ -79,7 +49,6 @@ public class DevFundingController {
 
         log.warn("DEV PROFILE -- crediting {} {} to user {} with no deposit behind it. "
                 + "This must never run in production.", request.amount(), asset.getSymbol(), user.getId());
-        // The reference is the caller's, so a provisioning script that runs twice funds once.
         Balance credited = balances.deposit(user.getId(), asset.getId(), amount, ReferenceType.ADMIN,
                 "dev-faucet", "dev-faucet:" + user.getId() + ":" + asset.getSymbol() + ":" + request.reference());
         return BalanceView.of(credited, asset);
@@ -98,7 +67,6 @@ public class DevFundingController {
         return scaled;
     }
 
-    /** {@code reference} is the caller's idempotency key: the same one credits once. */
     public record FundRequest(@NotBlank String email, @NotBlank String asset,
                               @NotBlank String amount, @NotBlank String reference) {}
 }

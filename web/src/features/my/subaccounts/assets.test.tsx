@@ -28,7 +28,6 @@ beforeEach(() => {
   api.fetchAssets.mockResolvedValue([
     { symbol: "USDT", name: "Tether", assetType: "STABLE", displayDecimals: 2 },
     { symbol: "BTC", name: "Bitcoin", assetType: "COIN", displayDecimals: 5 },
-    // Held, but no USDT market prices it: it must still be listed, just without a value.
     { symbol: "XYZ", name: "Xyzzy", assetType: "COIN", displayDecimals: 4 },
   ]);
   api.fetchAllSubAccountBalances.mockResolvedValue({
@@ -46,7 +45,6 @@ describe("Sub-account asset management", () => {
     withClient(<SubAssets />);
 
     const arb = (await screen.findByRole("cell", { name: "arb bot" })).closest("tr")!;
-    // 150 USDT and 0.5 BTC at 40000; the unpriced XYZ is left out rather than counted as zero.
     expect(within(arb).getByText("20,150.00 USDT")).toBeInTheDocument();
     expect(within(arb).getByRole("link", { name: "Transfer in" })).toHaveAttribute("href", "/en/my/sub-accounts/transfer?to=2");
     expect(within(arb).getByRole("link", { name: "Transfer out" })).toHaveAttribute("href", "/en/my/sub-accounts/transfer?from=2");
@@ -74,9 +72,8 @@ describe("Sub-account asset management", () => {
     expect(within(btc).getByText("20,000.00 USDT")).toBeInTheDocument();
 
     const usdt = screen.getByRole("cell", { name: "USDT" }).closest("tr")!;
-    expect(within(usdt).getByText("50.00")).toBeInTheDocument(); // in order
+    expect(within(usdt).getByText("50.00")).toBeInTheDocument();
 
-    // No market prices XYZ: the holding is shown, its value is not invented.
     const xyz = screen.getByRole("cell", { name: "XYZ" }).closest("tr")!;
     expect(within(xyz).getByText("—")).toBeInTheDocument();
   });

@@ -20,14 +20,6 @@ import { matches, NO_FILTER, SubAccountFilters, type SubFilter } from "./SubAcco
 
 const PER_PAGE = 10;
 
-/**
- * What each sub holds. The list is one row per sub with its balance in {@link QUOTE}; Details
- * (`?sub=`) opens that sub's coins. Every sub's balances arrive in one request, so opening a
- * sub costs nothing and the totals cannot disagree between the two views.
- *
- * The master's own balances are the assets page, not this one, and nothing here deposits:
- * this exchange touches no blockchain (docs/reference/white-label.md).
- */
 export function SubAssets() {
   const t = useT();
   const describe = useDescribe();
@@ -83,13 +75,11 @@ export function SubAssets() {
               empty={t(all.length === 0 ? "subAccounts.empty" : "subAccounts.noMatch")}
               onDetails={(s) => router.replace(localePath(locale, `/my/sub-accounts/assets?sub=${s.id}`))} />
       <Pager current={page.current} pages={page.pages} onPage={page.setPage} />
-      {/* A sub that vanished while its details were open: say so rather than render nothing. */}
       {wanted > 0 && !chosen && <p className="text-center text-base text-dim">{t("subAccounts.noMatch")} <button onClick={back} className="underline underline-offset-4">{t("subAccounts.backToAssets")}</button></p>}
     </div>
   );
 }
 
-/** One row per sub, worth what it holds priced in {@link QUOTE}. */
 function Totals({ subs, balances, tickers, empty, onDetails }: {
   subs: SubAccount[]; balances: (sub: SubAccount) => Balance[]; tickers: Parameters<typeof lastPrices>[0];
   empty: string; onDetails: (sub: SubAccount) => void;
@@ -101,7 +91,6 @@ function Totals({ subs, balances, tickers, empty, onDetails }: {
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Cards on a phone: six columns of an account row do not survive a narrow screen. */}
       <ul className="flex flex-col gap-3 sm:hidden">
         {subs.map((s) => (
           <li key={s.id} className="flex flex-col gap-2 rounded-lg border border-border p-4">
@@ -152,7 +141,6 @@ function Totals({ subs, balances, tickers, empty, onDetails }: {
   );
 }
 
-/** Nothing may reach or leave a frozen sub, so it is offered neither direction. */
 function TransferLinks({ sub }: { sub: SubAccount }) {
   const t = useT();
   if (sub.frozen) {
@@ -170,7 +158,6 @@ function TransferLinks({ sub }: { sub: SubAccount }) {
   );
 }
 
-/** One sub's coins, most valuable first. */
 function Coins({ sub, balances, assets, tickers }: {
   sub: SubAccount; balances: Balance[]; assets: Asset[]; tickers: Parameters<typeof lastPrices>[0];
 }) {
@@ -179,7 +166,6 @@ function Coins({ sub, balances, assets, tickers }: {
   const meta = new Map(assets.map((a) => [a.symbol, a]));
   const rows = balances
     .map((b) => ({ ...b, value: valueOf(b.asset, b.total, last), decimals: meta.get(b.asset)?.displayDecimals ?? 8, name: meta.get(b.asset)?.name ?? b.asset }))
-    // Priced first, biggest holding at the top; the rest keep a stable alphabetical order.
     .sort((a, b) => (a.value && b.value ? compare(b.value, a.value) : a.value ? -1 : b.value ? 1 : a.asset.localeCompare(b.asset)));
   const page = usePage(rows, PER_PAGE);
 

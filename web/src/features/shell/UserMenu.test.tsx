@@ -19,13 +19,10 @@ describe("UserMenu", () => {
     expect(icon).toHaveAttribute("href", "/en/my/dashboard");
     expect(screen.queryByText("alex@example.com")).toBeNull();
     await u.hover(icon);
-    // The address is an identifier, not a greeting: nowhere in the bar and nowhere in the menu.
     expect(screen.queryByText("alex@example.com")).toBeNull();
-    // The same sections as the rail, Dashboard included -- the icon is a shortcut, not the only way.
     expect(screen.getAllByRole("menuitem").map((i) => i.textContent))
       .toEqual(["Dashboard", "Assets", "Orders", "Copy trading", "Account", "Sub-accounts", "Log out"]);
     await u.unhover(icon);
-    // Closes after a short grace period, so a pointer crossing the panel edge does not slam it.
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 

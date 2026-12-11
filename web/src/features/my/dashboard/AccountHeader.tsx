@@ -7,13 +7,6 @@ import { useT } from "@/lib/i18n";
 import { fetchFees, fetchKyc, fetchMfa } from "../shared/api";
 import { CopyButton } from "../shared/CopyButton";
 
-/**
- * Who is signed in, and the three things about this account that change what it may do:
- * its fee tier, how far its identity check got, and whether a second factor is on.
- *
- * <p>Deliberately not the social version of this header. Followers and a handle mean
- * nothing on a white-label exchange; the fee tier a user is actually charged does.
- */
 export function AccountHeader() {
   const t = useT();
   const session = useSession();
@@ -26,7 +19,6 @@ export function AccountHeader() {
   });
   if (session.status !== "signedIn") return null;
   const user = session.user;
-  // A name if they gave one; otherwise the local part, which is what they typed to sign in.
   const display = user.name?.trim() || user.email.split("@")[0];
   const verified = kyc.data?.status === "APPROVED" && kyc.data.level !== "NONE";
 

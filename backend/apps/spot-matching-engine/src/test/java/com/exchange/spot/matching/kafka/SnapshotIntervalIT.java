@@ -24,10 +24,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/**
- * Proves the time-based half of the snapshot trigger fires on its own -- that a quiet
- * partition still gets snapshotted even when it will never reach snapshot-every.
- */
 class SnapshotIntervalIT {
 
     private static final String BOOTSTRAP = "localhost:9092";
@@ -56,22 +52,17 @@ class SnapshotIntervalIT {
 
         Map<TopicPartition, Long> before = pointerEndOffsets();
 
-        // snapshot-every is set high enough that two commands can never reach it -- the
-        // only way a snapshot can appear in this test is the interval, checked in
-        // isolation from the count path this proves nothing about.
         try (ConfigurableApplicationContext engine =
                      startEngine(group, 1_000_000, 1_500)) {
 
             send(symbol, place(symbol, 1, Side.SIDE_SELL, PRICE, 100_000_000L));
             assertEqualsAtLeastOne(awaitEvents(symbol, 1, Duration.ofSeconds(30)));
 
-            // Past the 1.5s interval. maybeSnapshot only runs when a command arrives, so a
-            // second command is what gives it the chance to notice the interval elapsed.
             Thread.sleep(2_000);
             send(symbol, place(symbol, 2, Side.SIDE_SELL, PRICE, 100_000_000L));
             assertEqualsAtLeastOne(awaitEvents(symbol, 2, Duration.ofSeconds(30)));
 
-            Thread.sleep(2_000);   // let the snapshot write land
+            Thread.sleep(2_000);
         }
 
         Map<TopicPartition, Long> after = pointerEndOffsets();

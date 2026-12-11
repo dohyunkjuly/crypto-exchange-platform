@@ -19,14 +19,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The audit log: written by every admin write, and read back (docs/reference/admin.md).
- *
- * <p>{@link #record} is {@code MANDATORY}: called from inside the transaction that makes the
- * change, never on its own, so there is no change without its row and no row without its change.
- * A failed login is the exception, and says so. Reads of the log are not themselves audited --
- * what an admin looked at is the access log's job.
- */
 @Service
 public class AdminAuditService {
 
@@ -46,14 +38,12 @@ public class AdminAuditService {
         return entries.save(new AdminAuditEntry(adminId, action, targetType, targetId, before, after, ipAddress));
     }
 
-    /** Its own transaction: the login that failed has nothing else to commit, and the count
-     *  of these is what locks an address out. */
+    /** Its own transaction: the caller's rollback must not erase the row the lockout counts. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordFailedLogin(String email, String ipAddress, String reason) {
         entries.save(new AdminAuditEntry(null, AdminAction.LOGIN_FAILED, "admin", email, null, reason, ipAddress));
     }
 
-    /** Newest first; every filter is optional. */
     @Transactional(readOnly = true)
     public Page_ search(Long adminId, AdminAction action, String targetType, String targetId, Instant from, Instant to,
                         int page, int size) {
@@ -68,7 +58,6 @@ public class AdminAuditService {
                 .toList(), found.getTotalElements(), found.getNumber(), found.getSize());
     }
 
-    /** The actions, for a filter that offers what exists rather than a text box. */
     public List<String> actions() {
         return Arrays.stream(AdminAction.values()).map(Enum::name).toList();
     }

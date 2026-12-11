@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import en from "./messages/en.json";
 import ko from "./messages/ko.json";
 
-/** A key missing from one language renders as the key itself in production. Catch it here. */
 function keys(o: object, prefix = ""): string[] {
   return Object.entries(o).flatMap(([k, v]) =>
     typeof v === "string" ? [prefix + k] : keys(v as object, `${prefix}${k}.`),

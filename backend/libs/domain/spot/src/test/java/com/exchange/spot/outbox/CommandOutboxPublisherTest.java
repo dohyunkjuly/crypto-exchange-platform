@@ -40,7 +40,6 @@ class CommandOutboxPublisherTest {
 
     @BeforeEach
     void setUp() {
-        // Zero lanes: batches are published on this thread, so a test sees them settle.
         publisher = new CommandOutboxPublisher(rows, kafka, 0, 10, 3);
         lenient().when(kafka.send(anyString(), anyInt(), anyString(), any(byte[].class)))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
@@ -76,7 +75,6 @@ class CommandOutboxPublisherTest {
         CompletableFuture<SendResult<String, byte[]>> failed = new CompletableFuture<>();
         failed.completeExceptionally(new RuntimeException("broker unreachable"));
         when(kafka.send(anyString(), anyInt(), anyString(), eq(lost.getPayload()))).thenReturn(failed);
-        // Same payload bytes would match the stub above, so give the other its own.
         SpotCommandOutbox other = new SpotCommandOutbox(landed.getId(), "BTCUSDT", 3, landed.getOrderId(),
                 USER, new byte[] {2});
 
@@ -97,8 +95,6 @@ class CommandOutboxPublisherTest {
         verify(rows, never()).markPublishedAll(any(), any());
     }
 
-    /** A place and its cancel in flight together could land in either order if one of the two
-     *  sends had to be retried. Cut apart, the place is settled before the cancel is looked at. */
     @Test
     @DisplayName("a batch stops short of a second command for an order it already holds")
     void a_batch_is_cut_where_an_order_appears_twice() throws InterruptedException {
@@ -131,8 +127,6 @@ class CommandOutboxPublisherTest {
         assertThat(lane).containsExactlyElementsOf(five.subList(3, 5));
     }
 
-    /** The engine answers a cancel for an order it has never seen with silence, and the order
-     *  then rests with its owner believing it gone. */
     @Test
     @DisplayName("a command is not sent while an older one for its order is still unpublished")
     void a_command_never_overtakes_an_older_one_for_its_order() {
@@ -175,7 +169,7 @@ class CommandOutboxPublisherTest {
     @Test
     @DisplayName("a full lane refuses the row rather than blocking the request that brought it")
     void a_full_lane_refuses() {
-        CommandOutboxPublisher oneSlot = new CommandOutboxPublisher(rows, kafka, 1, 1, 3);   // never started
+        CommandOutboxPublisher oneSlot = new CommandOutboxPublisher(rows, kafka, 1, 1, 3);
 
         assertThat(oneSlot.submit(row(UUID.randomUUID()))).isTrue();
         assertThat(oneSlot.submit(row(UUID.randomUUID()))).isFalse();

@@ -4,8 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import org.springframework.http.ResponseCookie;
 
-/** {@code admin_session}, never {@code session}: the two apps' cookies must not be confused
- *  by a browser that has both. Secure is fine over http://localhost, as for web-bff. */
+/** {@code admin_session}, never {@code session}: a browser holding both apps' cookies must not confuse them. */
 public final class AdminSessionCookie {
 
     public static final String NAME = "admin_session";

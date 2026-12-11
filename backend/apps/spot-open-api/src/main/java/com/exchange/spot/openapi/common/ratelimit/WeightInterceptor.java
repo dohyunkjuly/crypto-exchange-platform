@@ -12,17 +12,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-/**
- * The per-minute weight budget, counted per client IP, on every {@code /v1} route.
- *
- * <p>Per IP rather than per key, and first in the chain, deliberately: it runs before the
- * signature is checked, and at that point the key header is unverified text that a flood could
- * vary freely. An address is the one thing a caller cannot choose. A request-weight budget counts
- * the same way; the order budget, which needs an identity, is {@link OrderRateInterceptor}'s.
- *
- * <p>Every response carries {@code X-USED-WEIGHT-1M}; a refusal carries {@code Retry-After}. A
- * caller past the limit keeps being counted, so a retry loop lengthens its own wait.
- */
 @Component
 public class WeightInterceptor implements HandlerInterceptor {
 
@@ -62,7 +51,7 @@ public class WeightInterceptor implements HandlerInterceptor {
         try {
             limit = Integer.parseInt(request.getParameter("limit"));
         } catch (NumberFormatException e) {
-            return w.value(); // absent or unreadable: the controller's default applies, priced at the floor
+            return w.value();
         }
         return Math.max(w.value(), (int) Math.ceil(limit / (double) w.perLimit()));
     }

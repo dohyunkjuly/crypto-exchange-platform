@@ -21,7 +21,6 @@ class HmacSignatureTest {
     @Test
     @DisplayName("a known vector: HMAC-SHA256 of the canonical string, lowercase hex")
     void knownVector() {
-        // echo -n "1GET/v1/time" | openssl dgst -sha256 -hmac "s3cr3t"
         assertThat(HmacSignature.sign(SECRET, HmacSignature.canonical("1", "GET", "/v1/time", new byte[0])))
                 .isEqualTo("98160e1df1a086905504e104785be2ce5963f7d955ce2a297d0a49cc51af067d");
     }

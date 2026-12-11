@@ -30,11 +30,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
-/**
- * Every customer's orders, for support: "my order didn't fill" is answered here. Read only, on
- * purpose: an order is the customer's instruction, and staff never cancel or change one
- * (docs/reference/admin.md).
- */
 @Service
 public class OrdersService {
 
@@ -50,16 +45,11 @@ public class OrdersService {
         this.lookups = lookups;
     }
 
-    /**
-     * @param customer an email or a customer id; a sub's orders are its own, found by its id
-     * @param state {@code open}, {@code closed}, or one status by name; nothing means all
-     */
     public Page_ list(String customer, String symbol, Side side, String state, Instant from, Instant to, int page,
                       int size) {
         PageRequest paging = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE));
         Page_ none = new Page_(List.of(), 0, paging.getPageNumber(), paging.getPageSize());
 
-        // Named but unknown: an empty page, never every order on the exchange.
         Optional<Long> userId = blank(customer) ? Optional.empty() : lookups.customer(customer);
         if (!blank(customer) && userId.isEmpty()) {
             return none;
@@ -93,7 +83,6 @@ public class OrdersService {
         return new Detail(rows(List.of(order)).get(0), fills);
     }
 
-    /** Null means every status. */
     private static Set<OrderStatus> statuses(String state) {
         if (blank(state)) {
             return null;

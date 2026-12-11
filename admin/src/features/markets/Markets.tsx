@@ -12,7 +12,6 @@ import { MarketStatus } from "./MarketStatus";
 
 const load = () => fetchMarkets();
 
-/** Every market, whatever its status: a handful of rows, so filtered here rather than on the server. */
 export function Markets() {
   const admin = useAdmin();
   const [reload, setReload] = useState(0);
@@ -66,11 +65,6 @@ export function Markets() {
   );
 }
 
-/**
- * The pair, partition, tick and step can never change, so they are asked for here and nowhere
- * else. The limits start at the usual values and are edited on the market's page. The market is
- * listed closed: nothing trades until it is opened.
- */
 function ListDialog({ listing, onClose, onDone }: { listing: Listing; onClose: () => void; onDone: (symbol: string) => void }) {
   const [form, setForm] = useState({ base: "", quote: "", partition: "", priceTick: "", qtyStep: "", minQty: "", maxQty: "", minNotional: "" });
   const [code, setCode] = useState("");
@@ -80,7 +74,6 @@ function ListDialog({ listing, onClose, onDone }: { listing: Listing; onClose: (
     && form.priceTick && form.qtyStep && form.minQty && form.maxQty && form.minNotional && code.length === 6;
   const base = listing.assets.find((a) => String(a.id) === form.base);
   const quote = listing.assets.find((a) => String(a.id) === form.quote);
-  // Which markets already share each partition: a busy market wants one of its own.
   const using = (p: number) => listing.markets.filter((m) => m.commandPartition === p).map((m) => m.symbol);
 
   return (

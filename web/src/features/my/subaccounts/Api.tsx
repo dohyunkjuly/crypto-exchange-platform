@@ -20,15 +20,8 @@ import { SubSelect } from "./SubAccountFilters";
 const PER_PAGE = 10;
 type KeyFilter = { sub: string; label: string; apiKey: string };
 const NO_FILTER: KeyFilter = { sub: "", label: "", apiKey: "" };
-/** A key with the sub it belongs to, since one list holds every sub's. */
 type Row = ApiKey & { sub: SubAccount };
 
-/**
- * Every sub's keys in one list. Creating and revoking are the master's, behind the master's
- * authenticator code -- a sub never signs in, so it can neither mint nor revoke its own
- * (docs/reference/sub-accounts.md). There is no edit: a key that needs other rights is
- * revoked and made again.
- */
 export function SubApi() {
   const t = useT();
   const describe = useDescribe();
@@ -47,7 +40,6 @@ export function SubApi() {
   const revoke = useMutation({ mutationFn: revokeSubAccountApiKey, onSettled: () => { setConfirming(null); refresh(); } });
 
   const all = subs.data ?? [];
-  // Revoked rows stay on the server for the audit trail; they simply leave this list.
   const rows: Row[] = all.flatMap((sub) => (keys.data?.[String(sub.id)] ?? [])
     .filter((k) => keyStatus(k, now) !== "revoked")
     .map((k) => ({ ...k, sub })));
@@ -61,8 +53,6 @@ export function SubApi() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* What stands in the way, if anything, at the very top: the master's own gate is the
-          sub's, since the master is who creates the key. */}
       {blockers && blockers.length > 0 && <Requirements blockers={blockers} />}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-xl font-semibold">{t("menu.subApi")}</h1>
@@ -101,7 +91,6 @@ export function SubApi() {
   );
 }
 
-/** Which sub the key is for, then the same form the master's own keys use, minus withdrawals. */
 function Create({ subs, onCreated, onCancel }: {
   subs: SubAccount[]; onCreated: (key: CreatedApiKey) => void; onCancel: () => void;
 }) {
@@ -112,7 +101,6 @@ function Create({ subs, onCreated, onCancel }: {
     <section className="flex flex-col gap-4 rounded-lg border border-border p-5">
       <SelectFilter label={t("subAccounts.pick")} value={sub} onChange={setSub}
                     options={subs.map((s) => ({ value: String(s.id), label: s.label }))} />
-      {/* Remounted per sub, so a half-filled form never lands on the account next to it. */}
       <CreateForm key={sub} withdrawable={false} onCancel={onCancel} onCreated={onCreated}
                   create={(key) => createSubAccountApiKey({ id: Number(sub), ...key })} />
     </section>
@@ -125,7 +113,6 @@ function List({ rows, empty, onDelete }: { rows: Row[]; empty: string; onDelete:
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Cards on a phone: eight columns of a key row do not survive a narrow screen. */}
       <ul className="flex flex-col gap-3 sm:hidden">
         {rows.map((r) => (
           <li key={r.id} className="flex flex-col gap-2 rounded-lg border border-border p-4">
@@ -178,9 +165,6 @@ function List({ rows, empty, onDelete }: { rows: Row[]; empty: string; onDelete:
   );
 }
 
-/** The owning sub's state. A frozen sub's keys still read and cancel but cannot trade
- *  (docs/reference/trading-gate.md), so a key that looks fine and refuses orders needs this
- *  column to explain itself. */
 function Status({ sub }: { sub: SubAccount }) {
   const t = useT();
   return (
@@ -190,7 +174,6 @@ function Status({ sub }: { sub: SubAccount }) {
   );
 }
 
-/** A permission, named for a screen reader rather than left as a bare glyph. */
 function Mark({ on }: { on: boolean }) {
   const t = useT();
   return (

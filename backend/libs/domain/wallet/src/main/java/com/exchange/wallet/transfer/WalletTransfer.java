@@ -12,7 +12,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.springframework.data.domain.Persistable;
 
-/** One internal transfer, written once. The id is assigned, so {@link Persistable} as {@code SpotOrder}. */
 @Entity
 @Table(name = "wallet_transfers")
 @Getter

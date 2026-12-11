@@ -5,7 +5,6 @@ from bots.cli_main import BotsCli
 
 
 def test_the_servers_nanosecond_instant_becomes_epoch_milliseconds():
-    """/v1/time sends nine fractional digits, which datetime.fromisoformat refuses outright."""
     assert BotsCli._to_ms("2026-09-21T07:20:15.138294302Z") == 1_789_975_215_138
 
 
@@ -39,9 +38,7 @@ def order(symbol, side, price, *, status="NEW", age_seconds=3600):
 BOOK = {"BTCUSDT": {"bids": [{"price": "68121.29", "quantity": "0.02"}], "asks": []}}
 
 
-
 def checking(public):
-    """The program, looking at this public API."""
     cli = BotsCli()
     cli.public = public
     return cli
@@ -55,7 +52,6 @@ class TestGhosts:
         assert await checking(FakePublic(BOOK))._ghosts([on_the_book, lost]) == [lost]
 
     async def test_the_side_matters(self):
-        """A sell at a price that is only a bid level is not on the book."""
         sell = order("BTCUSDT", "SELL", "68121.29")
         assert await checking(FakePublic(BOOK))._ghosts([sell]) == [sell]
 

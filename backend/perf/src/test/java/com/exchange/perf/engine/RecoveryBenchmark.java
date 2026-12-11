@@ -17,12 +17,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/**
- * How long trading stops after the engine dies. An engine takes 30,000 commands (the default
- * snapshot interval, so the whole tail replays from the log), is closed without ceremony, and
- * a second one with the same consumer group starts in its place. The clock runs from that
- * start to the first event the new engine publishes for a command sent the moment it began.
- */
 @Tag("performance")
 class RecoveryBenchmark {
 
@@ -41,7 +35,6 @@ class RecoveryBenchmark {
                  KafkaConsumer<String, byte[]> reader = primedLatestReader()) {
                 commandsPerSecond(reader, restingLadder(producer, symbol, 30_000));
             }
-            // The engine is gone. A probe is already waiting in the log when the next one starts.
             ByteString probe = newCommandId();
             producer.send(new ProducerRecord<>(Topics.SPOT_COMMANDS, symbol, place(probe, symbol, Side.SIDE_BUY, PRICE0 - 100L, QTY)));
             producer.flush();

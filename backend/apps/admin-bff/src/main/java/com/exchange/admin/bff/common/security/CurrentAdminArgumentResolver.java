@@ -11,8 +11,6 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
-/** Hands a controller what the interceptor stashed. Nothing stashed means a route was left
- *  off the interceptor's patterns: a configuration bug, refused rather than resolved to null. */
 @Component
 public class CurrentAdminArgumentResolver implements HandlerMethodArgumentResolver {
 

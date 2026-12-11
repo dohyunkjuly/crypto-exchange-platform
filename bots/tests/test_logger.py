@@ -15,7 +15,6 @@ def test_each_name_gets_a_file_of_its_own():
 
 
 def test_asking_twice_does_not_print_every_line_twice():
-    """logging.getLogger returns one object per name; a second pair of handlers doubles every line."""
     first = get_logger("twice")
     second = get_logger("twice")
     second.info("once")
@@ -26,7 +25,6 @@ def test_asking_twice_does_not_print_every_line_twice():
 
 
 def test_a_restart_keeps_the_previous_runs_log():
-    """The run before a crash is the one worth reading."""
     logger = get_logger("restarted")
     logger.info("first run")
     for handler in list(logger.handlers):

@@ -48,7 +48,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-/** Who may follow whom, with how much, and what the owner of a copy account may still do to it. */
 class CopyFollowServiceTest {
 
     private static final long ONE = 100_000_000L;
@@ -139,7 +138,6 @@ class CopyFollowServiceTest {
         assertThat(service.follow(followId, FOLLOWER, leader.getId(), CopyMode.FIXED_RATIO, null, 50, 500 * ONE, "ip"))
                 .isSameAs(made);
         Mockito.verifyNoInteractions(subAccounts, transfers);
-        // Somebody else's id is not theirs to replay.
         assertThatThrownBy(() -> service.follow(followId, 77L, leader.getId(), CopyMode.FIXED_RATIO, null, 50,
                 500 * ONE, "ip")).isInstanceOf(FollowNotFoundException.class);
     }
@@ -209,7 +207,6 @@ class CopyFollowServiceTest {
 
         Mockito.verify(transfers).transfer(in, FOLLOWER, ACCOUNT, USDT, 50 * ONE, FOLLOWER);
         Mockito.verify(transfers).transfer(out, ACCOUNT, FOLLOWER, USDT, 200 * ONE, FOLLOWER);
-        // The share of what has been realized is settled before the follower takes out of the rest.
         Mockito.inOrder(shares, transfers).verify(shares).settle(followId, ShareTrigger.WITHDRAWAL, null);
         Mockito.verify(shares, Mockito.never()).settle(eq(followId), eq(ShareTrigger.CLOSE), any());
         assertThatThrownBy(() -> service.removeFunds(FOLLOWER, followId, Ulid.randomUuid(), 201 * ONE))

@@ -5,7 +5,6 @@ export type Status = "ACTIVE" | "SUSPENDED" | "CLOSED";
 export type Summary = {
   id: number; email: string; name: string | null; type: "PRIMARY" | "SUB"; status: Status;
   frozenReason: string | null; frozenWithMaster: boolean;
-  /** This row's own suspension; a sub's master's is on the master. */
   tradingSuspendedAt: string | null; tradingSuspendedReason: string | null;
   kycLevel: string; kycVerifiedUntil: string | null; mfaEnabled: boolean; emailVerified: boolean; createdAt: string;
 };
@@ -22,7 +21,6 @@ export type SessionLine = {
   createdAt: string; lastSeenAt: string | null; expiresAt: string;
 };
 
-/** Sub-accounts live here and only here: a sub is found through its master, the way it is owned. */
 export type Detail = {
   user: Summary; master: Summary | null; subAccounts: Summary[];
   balances: BalanceLine[]; apiKeys: KeyLine[]; sessions: SessionLine[];

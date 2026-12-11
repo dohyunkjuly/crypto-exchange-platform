@@ -1,6 +1,5 @@
 import type { MarketSymbol, Ticker } from "./api";
 
-/** "btc", "BTC/USDT" and "btcusdt" all find BTCUSDT. */
 export function matchPairs(markets: MarketSymbol[], query: string): MarketSymbol[] {
   const q = query.toUpperCase().replace(/[\s/-]/g, "");
   return q ? markets.filter((m) => m.symbol.includes(q)) : markets;
@@ -8,11 +7,6 @@ export function matchPairs(markets: MarketSymbol[], query: string): MarketSymbol
 
 export type PairSort = "turnover" | "price" | "change";
 
-/**
- * The pair picker's rows: markets with their tickers, narrowed by search, quote asset and
- * favourites, then sorted. Comparison is on the display strings through parseFloat, which is
- * allowed for rendering order only (AGENTS.md): nothing here is summed, compared for money or sent.
- */
 export function rankPairs(markets: MarketSymbol[], tickers: Ticker[], opts: {
   query: string; quote: string | null; favorites: Set<string>; onlyFavorites: boolean; sort: PairSort; desc: boolean;
 }): { market: MarketSymbol; ticker: Ticker | undefined }[] {

@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * A list of records in a bordered card. The columns render whether or not there are rows: a
- * header with "nothing yet" underneath says what this screen is about, where an empty box says
- * only that something is missing.
- *
- * @param right column indexes to align right -- every column of money or count
- * @param footer what sits under the rows, inside the card: the pager, a total
- */
 export function Table({ head, rows, empty, right = [], footer }: {
   head: React.ReactNode[];
   rows: { key: string; cells: React.ReactNode[] }[];

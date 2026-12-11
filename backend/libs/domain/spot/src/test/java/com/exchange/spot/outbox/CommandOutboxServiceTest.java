@@ -46,7 +46,6 @@ class CommandOutboxServiceTest {
 
     @BeforeEach
     void setUp() {
-        // Zero lanes: handing a row off publishes it on this thread.
         outbox = new CommandOutboxService(rows, kafka, new CommandOutboxPublisher(rows, kafka, 0, 10, 500));
         market = new SpotSymbol("BTCUSDT", 1L, 2L, 1, 1, 1, 1_000_000, 1, 3);
         lenient().when(kafka.send(anyString(), anyInt(), anyString(), any(byte[].class)))
@@ -108,8 +107,6 @@ class CommandOutboxServiceTest {
         assertThat(outbox.enqueue(market, null, USER, cancelAll()).isBehindAnother()).isTrue();
     }
 
-    /** The row is not committed yet: a command Kafka has for an order the database may still
-     *  roll back is the phantom order this class exists to prevent. */
     @Test
     @DisplayName("inside a transaction a hand-off sends nothing, and the row is left for the sweeper")
     void a_hand_off_inside_a_transaction_does_nothing() {

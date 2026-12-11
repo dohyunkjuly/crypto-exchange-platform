@@ -34,11 +34,6 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * The nightly run against the real schema: a master and its sub, who separately reach no level,
- * together reach VIP 1; a market quoted in another asset counts at that asset's close; a
- * counterparty with no account row is placed too; and a second run changes nothing.
- */
 class FeeTierIT {
 
     private static final long ONE = 100_000_000L;
@@ -57,7 +52,6 @@ class FeeTierIT {
     @Test
     @DisplayName("a family's volume across markets, converted at the day's close, places the master on the ladder")
     void placesTheFamily() {
-        // Six digits: symbol is varchar(20), and the cross market is base + quote.
         String suffix = Long.toString(System.nanoTime() % 1_000_000L);
         List<Long> symbolIds = new ArrayList<>();
         List<Long> assetIds = new ArrayList<>();
@@ -86,16 +80,13 @@ class FeeTierIT {
                 sub.setParentUserId(master.getId());
                 sub = users.save(sub);
                 userIds.addAll(List.of(master.getId(), sub.getId()));
-                long stranger = System.nanoTime(); // trades, has no account row
+                long stranger = System.nanoTime();
                 userIds.add(stranger);
 
                 LocalDate yesterday = LocalDate.now(ZoneOffset.UTC).minusDays(1);
                 Instant noon = yesterday.atStartOfDay(ZoneOffset.UTC).plusSeconds(12 * 3600).toInstant();
-                // The sub buys 600,000 USDT of base from the stranger: 600,000 for each of them.
                 trades.save(trade(baseUsdt, ONE, 600_000 * ONE, sub.getId(), stranger, 1, noon));
-                // The quote asset closes the day at 2 USDT.
                 trades.save(trade(quoteUsdt, 2 * ONE, ONE, stranger, stranger + 1, 1, noon.plusSeconds(1)));
-                // The master sells 250,000 quote of base: 500,000 USDT at that close.
                 trades.save(trade(baseQuote, ONE, 250_000 * ONE, stranger + 1, master.getId(), 1, noon.plusSeconds(2)));
 
                 FeeTierJobs jobs = ctx.getBean(FeeTierJobs.class);
@@ -126,7 +117,6 @@ class FeeTierIT {
                 for (Long id : assetIds) {
                     jdbc.update("DELETE FROM wallet_assets WHERE id = ?", id);
                 }
-                // The sub first: user_users.parent_user_id is a real foreign key, same domain.
                 for (Long id : userIds.reversed()) {
                     jdbc.update("DELETE FROM fee_user_daily_volumes WHERE user_id = ?", id);
                     jdbc.update("DELETE FROM fee_user_tiers WHERE user_id = ?", id);

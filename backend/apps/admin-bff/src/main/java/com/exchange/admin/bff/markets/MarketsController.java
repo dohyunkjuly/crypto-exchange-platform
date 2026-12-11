@@ -20,10 +20,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Markets, for staff. Each write changes what can trade and at what price, so it is an OPERATOR's
- * with a fresh authenticator code (docs/reference/admin.md). The work is {@link MarketsService}'s.
- */
 @RestController
 @RequestMapping("/admin/markets")
 public class MarketsController {

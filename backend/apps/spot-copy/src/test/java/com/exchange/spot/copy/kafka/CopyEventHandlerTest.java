@@ -30,7 +30,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
 
-/** Out of everything the exchange does, only a lead order's and a copy's events are acted on, in order. */
 class CopyEventHandlerTest {
 
     private static final long ONE = 100_000_000L;

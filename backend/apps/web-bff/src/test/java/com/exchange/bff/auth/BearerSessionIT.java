@@ -28,11 +28,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * The mobile app's session: the same token as the browser's cookie, delivered as a header
- * and presented as a bearer. The assertion that matters most is the negative one -- a
- * browser login never gets the token back in a form its scripts could read.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -108,7 +103,6 @@ class BearerSessionIT {
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
-    /** Judged by the header alone: a forged bearer must not ride on a cookie sent beside it. */
     @Test
     @DisplayName("a bad bearer is refused even beside a valid cookie")
     void badBearerIsNotRescuedByACookie() {
@@ -120,7 +114,6 @@ class BearerSessionIT {
         assertThat(get("/bff/auth/me", headers).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
-    /** The one endpoint that needs the token itself, not just the user: it keeps this session. */
     @Test
     @DisplayName("changing the password keeps the bearer session that changed it")
     void passwordChangeKeepsTheBearer() {
@@ -154,8 +147,6 @@ class BearerSessionIT {
         assertThat(get("/bff/auth/me", bearer(token(completed))).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
     }
-
-    // ------------------------------------------------------------------ helpers
 
     private String register() {
         String email = "bearer-it-" + UUID.randomUUID() + "@example.com";

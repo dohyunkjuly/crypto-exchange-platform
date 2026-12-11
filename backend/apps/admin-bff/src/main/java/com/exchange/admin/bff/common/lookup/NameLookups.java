@@ -15,15 +15,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
-/**
- * The names a list of rows needs, fetched once per page rather than once per row, and the
- * filters staff type resolved back to ids. Every search screen reads the same way: an email or
- * an id for a customer, a symbol for a pair or an asset.
- */
 @Component
 public class NameLookups {
 
-    /** A market as a row shows it: its name and the two assets it trades. */
     public record Market(String symbol, String base, String quote) {
     }
 
@@ -37,7 +31,6 @@ public class NameLookups {
         this.assets = assets;
     }
 
-    /** An id is taken as an id; anything else as an email. Empty when it names nobody. */
     public Optional<Long> customer(String emailOrId) {
         String q = emailOrId.trim();
         if (q.matches("\\d{1,18}")) {

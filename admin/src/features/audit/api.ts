@@ -14,7 +14,6 @@ export function fetchAudit(f: Filter, page: number, size = 50) {
   if (f.action) p.set("action", f.action);
   if (f.targetType) p.set("targetType", f.targetType);
   if (f.targetId) p.set("targetId", f.targetId);
-  // Dates are UTC days: the log is stamped in UTC, and a day boundary anywhere else would split a night shift.
   if (f.from) p.set("from", `${f.from}T00:00:00Z`);
   if (f.to) p.set("to", `${f.to}T00:00:00Z`);
   return api<Page>(`/admin/audit?${p}`);

@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** {@code GET /v1/trades}: this account's fills, newest first, 90 days at a time. */
 @RestController
 @RequestMapping("/v1/trades")
 public class TradesController {

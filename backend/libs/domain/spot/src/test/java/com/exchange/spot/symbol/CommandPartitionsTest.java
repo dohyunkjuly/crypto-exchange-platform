@@ -66,7 +66,6 @@ class CommandPartitionsTest {
         assertThatCode(() -> partitions().verifyEveryMarket()).doesNotThrowAnyException();
     }
 
-    /** The engine creates the topic; an API that starts first must not be blocked by that. */
     @Test
     void startupBeforeTheTopicExistsDoesNotBlock() {
         when(kafkaAdmin.describeTopics(Topics.SPOT_COMMANDS)).thenThrow(new KafkaException(
@@ -85,7 +84,6 @@ class CommandPartitionsTest {
 
         assertThatThrownBy(() -> partitions.requireExists(market("NEWUSDT", 9)))
                 .isInstanceOf(MarketUnavailableException.class);
-        // Once at startup, once more before refusing: the topic may have grown since.
         verify(kafkaAdmin, times(2)).describeTopics(Topics.SPOT_COMMANDS);
     }
 
@@ -100,7 +98,6 @@ class CommandPartitionsTest {
         assertThatCode(() -> partitions.requireExists(market("NEWUSDT", 9))).doesNotThrowAnyException();
     }
 
-    /** The order path's common case: no broker call at all. */
     @Test
     void aPartitionKnownToExistCostsNoBrokerCall() {
         when(kafkaAdmin.describeTopics(Topics.SPOT_COMMANDS)).thenReturn(topicWith(8));

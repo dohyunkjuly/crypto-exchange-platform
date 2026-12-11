@@ -19,7 +19,6 @@ class Base32Test {
         String encoded = Base32.encode(SECRET);
         assertArrayEquals(SECRET, Base32.decode(encoded));
 
-        // Off a printed sheet: grouped, lower case, hyphenated, stray padding.
         String retyped = encoded.toLowerCase().replaceAll("(.{4})", "$1-") + "==";
         assertArrayEquals(SECRET, Base32.decode(retyped));
     }
@@ -47,8 +46,6 @@ class Base32Test {
     @DisplayName("rejects out-of-alphabet characters rather than decoding to garbage")
     void rejectsNonBase32() {
         assertThrows(IllegalArgumentException.class, () -> Base32.decode("ABC!"));
-        // 0, 1 and 8 are excluded precisely because they misread as O, I and B, so they
-        // must fail loudly rather than silently decode to something else.
         assertThrows(IllegalArgumentException.class, () -> Base32.decode("ABCD0189"));
     }
 }

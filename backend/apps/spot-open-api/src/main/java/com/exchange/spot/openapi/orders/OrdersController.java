@@ -40,15 +40,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * {@code /v1/orders}: entry, cancellation, and reads, over the same {@code OrderService} and
- * {@code OrderQueryService} web-bff uses, so both edges accept and refuse exactly the same orders.
- *
- * <p>Writes answer 202, never 200: an order and a cancel are durably queued commands, and the
- * engine decides the outcome. Placing needs the key's TRADE permission <b>and</b> the account
- * gate ({@code @RequiresTrading}); cancelling needs only the permission, and reading only READ --
- * a lapsed account must still be able to get out (AGENTS.md).
- */
 @RestController
 @RequestMapping("/v1/orders")
 public class OrdersController {
@@ -76,13 +67,9 @@ public class OrdersController {
                 OrderRequestFields.orderType(r.orderType()), OrderRequestFields.timeInForce(r.timeInForce()),
                 r.price(), r.stopPrice(), r.quantity(), r.quoteOrderQty(), r.clientOrderId(),
                 OrderRequestFields.selfTradePreventionMode(r.selfTradePreventionMode()), r.trailingDeltaBps());
-        // The row the transaction committed, not a guess and not a second read: the status is NEW or
-        // PENDING_TRIGGER by type, and a replayed clientOrderId returns an order that may have moved on.
         return PlaceOrderResponse.of(OrderView.of(placed));
     }
 
-    /** Everything still capable of filling, newest first; {@code symbol} narrows it. */
-    /** Three with a symbol, forty without: the unfiltered list is every open order on the account. */
     @GetMapping("/open")
     @Weight(3)
     public List<OrderView> open(@CurrentUser UserApiKey key, @RequestParam(required = false) String symbol) {
@@ -91,8 +78,6 @@ public class OrdersController {
                 .map(OrderView::of).toList();
     }
 
-    /** Open and closed together, newest first. The window defaults to the last week and may
-     *  span at most 90 days ({@code INVALID_TIME_RANGE}). */
     @GetMapping
     @Weight(10)
     public List<OrderView> history(@CurrentUser UserApiKey key,
@@ -146,7 +131,6 @@ public class OrdersController {
         return CancelOrderResponse.canceling(orderId.toString());
     }
 
-    /** By the id the client chose: after a timed-out placement it is the only id a bot holds. */
     @DeleteMapping("/by-client-id/{clientOrderId}")
     @RequiresPermission(Permission.TRADE)
     @ResponseStatus(HttpStatus.ACCEPTED)
@@ -155,7 +139,6 @@ public class OrdersController {
         return CancelOrderResponse.canceling(clientOrderId);
     }
 
-    /** Every open order matching the filters; the server picks them, never a client list of ids. */
     @DeleteMapping("/open")
     @RequiresPermission(Permission.TRADE)
     @ResponseStatus(HttpStatus.ACCEPTED)

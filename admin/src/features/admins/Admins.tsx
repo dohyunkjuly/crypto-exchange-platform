@@ -12,13 +12,6 @@ import { changeRole, createAdmin, disableAdmin, fetchAdmins, resetTotp, type Rol
 type Pending =
   | { kind: "create" } | { kind: "role"; staff: Staff; role: Role } | { kind: "disable"; staff: Staff } | { kind: "reset"; staff: Staff };
 
-/**
- * The staff themselves: SUPERADMIN only (docs/reference/admin.md). Minting a login and resetting
- * an authenticator take a fresh code -- they are how someone else becomes able to act here.
- * Nothing on this page acts on your own row; admin-bff refuses it too.
- *
- * <p>Renders its own Shell, unlike the other pages, so "Add admin" can sit in the title row.
- */
 export function Admins() {
   const me = useAdmin();
   const [staff, setStaff] = useState<Staff[] | null>(null);
@@ -95,7 +88,6 @@ export function Admins() {
   );
 }
 
-/** Email, role, a first password they will change, and the code -- last, as always. */
 function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: (m: string) => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

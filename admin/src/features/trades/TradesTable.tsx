@@ -5,12 +5,6 @@ import { when } from "@/lib/time";
 import { Side } from "../orders/OrdersTable";
 import type { Party, Trade } from "./api";
 
-/**
- * Trades as a list shows them. Across customers, both sides; on a customer's file, their side --
- * what they did, what they paid -- and who was on the other.
- *
- * @param of the customer whose file this is
- */
 export function TradesTable({ items, empty, footer, of }: {
   items: Trade[]; empty: string; footer?: React.ReactNode; of?: number;
 }) {

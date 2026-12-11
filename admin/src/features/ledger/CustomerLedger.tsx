@@ -13,7 +13,6 @@ function load(key: string) {
   return fetchLedger({ customer: q.get("customer") ?? "", asset: "", type: "", from: "", to: "" }, Number(q.get("page")), SIZE);
 }
 
-/** One customer's statement across every asset, on their file. */
 export function CustomerLedger({ userId }: { userId: number }) {
   const [page, setPage] = useState(0);
   const { data, error } = useLoad(load, new URLSearchParams({ customer: String(userId), page: String(page) }).toString());

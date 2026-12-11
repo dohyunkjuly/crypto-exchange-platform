@@ -6,33 +6,16 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Listing a market and running it, for staff (docs/reference/admin.md). Framework-neutral about
- * who asked: the audit row is the caller's to write, in the same transaction.
- *
- * <p>Nothing else has to be told. The engine makes a market's book on its first command, order
- * placement reads the row on every order, and the apps' market lists refresh within a minute.
- *
- * <p><b>Fixed at listing, never changed:</b> the pair, the command partition
- * (docs/reference/command-partition.md), the price tick and the quantity step -- resting orders
- * and every client's rounding were made to them. Only the limits around them are edited.
- *
- * <p>Staff move a market between {@code TRADING} and {@code CANCEL_ONLY}, and open a new one from
- * {@code PRE_TRADING}. {@code HALTED} would do exactly what cancel-only does, and delisting is not
- * a staff action, so neither is offered.
- */
+/** The audit row is the caller's to write, in the same transaction (docs/reference/admin.md). */
 @Service
 public class MarketListingService {
 
-    /** What staff may set a market to. */
     public static final Set<SymbolStatus> SETTABLE = Set.of(SymbolStatus.TRADING, SymbolStatus.CANCEL_ONLY);
 
-    /** Fixed for the market's life, and so given once. Amounts are 1e8-scaled. */
     public record NewMarket(Long baseAssetId, Long quoteAssetId, int commandPartition,
                             long priceTick, long qtyStep, Limits limits) {
     }
 
-    /** The limits staff may change on a listed market. Amounts are 1e8-scaled; null is "no limit". */
     public record Limits(long minQty, long maxQty, long minNotional, Long maxNotional,
                          Long marketMinQty, Long marketMaxQty, Long minQuoteQty, Long maxQuoteQty,
                          Integer priceBandBps, int maxOpenOrders, int maxOpenConditionalOrders,
@@ -47,14 +30,6 @@ public class MarketListingService {
         this.assets = assets;
     }
 
-    /**
-     * Listed in {@code PRE_TRADING}: nothing trades until someone opens it.
-     *
-     * @param partitionCount how many partitions the engine's commands topic has
-     * @throws IllegalArgumentException an unknown asset, a pair of one asset, a partition the
-     *                                  engine does not have, or sizing that could never take an order
-     * @throws IllegalStateException the pair is already listed
-     */
     @Transactional
     public SpotSymbol list(NewMarket request, int partitionCount) {
         Asset base = asset(request.baseAssetId());
@@ -84,10 +59,6 @@ public class MarketListingService {
         return markets.save(market);
     }
 
-    /**
-     * @throws IllegalArgumentException a status staff do not set, or one this market cannot move to
-     * @throws IllegalStateException it is already in that status
-     */
     @Transactional
     public SpotSymbol setStatus(Long marketId, SymbolStatus target) {
         SpotSymbol market = market(marketId);
@@ -108,7 +79,6 @@ public class MarketListingService {
         return markets.save(market);
     }
 
-    /** @throws IllegalArgumentException limits that contradict each other or the market's step */
     @Transactional
     public SpotSymbol setLimits(Long marketId, Limits limits) {
         SpotSymbol market = market(marketId);
@@ -117,12 +87,10 @@ public class MarketListingService {
         return markets.save(market);
     }
 
-    /** @throws IllegalArgumentException no such market */
     public SpotSymbol market(Long marketId) {
         return markets.findById(marketId).orElseThrow(() -> new MarketNotFound(marketId));
     }
 
-    /** No such market: kept apart from the other refusals so the caller can answer 404. */
     public static final class MarketNotFound extends IllegalArgumentException {
         MarketNotFound(Long id) {
             super("no market " + id);
@@ -136,7 +104,6 @@ public class MarketListingService {
         return assets.findById(id).orElseThrow(() -> new IllegalArgumentException("no asset " + id));
     }
 
-    /** Every order a market takes is sized to its step, so a bound off the step is one no order can meet. */
     private static void check(Limits l, long qtyStep) {
         positive(l.minQty(), "the minimum quantity");
         onStep(l.minQty(), qtyStep, "the minimum quantity");

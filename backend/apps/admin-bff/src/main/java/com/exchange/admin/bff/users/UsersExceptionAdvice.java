@@ -7,7 +7,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** The user domain's plain exceptions, mapped to this app's own codes (error-codes.md). */
 @RestControllerAdvice
 public class UsersExceptionAdvice {
 

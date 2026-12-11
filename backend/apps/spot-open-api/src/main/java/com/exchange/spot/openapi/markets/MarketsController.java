@@ -29,13 +29,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * {@code /v1/markets}: what is listed and what each market did. Public -- what a market did is
- * nobody's private data -- and listed as such in {@code WebMvcConfig}.
- *
- * <p>Thin over the shared marketdata services; the one job here is translating their plain
- * exceptions into this app's codes, per AGENTS.md (a shared module owns no error code).
- */
 @RestController
 @RequestMapping("/v1/markets")
 public class MarketsController {
@@ -72,7 +65,6 @@ public class MarketsController {
                 new RateLimitView("ORDERS", "1d", ordersPerDay));
     }
 
-    /** Every visible market with its order rules, and the limits this API enforces. */
     @GetMapping("/info")
     @Weight(10)
     public MarketsInfoView info() {
@@ -86,9 +78,6 @@ public class MarketsController {
         return allTickers.all().stream().map(TickerView::of).toList();
     }
 
-    /** Computed on demand, not from the cache: one symbol is one query, and a caller asking for
-     *  exactly one wants it current. {@code NO_MARKET_DATA}, not {@code SYMBOL_NOT_FOUND}, for a
-     *  listed market that has never traded. */
     @GetMapping("/{symbol}/ticker")
     public TickerView ticker(@PathVariable String symbol) {
         requireListed(symbol);
@@ -110,7 +99,6 @@ public class MarketsController {
                 .orElseGet(() -> DepthView.empty(symbol));
     }
 
-    /** Newest first. */
     @GetMapping("/{symbol}/trades")
     public List<TradeView> trades(@PathVariable String symbol,
                                   @RequestParam(defaultValue = "" + DEFAULT_TRADES) int limit) {
@@ -119,8 +107,6 @@ public class MarketsController {
         return trades.recent(Market.SPOT, symbol, n).stream().map(TradeView::of).toList();
     }
 
-    /** Oldest first, quiet buckets flat. {@code endTime} is the newest bucket wanted; absent means
-     *  now. A page shorter than {@code limit} is the start of the market's history. */
     @GetMapping("/{symbol}/candles")
     public List<CandleView> candles(@PathVariable String symbol,
                                     @RequestParam(defaultValue = "1m") String interval,
@@ -133,8 +119,6 @@ public class MarketsController {
                 .stream().map(CandleView::of).toList();
     }
 
-    /** Unlike web-bff, an unlisted symbol is refused up front: a bot that mistypes a symbol should
-     *  hear so, not read an empty book and conclude the market is quiet. */
     private void requireListed(String symbol) {
         if (catalog.find(symbol).isEmpty()) {
             throw new ApiException(OpenApiErrorCode.SYMBOL_NOT_FOUND);

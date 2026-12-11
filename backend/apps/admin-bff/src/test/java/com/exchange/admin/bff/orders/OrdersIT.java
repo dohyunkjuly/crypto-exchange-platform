@@ -32,9 +32,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * Every customer's orders, found by staff over HTTP, and never changed by them.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
                 "EXCHANGE_NAME=Example Exchange"})
@@ -85,7 +82,6 @@ class OrdersIT {
         symbol = (String) market.get("symbol");
         open = order("NEW");
         filled = order("FILLED");
-        // Somebody else sold it: the seller's side is not this order's to show.
         trade = Ulid.randomUuid();
         jdbc.update("INSERT INTO spot_trades (id, symbol_id, price, quantity, quote_quantity, buyer_order_id, seller_order_id, "
                 + "buyer_user_id, seller_user_id, buyer_is_maker, buyer_fee, buyer_fee_asset_id, seller_fee, sequence, executed_at) "
@@ -129,7 +125,6 @@ class OrdersIT {
         assertThat(fills.get(0).get("feeAsset").asText()).isEqualTo(base);
         assertThat(fills.get(0).get("maker").asBoolean()).isFalse();
 
-        // Nobody by that name: an empty page, not every order on the exchange.
         assertThat(get(session, "/admin/orders?customer=nobody-" + tag + "@x.dev").get("total").asLong()).isZero();
         assertThat(call(session, HttpMethod.GET, "/admin/orders?state=SIDEWAYS", null).getBody().get("code").asInt())
                 .isEqualTo(5030);

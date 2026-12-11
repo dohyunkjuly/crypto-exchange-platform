@@ -20,22 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/**
- * What the order path asks of a lead or a copy account (docs/reference/copy-trading.md).
- *
- * <ul>
- *   <li><b>A copy account takes no order placed by hand.</b> Only the copier trades it, through
- *       its own door; an order arriving here did not come from it.
- *   <li><b>A lead account trades markets quoted in the copy asset only</b>, because a follower's
- *       copy account is funded in it and nothing else.
- *   <li><b>A lead account's order leaves its fraction behind</b>, in this transaction: of the
- *       available quote for a buy, of the whole holding for a sell. Once the order closes the
- *       balance has moved and the fraction is gone. An amend is the copier's to follow, from
- *       the engine's own answer: only that says whether the amend took.
- * </ul>
- *
- * <p>One read by primary key for an ordinary sub-account's order; a master's never gets here.
- */
+/** A lead order's fraction is recorded in the placing transaction: once the order closes the balance has moved. */
 @Component
 public class CopyAccountOrderHook implements SubAccountOrderHook {
 
@@ -70,17 +55,16 @@ public class CopyAccountOrderHook implements SubAccountOrderHook {
         Optional<CopyLeader> leader = leaders.findByLeadUserId(userId)
                 .filter(l -> l.getStatus() == LeaderStatus.ACTIVE);
         if (leader.isEmpty()) {
-            return; // suspended or closed: its orders are its own, and nobody copies them
+            return;
         }
         long basis = basis(userId, market, side);
         if (basis <= 0) {
-            return; // nothing to draw on: the lock that follows refuses the order
+            return;
         }
         leadOrders.save(new CopyLeadOrder(orderId, leader.get().getId(), market.getId(), side,
                 fraction(lockAmount, basis), lockAmount, quantity));
     }
 
-    /** What the order is a share of: the available quote for a buy, everything held of the base for a sell. */
     private long basis(Long userId, SpotSymbol market, Side side) {
         Long assetId = side == Side.BUY ? market.getQuoteAssetId() : market.getBaseAssetId();
         Optional<Balance> balance = balances.findByUserIdAndAssetId(userId, assetId);
@@ -90,7 +74,6 @@ public class CopyAccountOrderHook implements SubAccountOrderHook {
         return side == Side.BUY ? balance.get().getAvailable() : balance.get().getTotal();
     }
 
-    /** At least the smallest fraction there is, at most all of it: a rounding must not write a row the table refuses. */
     static long fraction(long amount, long basis) {
         return Math.max(1, Math.min(CopyLeadOrder.WHOLE, Money.divide(amount, basis)));
     }

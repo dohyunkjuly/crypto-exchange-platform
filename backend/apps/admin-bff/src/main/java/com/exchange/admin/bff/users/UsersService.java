@@ -34,28 +34,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * What staff do to a customer: freeze, suspend trading, log out, revoke a key
- * (docs/reference/admin.md). Each write lands with its audit row in one transaction. Only this app
- * does these, so the rules live here; a master freezing its own sub from the web or the API is
- * {@code SubAccountService}'s, and the two agree on the flags below.
- *
- * <p><b>Freezing a master freezes its subs with it.</b> The trading gate already refuses a sub
- * whose master is SUSPENDED, so this changes nothing about what may trade -- it changes what the
- * rows say, so a sub does not read ACTIVE while it cannot. Unfreezing the master releases only the
- * subs it took down ({@code frozen_with_master}): one frozen deliberately beforehand stays frozen.
- * Sessions go with a freeze: a frozen account that keeps them is still reading its balances and
- * cancelling orders until they expire, which is not what "frozen" means to whoever asked.
- *
- * <p><b>Suspending trading stops trading and nothing else.</b> The account still logs in, reads and
- * cancels; the gate refuses new orders, amends, trading keys and sub-account transfers
- * ({@code EligibilityService}). Orders already on the book stay: staff never cancel a customer's
- * order. No sub row is written -- the gate reads the master for every sub.
- */
 @Service
 public class UsersService {
 
-    /** What a freeze or thaw changed, for the answer and the audit row: the subs whose status moved. */
     public record Outcome(User user, List<Long> subsAffected, int sessionsRevoked) {
     }
 
@@ -78,7 +59,6 @@ public class UsersService {
         this.audit = audit;
     }
 
-    /** Primary accounts, newest first; a sub is reached through its master's detail. {@code q} is an email or an id. */
     public UserViews.Page list(String q, UserStatus status, int page, int size) {
         String query = q == null || q.isBlank() ? null : q.trim();
         Long id = query != null && query.matches("\\d{1,18}") ? Long.parseLong(query) : -1L;
@@ -88,7 +68,6 @@ public class UsersService {
                 found.getNumber(), found.getSize());
     }
 
-    /** One customer's file: who they are, their master or subs, balances, keys and sessions. */
     public Detail detail(Long id) {
         User user = customer(id);
         Summary master = user.getParentUserId() == null ? null
@@ -99,7 +78,6 @@ public class UsersService {
         Map<Long, Asset> byId = assets.listByIds(rows.stream().map(Balance::getAssetId).toList())
                 .stream().collect(Collectors.toMap(Asset::getId, Function.identity()));
 
-        // The customer's own keys and every sub's: the keys a master answers for.
         List<Long> family = new ArrayList<>(subs.stream().map(User::getId).toList());
         family.add(id);
 
@@ -109,7 +87,6 @@ public class UsersService {
                 sessions.findByUserIdAndRevokedAtIsNullOrderByCreatedAtDesc(id).stream().map(SessionLine::of).toList());
     }
 
-    /** @throws ApiException USER_NOT_FOUND for a missing id or the exchange's own account */
     public User customer(Long id) {
         return users.findById(id)
                 .filter(u -> u.getType() != UserType.SYSTEM)
@@ -162,7 +139,7 @@ public class UsersService {
         if (user.getType() == UserType.PRIMARY) {
             for (User sub : users.findByParentUserId(userId)) {
                 if (!sub.isFrozenWithMaster()) {
-                    continue; // frozen deliberately, on its own: not ours to release
+                    continue;
                 }
                 sub.setStatus(UserStatus.ACTIVE);
                 sub.setFrozenReason(null);
@@ -204,7 +181,6 @@ public class UsersService {
         return user;
     }
 
-    /** Logout everywhere, without freezing: a stolen session, a shared laptop. */
     @Transactional
     public int revokeSessions(Long by, Long userId, String ip) {
         customer(userId);
@@ -214,11 +190,6 @@ public class UsersService {
         return revoked;
     }
 
-    /**
-     * The key's owner may be the customer or one of their subs; the target recorded is the key.
-     *
-     * @param ownerId the account the key belongs to, or null for the customer themselves
-     */
     @Transactional
     public void revokeApiKey(Long by, Long customerId, Long ownerId, UUID keyId, String ip) {
         customer(customerId);
@@ -228,7 +199,6 @@ public class UsersService {
                 "{\"userId\":" + userId + "}", ip);
     }
 
-    /** A string field in the audit JSON, escaped the two ways free text needs. */
     private static String json(String value) {
         return value == null ? "null" : "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }

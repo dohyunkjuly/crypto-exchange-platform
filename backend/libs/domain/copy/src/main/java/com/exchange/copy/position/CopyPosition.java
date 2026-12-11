@@ -17,11 +17,7 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * What a copy account holds of one asset and what that cost, so a sale knows its profit without
- * anything being valued at a market price (docs/reference/copy-trading.md). Brought up to date
- * from {@code spot_trades} when a profit share is settled, never on the fill path.
- */
+/** Updated from {@code spot_trades}, never on a fill. */
 @Entity
 @Table(name = "copy_positions")
 @Getter
@@ -42,12 +38,10 @@ public class CopyPosition {
     @Setter
     private long quantity;
 
-    /** What {@link #quantity} cost in USDT, fees included, scaled by 1e8. */
     @Column(nullable = false)
     @Setter
     private long cost;
 
-    /** The market's trade sequence this position has been counted up to (V21). */
     @Column(nullable = false)
     @Setter
     private long lastSequence;

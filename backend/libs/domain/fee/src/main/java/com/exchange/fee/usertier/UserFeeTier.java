@@ -18,14 +18,6 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * A master's current tier for one product. A projection of {@link UserDailyVolume}, recomputed
- * daily by spot-settlement and rebuildable from it at any time (docs/reference/fee-tiers.md).
- *
- * <p>It exists so the order path is one indexed read rather than an aggregate. The window
- * is a trailing 30 days that slides daily — not a calendar month. Only a master has a row: a
- * sub pays its master's rate, and its volume counts towards it.
- */
 @Entity
 @Table(name = "fee_user_tiers")
 @Getter
@@ -46,7 +38,6 @@ public class UserFeeTier {
     @Column(nullable = false)
     private int tierLevel;
 
-    /** What the level was based on — so support can answer "why am I still VIP 1". */
     @Column(name = "volume_30d", nullable = false)
     private long volume30d;
 

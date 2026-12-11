@@ -12,7 +12,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-/** A lead order is followed to its close and copied once, whatever is delivered twice on the way. */
 class LeadOrderServiceTest {
 
     private static final long ONE = 100_000_000L;
@@ -21,7 +20,6 @@ class LeadOrderServiceTest {
     private final CopyService copies = Mockito.mock(CopyService.class);
     private final LeadOrderService service = new LeadOrderService(leadOrders, copies);
 
-    // Half the leader's USDT, for 5 at 100.
     private final CopyLeadOrder buy = new CopyLeadOrder(Ulid.randomUuid(), Ulid.randomUuid(), 10L, Side.BUY,
             CopyLeadOrder.WHOLE / 2, 500 * ONE, 5 * ONE);
 
@@ -39,7 +37,6 @@ class LeadOrderServiceTest {
     @Test
     @DisplayName("an order that fills in several trades is copied at the last one, with everything that filled")
     void copiedWhenWhatFilledCoversTheOrder() {
-        // The engine stamps each of a taker's trades FILLED; only the amounts say which is the last.
         service.traded(buy, 7, 2 * ONE, 200 * ONE);
         service.traded(buy, 8, 2 * ONE, 200 * ONE);
         Mockito.verifyNoInteractions(copies);
@@ -83,7 +80,7 @@ class LeadOrderServiceTest {
     @Test
     @DisplayName("a copier that stopped between counting the last trade and copying copies when the trade comes again")
     void resumesAfterStoppingHalfway() {
-        buy.addFill(7, 5 * ONE, 500 * ONE);   // counted, then the copier died
+        buy.addFill(7, 5 * ONE, 500 * ONE);
 
         service.traded(buy, 7, 5 * ONE, 500 * ONE);
 
@@ -106,7 +103,6 @@ class LeadOrderServiceTest {
     @Test
     @DisplayName("an amend the engine took moves the fraction with the order's size, and the same answer twice moves it once")
     void amendRescales() {
-        // Half the leader's USDT bought 5 at 100. Amended to 7.5 at 100: three quarters.
         OrderAmended bigger = OrderAmended.newBuilder().setNewPrice(100 * ONE).setNewQuantity(75 * ONE / 10).build();
         service.amended(buy, bigger);
         service.amended(buy, bigger);

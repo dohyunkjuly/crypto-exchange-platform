@@ -1,6 +1,5 @@
 import { LocaleLink } from "@/lib/i18n/LocaleLink";
 
-/** "‹ Security" above a sub-page's title. */
 export function BackLink({ href, label }: { href: string; label: string }) {
   return (
     <LocaleLink href={href} className="flex w-fit items-center gap-1 text-base text-muted hover:text-text">

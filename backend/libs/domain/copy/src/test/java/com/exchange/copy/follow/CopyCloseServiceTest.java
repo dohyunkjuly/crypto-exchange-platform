@@ -50,7 +50,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
-/** A copy account is sold, then emptied -- and emptied only once it has settled. */
 class CopyCloseServiceTest {
 
     private static final long ONE = 100_000_000L;
@@ -77,7 +76,6 @@ class CopyCloseServiceTest {
     private final UUID followId = Ulid.randomUuid();
     private final CopyFollow follow = new CopyFollow(followId, Ulid.randomUuid(), FOLLOWER, ACCOUNT,
             CopyMode.FIXED_RATIO, null, 1000);
-    // Step 0.001, minimum 0.001.
     private final SpotSymbol btcUsdt = market(10L, "BTCUSDT", BTC);
     private final SpotSymbol dustUsdt = market(11L, "DUSTUSDT", DUST);
 
@@ -100,7 +98,6 @@ class CopyCloseServiceTest {
     @DisplayName("closing sells each holding at market on the market's step, and leaves USDT and dust alone")
     void sellsWhatIsWorthSelling() {
         Mockito.when(follows.startClosing(followId, CloseReason.FAILURES)).thenReturn(1);
-        // 0.12345 BTC goes as 0.123; 3 DUST is worth 3 USDT, under the 10 threshold.
         holds(balance(USDT, 400 * ONE, 0), balance(BTC, 12_345_000L, 0), balance(DUST, 3 * ONE, 0));
         placing(Ulid.randomUuid());
 
@@ -185,7 +182,6 @@ class CopyCloseServiceTest {
         Mockito.verify(transfers, Mockito.never()).transfer(any(), any(), any(), eq(BTC), anyLong(), any());
         assertThat(follow.getStatus()).isEqualTo(FollowStatus.CLOSED);
         assertThat(follow.getClosedAt()).isNotNull();
-        // The leader's share of the last profit leaves before the rest goes back, in this transaction.
         Mockito.inOrder(shares, transfers).verify(shares).settle(followId, ShareTrigger.CLOSE, null);
         Mockito.inOrder(shares, transfers).verify(transfers).transfer(any(), eq(ACCOUNT), eq(FOLLOWER), eq(USDT), anyLong(), any());
     }
@@ -216,7 +212,6 @@ class CopyCloseServiceTest {
         Mockito.when(trades.lastBefore(eq(market.getId()), any())).thenReturn(Optional.of(last));
     }
 
-    /** The order path, run as it runs: the record is written inside it. */
     @SuppressWarnings("unchecked")
     private void placing(UUID orderId) {
         Mockito.when(orderService.placeCopyOrder(any(), any(), any(), any(), any(), any(), any(), any(), any()))

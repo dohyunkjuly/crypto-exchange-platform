@@ -7,11 +7,6 @@ import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
-/**
- * Bucketing is the one piece of arithmetic here that everything else trusts blindly -- a
- * candle in the wrong bucket is a wrong chart with no error anywhere -- so the boundaries
- * are pinned explicitly rather than assumed.
- */
 class CandleIntervalTest {
 
     @Test
@@ -20,7 +15,6 @@ class CandleIntervalTest {
         assertThat(CandleInterval.ONE_MONTH.bucketStart(at)).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
         assertThat(CandleInterval.ONE_MONTH.next(Instant.parse("2026-02-01T00:00:00Z"))).isEqualTo(Instant.parse("2026-03-01T00:00:00Z"));
         assertThat(CandleInterval.ONE_MONTH.previous(Instant.parse("2026-03-01T00:00:00Z"))).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
-        // Fixed-length intervals step by their length.
         assertThat(CandleInterval.EIGHT_HOURS.next(Instant.parse("2026-02-17T08:00:00Z"))).isEqualTo(Instant.parse("2026-02-17T16:00:00Z"));
         assertThat(CandleInterval.THIRTY_MINUTES.bucketStart(at)).isEqualTo(Instant.parse("2026-02-17T13:30:00Z"));
     }
@@ -53,8 +47,6 @@ class CandleIntervalTest {
 
     @Test
     void bucketsBeforeTheEpochStillFloorDownwards() {
-        // Math.floorDiv, not integer division, is what makes this true -- plain division
-        // truncates toward zero and would round a pre-epoch time UP into the next bucket.
         Instant beforeEpoch = Instant.parse("1969-12-31T23:59:30Z");
 
         assertThat(CandleInterval.ONE_MINUTE.bucketStart(beforeEpoch))

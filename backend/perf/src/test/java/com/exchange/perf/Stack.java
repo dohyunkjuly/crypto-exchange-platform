@@ -25,12 +25,6 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Assumptions;
 
-/**
- * The running compose stack as a customer, a bot and a reader see it: web-bff on 8081 with a
- * cookie session, spot-open-api on 8080 with a signed key, their sockets, and MySQL on 3308.
- * Accounts come from web-bff's dev endpoint (the {@code dev} profile the local stack runs),
- * each verified, keyed and funded; nothing here needs a browser.
- */
 final class Stack {
 
     static final String BFF = System.getenv().getOrDefault("PERF_BFF", "http://127.0.0.1:8081");
@@ -41,7 +35,6 @@ final class Stack {
     static final ObjectMapper JSON = new ObjectMapper();
     static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
-    /** One dev account: the only copy of its API secret and TOTP seed. */
     record Account(String email, String password, long userId, String apiKey, String apiSecret, String totpSecret) {
     }
 
@@ -57,12 +50,6 @@ final class Stack {
 
     static final String KAFKA = System.getenv().getOrDefault("PERF_KAFKA_BOOTSTRAP", "localhost:9092");
 
-    /**
-     * Waits until settlement and market-data have read the event log to its end. An engine
-     * benchmark leaves a million events behind it, and a fill timed while they are still being
-     * chewed through measures the backlog, not the system. Up to ten minutes, then it gives up
-     * and says so.
-     */
     static void awaitDrained() throws Exception {
         try (org.apache.kafka.clients.admin.AdminClient admin = org.apache.kafka.clients.admin.AdminClient.create(
                 Map.of(org.apache.kafka.clients.admin.AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA))) {
@@ -99,9 +86,6 @@ final class Stack {
         }
     }
 
-    // ------------------------------------------------------------------ accounts
-
-    /** Funded with {@code fund} of every asset; the dev endpoint is the faucet. */
     static List<Account> accounts(int count, String label, String fund) throws Exception {
         JsonNode body = post(BFF + "/dev/accounts", Map.of("count", count, "label", label, "fund", fund), null).get("data");
         if (body == null) throw new IllegalStateException("dev endpoint absent: the stack is not running the dev profile");
@@ -111,15 +95,11 @@ final class Stack {
             out.add(new Account(a.get("email").asText(), password, a.get("userId").asLong(),
                     a.get("apiKey").asText(), a.get("apiSecret").asText(), a.get("totpSecret").asText()));
         }
-        // The dev endpoint spends two codes making an account -- this step's to confirm the
-        // authenticator, the next step's to mint the key -- and a code is single-use, so the
-        // first login that is not a replay is two steps away.
         long now = System.currentTimeMillis();
         Thread.sleep((now / 30_000 + 2) * 30_000 - now + 500);
         return out;
     }
 
-    /** The session cookie after password and TOTP, as the browser would hold it. */
     static String login(Account a) throws Exception {
         HttpResponse<String> first = send(json("POST", BFF + "/bff/auth/login", Map.of("email", a.email(), "password", a.password()), null));
         JsonNode data = JSON.readTree(first.body()).get("data");
@@ -131,8 +111,6 @@ final class Stack {
                 .map(c -> c.substring(0, c.indexOf(';')))
                 .findFirst().orElseThrow(() -> new IllegalStateException("no session cookie: " + second.body()));
     }
-
-    // ------------------------------------------------------------------ web-bff
 
     static JsonNode post(String url, Object body, String cookie) throws Exception {
         return JSON.readTree(send(json("POST", url, body, cookie)).body());
@@ -152,9 +130,6 @@ final class Stack {
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
-    // ------------------------------------------------------------------ open API
-
-    /** A signed request: {@code HMAC-SHA256(secret, timestamp + method + path + body)}. */
     static HttpRequest signed(Account a, String method, String pathWithQuery, Object body) throws Exception {
         String raw = body == null ? "" : JSON.writeValueAsString(body);
         String ts = String.valueOf(System.currentTimeMillis());
@@ -175,7 +150,6 @@ final class Stack {
         return HexFormat.of().formatHex(mac.doFinal(canonical.getBytes(StandardCharsets.UTF_8)));
     }
 
-    /** The limits this API advertises on {@code GET /v1/markets/info}, by type and window. */
     static int advertisedLimit(String type, String window) throws Exception {
         JsonNode info = JSON.readTree(send(HttpRequest.newBuilder(URI.create(API + "/v1/markets/info")).GET().build()).body());
         for (JsonNode l : info.get("data").get("rateLimits")) {
@@ -184,11 +158,6 @@ final class Stack {
         throw new IllegalStateException("no advertised limit " + type + "/" + window);
     }
 
-    /**
-     * {@code total} resting orders spread over the keys, each key paced under the order limit
-     * the API advertises, so the book is built without a single 429. Returns the round-trip
-     * time of every placement, which is what the API benchmark reports.
-     */
     static List<Long> placeMany(List<Account> keys, String side, String price, String quantity, int total) throws Exception {
         long pauseMs = Math.max(0, 10_000 / Math.max(1, advertisedLimit("ORDERS", "10s")) + 1);
         List<Long> times = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -216,9 +185,6 @@ final class Stack {
         return Map.of("symbol", SYMBOL, "side", side, "orderType", "LIMIT", "timeInForce", "GTC", "price", price, "quantity", quantity);
     }
 
-    // ------------------------------------------------------------------ sockets
-
-    /** A socket that hands every text frame to {@code onFrame}; {@code cookie} may be null. */
     static WebSocket socket(String url, String cookie, Consumer<String> onFrame) throws Exception {
         WebSocket.Builder b = HTTP.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10));
         if (cookie != null) b.header("cookie", cookie);
@@ -242,8 +208,7 @@ final class Stack {
         return http.replaceFirst("^http", "ws");
     }
 
-    /** The last trade price. Benchmarks trade at it, never away from it: a trade away from the
-     *  market becomes the last price, and the next run would compound that. */
+    /** Trade at the last price, never away from it: a trade away becomes the last price, and the next run compounds it. */
     static double lastPrice() throws Exception {
         JsonNode t = JSON.readTree(send(HttpRequest.newBuilder(URI.create(API + "/v1/markets/" + SYMBOL + "/ticker")).GET().build()).body());
         return t.get("data").get("lastPrice").asDouble();

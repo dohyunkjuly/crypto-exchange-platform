@@ -6,11 +6,6 @@ import { AdminApiError, api } from "./api";
 
 export type Admin = { id: number; email: string; role: "VIEWER" | "OPERATOR" | "SUPERADMIN" };
 
-/**
- * Who is logged in, asked of admin-bff on every page: a cookie being present proves nothing,
- * only admin-bff can tell (docs/reference/frontend-session.md). A 401, including the
- * half-logged-in PENDING session, sends the admin to the login.
- */
 export function useAdmin(): Admin | null {
   const router = useRouter();
   const [admin, setAdmin] = useState<Admin | null>(null);

@@ -17,11 +17,6 @@ import { useRouter } from "next/navigation";
 import { BackLink } from "@/features/my/shared/BackLink";
 import { createLeadApiKey, fetchLeadApiKeys, revokeLeadApiKey } from "./api";
 
-/**
- * The lead account's API keys. Made and deleted by its owner, behind the owner's authenticator
- * code, since a lead account never signs in; never withdrawing, and never edited -- a key that
- * needs other rights is deleted and made again, as for a sub-account.
- */
 export function LeadKeys() {
   const t = useT();
   const describe = useDescribe();
@@ -32,7 +27,6 @@ export function LeadKeys() {
   const [confirming, setConfirming] = useState<string | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["copy-lead", "api-keys"] });
   const revoke = useMutation({ mutationFn: revokeLeadApiKey, onSettled: () => { setConfirming(null); refresh(); } });
-  // Deleting is the server's revoke: the row stays for the audit trail and simply leaves this list.
   const listed = (keys.data ?? []).filter((k) => keyStatus(k, now) !== "revoked");
 
   return (
@@ -40,7 +34,6 @@ export function LeadKeys() {
       {blockers && blockers.length > 0 && <Requirements blockers={blockers} />}
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-base font-semibold">{t("menu.api")}</h2>
-        {/* Its own page, as the account's keys have: a form that unfolds above a list is neither. */}
         {blockers && blockers.length === 0 && (
           <LocaleLink href="/copy/lead/keys/create" className="inline-flex h-10 items-center rounded-lg border border-border px-4 text-base font-medium hover:border-border-strong">
             + {t("apiKeys.create")}
@@ -60,7 +53,6 @@ export function LeadKeys() {
   );
 }
 
-/** Making a key for the lead account on its own page, as the account's keys are made: the form, the code, the secret once. */
 export function LeadKeyCreate() {
   const t = useT();
   const locale = useLocale();
@@ -77,7 +69,6 @@ export function LeadKeyCreate() {
         : blockers.length > 0 ? <Requirements blockers={blockers} />
           : <CreateForm withdrawable={false} create={createLeadApiKey} onCancel={back}
                         onCreated={(key) => { setCreated(key); queryClient.invalidateQueries({ queryKey: ["copy-lead", "api-keys"] }); }} />}
-      {/* The secret is shown this once, whichever way the modal goes. */}
       {created && <CreatedKey created={created} onDone={back} />}
     </div>
   );

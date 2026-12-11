@@ -30,12 +30,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
-/**
- * The order budget end to end with the ten-second window set to one: the first placement is
- * accepted, the second refused with 3001 and a Retry-After, and a cancel still goes through.
- * Per key, with a freshly minted key, so other suites' traffic in the same Redis cannot bleed in
- * -- the reason the per-IP weight budget is only asserted through its header, in MarketsIT.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=" + OrderBudgetIT.ENCRYPTION_KEY,
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",

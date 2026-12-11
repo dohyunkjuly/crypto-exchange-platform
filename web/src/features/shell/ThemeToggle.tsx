@@ -7,8 +7,6 @@ type Theme = "dark" | "light";
 const KEY = "theme";
 const EVENT = "themechange";
 
-/** The <html> attribute is the source of truth -- the boot script in layout.tsx sets it before
- *  paint, and the tokens key on it -- so this reads it rather than keeping a copy. */
 function read(): Theme {
   return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
@@ -27,7 +25,6 @@ export function setTheme(next: Theme) {
 
 export function ThemeToggle() {
   const t = useT();
-  // null on the server: it cannot know the viewer's choice, and guessing is a hydration mismatch.
   const theme = useSyncExternalStore(subscribe, read, () => null);
   const light = theme === "light";
 

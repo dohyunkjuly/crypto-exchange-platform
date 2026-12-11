@@ -12,7 +12,6 @@ import { fetchCopySettings, saveCopySettings, type CopySettings, type CopySettin
 const load = () => fetchCopySettings();
 
 type Key = keyof CopySettingsBody;
-/** Every setting, in the order the page and the form show them. `kind` is how it is typed and read. */
 const FIELDS: { key: Key; label: string; kind: "bps" | "count" | "amount" }[] = [
   { key: "profitShareBps", label: "Leader's share of a follower's profit, for anyone who follows from now on", kind: "bps" },
   { key: "failureLimit", label: "Failed copies in a row that close a copy account", kind: "count" },
@@ -25,14 +24,9 @@ const FIELDS: { key: Key; label: string; kind: "bps" | "count" | "amount" }[] = 
   { key: "closeSellThreshold", label: "On closing, a holding worth less is returned unsold (USDT)", kind: "amount" },
 ];
 
-/**
- * What every copy is sized and judged by. How far a copied buy may pay is each follower's own
- * choice, not a setting here. A change applies from the next copy, and takes a fresh code.
- */
 export function Settings() {
   const admin = useAdmin();
   const { data: loaded, error } = useLoad(load, "");
-  // A write answers with the row as it now is, so that is what is shown from then on.
   const [saved, setSaved] = useState<CopySettings | null>(null);
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -74,7 +68,6 @@ export function Settings() {
 const whole = (v: string) => /^\d+$/.test(v.trim());
 const decimal = (v: string) => /^\d+(\.\d{1,8})?$/.test(v.trim());
 
-/** The whole row in one form, then the code: the page saves every setting together. */
 function SettingsDialog({ settings, onClose, onDone }: { settings: CopySettings; onClose: () => void; onDone: (now: CopySettings) => void }) {
   const [form, setForm] = useState(() => Object.fromEntries(FIELDS.map((f) => [f.key, String(settings[f.key])])) as Record<Key, string>);
   const [code, setCode] = useState("");

@@ -1,6 +1,5 @@
 package com.exchange.spot.limit.override;
 
-import com.exchange.spot.limit.exchange.SpotExchangeOrderLimits;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -16,13 +15,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * A negotiated cap that beats {@link SpotExchangeOrderLimits} for one user. No row means the
- * user is bound by the exchange-wide default, which is what almost everyone is.
- *
- * <p>Either field may be overridden alone -- {@code null} means "inherit the exchange
- * default for this field," not zero.
- */
 @Entity
 @Table(name = "spot_user_order_limit_overrides")
 @Getter
@@ -46,10 +38,8 @@ public class SpotUserOrderLimitOverride {
     @Column(length = 255)
     private String reason;
 
-    /** The admin who approved it. Order limit overrides are what an auditor asks about first. */
     private Long grantedBy;
 
-    /** Negotiated caps expire so they get renegotiated rather than forgotten. */
     private Instant expiresAt;
 
     @Generated(event = EventType.INSERT)

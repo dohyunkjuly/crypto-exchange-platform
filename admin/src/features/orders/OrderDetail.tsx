@@ -10,7 +10,6 @@ import { fetchOrder } from "./api";
 import { OrderStatusPill } from "./OrderStatusPill";
 import { Side, size, typeName } from "./OrdersTable";
 
-/** One order and every fill it took part in, from its own side: its fee, and whether it made or took. */
 export function OrderDetail({ id }: { id: string }) {
   const { data, error } = useLoad(fetchOrder, id);
 

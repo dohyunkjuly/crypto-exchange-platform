@@ -3,10 +3,6 @@
 import { useEffect, useId } from "react";
 import { useT } from "@/lib/i18n";
 
-/**
- * A small pop-up: a floating surface over a dimmed page (docs/STYLE.md "Surfaces").
- * Escape and a click outside both close it; focus starts wherever a child asks for autoFocus.
- */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const t = useT();
   const id = useId();

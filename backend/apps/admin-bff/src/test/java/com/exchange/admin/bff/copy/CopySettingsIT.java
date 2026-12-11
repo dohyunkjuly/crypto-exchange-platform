@@ -31,12 +31,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * Copy trading's settings, over HTTP (docs/reference/copy-trading.md): every change needs a
- * fresh code and is audited with the row as it was and as it became.
- *
- * <p>The settings are one row the whole exchange shares, so each test puts it back as it found it.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
                 "EXCHANGE_NAME=Example Exchange"})
@@ -129,7 +123,6 @@ class CopySettingsIT {
         String cookie = login.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
         String uri = call(cookie, HttpMethod.POST, "/admin/auth/totp/enrol", Map.of(), null).getBody().get("data").get("provisioningUri").asText();
         secret = uri.replaceAll(".*secret=([A-Z2-7]+).*", "$1");
-        // One step back for the login, so a test has the current step and the next for two writes.
         call(cookie, HttpMethod.POST, "/admin/auth/totp/verify", Map.of("code", Totp.codeAt(secret, Instant.now().minusSeconds(30))), null);
         return cookie;
     }

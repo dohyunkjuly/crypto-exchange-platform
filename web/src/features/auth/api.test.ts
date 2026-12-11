@@ -7,11 +7,6 @@ const { login, register, signInWithGoogle } = await import("./api");
 
 beforeEach(() => api.mockReset());
 
-/**
- * The only logic in this module is turning login's two-shaped response into something a caller
- * cannot misread. Treating an MFA challenge as a signed-in session is how 2FA gets bypassed, so
- * these are the cases that matter rather than the request shapes.
- */
 describe("login outcome", () => {
   it("reports a signed-in user when no factor is required", async () => {
     const user = { id: 1, email: "a@b.c", name: null, emailVerified: true, status: "ACTIVE" };
@@ -28,7 +23,6 @@ describe("login outcome", () => {
     const outcome = await login("a@b.c", "correct-horse-battery");
 
     expect(outcome.mfaRequired).toBe(true);
-    // The whole point: nothing on this branch can be mistaken for an authenticated session.
     expect(outcome).not.toHaveProperty("user");
     expect(outcome).toEqual({ mfaRequired: true, challengeToken: "tok" });
   });
@@ -46,8 +40,6 @@ describe("login outcome", () => {
   });
 
   it("applies the same reading to Google sign-in", async () => {
-    // Google proving who someone is does not prove they hold the second factor, so this endpoint
-    // can challenge too -- and must be read the same way.
     api.mockResolvedValue({ mfaRequired: true, challengeToken: "tok", user: null });
 
     expect(await signInWithGoogle("id-token")).toEqual({
@@ -63,7 +55,6 @@ describe("register", () => {
 
     await register("a@b.c", "correct-horse-battery", "   ");
 
-    // The column is nullable; "" would render later as a user whose name is nothing.
     expect(api).toHaveBeenCalledWith("/bff/auth/register", {
       method: "POST",
       body: { email: "a@b.c", password: "correct-horse-battery", name: null },

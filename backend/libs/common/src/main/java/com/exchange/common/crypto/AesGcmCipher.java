@@ -7,15 +7,6 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/**
- * AES-256-GCM, for a secret that must be recovered rather than compared -- an API key's
- * HMAC secret, a TOTP seed. Not for anything only ever compared: a password gets bcrypt, a
- * session token gets a plain SHA-256 hash.
- *
- * <p>Framework-free like the rest of this module -- the key is handed in by the caller,
- * however they read it (an env var, a KMS call); this class knows nothing about Spring or
- * where key material comes from.
- */
 public final class AesGcmCipher {
 
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
@@ -32,8 +23,7 @@ public final class AesGcmCipher {
         this.key = new SecretKeySpec(key, "AES");
     }
 
-    /** IV prepended to the ciphertext -- it isn't secret, and this is the only place it
-     *  needs to travel alongside the data it was used with. */
+    /** The IV is prepended to the ciphertext: it is not secret and must travel with the data. */
     public byte[] encrypt(byte[] plaintext) {
         try {
             byte[] iv = new byte[GCM_IV_BYTES];
@@ -50,8 +40,6 @@ public final class AesGcmCipher {
         }
     }
 
-    /** @throws IllegalStateException the ciphertext was tampered with, truncated, or
-     *          encrypted under a different key -- GCM's tag check fails closed */
     public byte[] decrypt(byte[] stored) {
         try {
             byte[] iv = Arrays.copyOfRange(stored, 0, GCM_IV_BYTES);

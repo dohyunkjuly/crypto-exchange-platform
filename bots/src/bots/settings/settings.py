@@ -1,12 +1,3 @@
-"""Settings: `config/bots.toml` for what a deployment decides, the environment to override it.
-
-An environment variable wins over the file, so one machine changes a URL without editing
-anything: `BOTS_SPOT_API_URL` overrides `[spot] api_url`.
-
-Money in the file is quoted. A bare TOML number would be a float before this module ever read
-it, and money is never a float here (AGENTS.md).
-"""
-
 import json
 import os
 import re
@@ -19,7 +10,6 @@ from ..entities.account import Account
 
 __all__ = ["Env", "Settings", "BOTS_DIR", "DEFAULT_CONFIG"]
 
-# bots/, wherever the process was started from.
 BOTS_DIR = Path(__file__).resolve().parents[3]
 DEFAULT_CONFIG = BOTS_DIR / "config" / "bots.toml"
 
@@ -58,16 +48,10 @@ class Settings:
     feed_rest_url: str
     feed_stream_url: str
     accounts_file: Path
-    # One table per controller, as its *_main reads it: [trade_replay], ...
     controllers: dict[str, dict[str, Any]] = field(default_factory=dict)
-    # The `[accounts]` table: where the file is, and what `bots` creates when asked for accounts.
     accounts: dict[str, Any] = field(default_factory=dict)
-    # The file this was read from, so a changed value goes back to the same one.
     config_file: Path = DEFAULT_CONFIG
 
-    # How many accounts one market of a controller trades with, where that is not one. What the
-    # controller is, not something to configure: the trade simulator has one account keeping
-    # the bids and one keeping the asks, and no use for a third.
     ACCOUNTS_PER_SYMBOL: ClassVar[dict[str, int]] = {"trade_replay": 2}
 
     @classmethod
@@ -96,13 +80,7 @@ class Settings:
         )
 
     def write(self, table: str, key: str, value: str | int | bool | list[str]) -> "Settings":
-        """Changes one value in the config file and reads the file again.
-
-        Only that line is touched: the file is written by hand, and its comments are why each
-        value is what it is. `tomllib` reads and does not write, so the line is found by its
-        table and key -- which is enough for this file, where every value sits on one line.
-        """
-        written = json.dumps(value)     # a TOML string, integer, boolean and list of strings are JSON's
+        written = json.dumps(value)
         lines = self.config_file.read_text().splitlines()
         inside, header = False, None
         for i, line in enumerate(lines):
@@ -121,24 +99,9 @@ class Settings:
         return Settings.load(self.config_file)
 
     def controller(self, name: str) -> dict[str, Any]:
-        """The `[name]` table, or empty: a controller with no settings runs on its defaults."""
         return self.controllers.get(name, {})
 
     def accounts_for(self, controller: str, symbols: list[str]) -> dict[str, list[Account]]:
-        """The accounts each of `symbols` trades with, none of them given to another controller.
-
-        Two controllers on one account AND one market would keep wiping each other's orders:
-        each cancels what its account has open in its market, on the way in and on the way out.
-        So accounts are handed out in blocks, in the order the controllers appear in the
-        config, and the same controller gets the same accounts on every run. A block is either:
-
-        * so many accounts per symbol the table lists: one, unless ACCOUNTS_PER_SYMBOL says
-          otherwise. A symbol gets the accounts at its position in that list, so running one
-          market alone still uses that market's own.
-        * `accounts = N` -- one pool of N that every symbol of the controller shares. Safe,
-          because the cancelling is per market, and needed by anything that trades with itself:
-          a trade has a buyer and a seller, and the exchange refuses one user on both sides.
-        """
         first = 0
         for name, table in self.controllers.items():
             if name == controller:
@@ -161,8 +124,6 @@ class Settings:
             return {symbol: block[i * each:(i + 1) * each] for i, symbol in enumerate(symbols)}
         unknown = [symbol for symbol in symbols if symbol not in listed]
         if unknown:
-            # The accounts after this block belong to the next controller, so a market gets an
-            # account by being listed, never by being asked for.
             raise ValueError(f"[{controller}] does not list {', '.join(unknown)}: add to its symbols "
                              "in the config")
         return {symbol: block[listed.index(symbol) * each:(listed.index(symbol) + 1) * each]
@@ -170,6 +131,5 @@ class Settings:
 
     @classmethod
     def _block(cls, controller: str, table: dict[str, Any]) -> int:
-        """How many accounts a controller's table takes: its pool, or so many per symbol it lists."""
         return int(table.get("accounts")
                    or len(table.get("symbols", [])) * cls.ACCOUNTS_PER_SYMBOL.get(controller, 1))

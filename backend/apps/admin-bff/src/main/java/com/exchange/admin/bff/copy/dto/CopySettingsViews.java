@@ -6,7 +6,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import java.time.Instant;
 
-/** The copy settings page's shapes. Amounts are in the copy asset, as decimal strings. */
 public final class CopySettingsViews {
 
     private static final String AMOUNT = "\\d{1,12}(\\.\\d{1,8})?";
@@ -20,7 +19,6 @@ public final class CopySettingsViews {
                            Instant updatedAt) {
     }
 
-    /** Every setting, as the form holds them: the page saves the whole row, not a field. */
     public record SettingsBody(@Min(0) @Max(10_000) int profitShareBps,
                                @Min(1) @Max(1_000) int failureLimit, @Min(1) @Max(1_000_000) int maxFollowersPerLeader,
                                @Min(1) @Max(1_000) int maxCopiesPerUser,

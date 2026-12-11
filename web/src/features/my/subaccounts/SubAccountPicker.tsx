@@ -7,14 +7,6 @@ import { useT } from "@/lib/i18n";
 import { fetchSubAccounts, type SubAccount } from "../shared/api";
 import { SelectFilter } from "../shared/filters";
 
-/**
- * Which sub a section is about, kept in the URL (`?sub=`) so it survives a switch between
- * sections and a reload. With none chosen, the first.
- *
- * With none to choose, the section is still rendered, passed `null`: an account with no subs
- * yet should see the screen it is about to use, not a page that is only a sentence. The empty
- * picker is what says so -- the table below it is already empty, and saying it twice is noise.
- */
 export function SubAccountPicker({ title, children }: {
   title: string; children: (sub: SubAccount | null, all: SubAccount[]) => React.ReactNode;
 }) {
@@ -34,7 +26,6 @@ export function SubAccountPicker({ title, children }: {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-xl font-semibold">{title}</h1>
-        {/* Greyed rather than gone, so the screen keeps its shape while there is nothing to pick. */}
         <SelectFilter label={t("subAccounts.pick")} value={chosen ? String(chosen.id) : ""} disabled={!chosen}
                       onChange={(v) => router.replace(`${pathname}?sub=${v}`)}
                       options={chosen

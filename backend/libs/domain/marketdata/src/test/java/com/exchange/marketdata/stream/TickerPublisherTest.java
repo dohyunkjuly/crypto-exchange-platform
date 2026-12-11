@@ -17,13 +17,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/**
- * What the ticker publisher pushes, and what it declines to.
- *
- * <p>The cache is mocked, which is the whole point of the design under test: this publisher
- * must never reach past it to {@code TickerService}, because the REST side already pays for
- * the computation and doing it per watched symbol per tick would undo that.
- */
 @ExtendWith(MockitoExtension.class)
 class TickerPublisherTest {
 
@@ -58,8 +51,6 @@ class TickerPublisherTest {
         verify(sockets, times(2)).broadcast(any(), any());
     }
 
-    /** A market with no trades in a refresh produces an identical view, and resending it is
-     *  bytes for no information. */
     @Test
     void anUnchangedSummaryIsNotResent() {
         when(sockets.watched(TickerChannel.NAME))
@@ -74,11 +65,6 @@ class TickerPublisherTest {
         verify(sockets, times(1)).broadcast(any(), any());
     }
 
-    /**
-     * The comparison must cover the whole view, not just the price. A trade at an unchanged
-     * price still moves volume -- common on a thin market -- and comparing only {@code
-     * lastPrice} would silently stop updating the header for exactly those markets.
-     */
     @Test
     void volumeMovingAtAnUnchangedPriceStillPublishes() {
         when(sockets.watched(TickerChannel.NAME))
@@ -93,7 +79,6 @@ class TickerPublisherTest {
         verify(sockets, times(2)).broadcast(any(), any());
     }
 
-    /** Nobody watching means no work: not a computation whose result is thrown away. */
     @Test
     void nothingWatchedIsNoWork() {
         when(sockets.watched(TickerChannel.NAME)).thenReturn(Set.of());
@@ -104,8 +89,6 @@ class TickerPublisherTest {
         verify(cache, never()).of(any());
     }
 
-    /** A subscriber gets the summary at subscribe time rather than waiting for the next
-     *  trade -- on a quiet market that is minutes of an empty header. */
     @Test
     void subscribingYieldsTheCurrentSummaryImmediately() {
         when(cache.of(SYMBOL)).thenReturn(Optional.of(ticker(105, 10)));

@@ -41,13 +41,13 @@ describe("KYC review", () => {
     await u.click(within(row).getByRole("button", { name: "Approve" }));
     const dialog = screen.getByRole("dialog");
     const approve = within(dialog).getByRole("button", { name: "Approve" });
-    expect(approve).toBeDisabled();                       // no code yet
+    expect(approve).toBeDisabled();
     await u.type(within(dialog).getByLabelText("Authenticator code"), "123456");
     await u.click(approve);
 
     expect(api.approveKyc).toHaveBeenCalledWith(7, "BASIC", expect.any(String), "123456");
     expect(await screen.findByRole("status")).toHaveTextContent("approved to BASIC");
-    expect(api.fetchQueue).toHaveBeenCalledTimes(2);      // the queue is re-read, not assumed
+    expect(api.fetchQueue).toHaveBeenCalledTimes(2);
   });
 
   it("a rejection needs a reason the customer will read, and the code", async () => {
@@ -58,7 +58,7 @@ describe("KYC review", () => {
     await u.click(within((await screen.findByText("ann@x.dev")).closest("tr")!).getByRole("button", { name: "Reject" }));
     const dialog = screen.getByRole("dialog");
     await u.type(within(dialog).getByLabelText("Authenticator code"), "654321");
-    expect(within(dialog).getByRole("button", { name: "Reject" })).toBeDisabled();   // code alone is not enough
+    expect(within(dialog).getByRole("button", { name: "Reject" })).toBeDisabled();
     await u.type(within(dialog).getByLabelText(/Reason/), "Name does not match");
     await u.click(within(dialog).getByRole("button", { name: "Reject" }));
 

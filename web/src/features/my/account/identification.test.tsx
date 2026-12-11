@@ -8,7 +8,6 @@ describe("canSubmit", () => {
   it("offers the form only before a submission and after a rejection", () => {
     expect(canSubmit(kyc("NOT_STARTED"))).toBe(true);
     expect(canSubmit(kyc("REJECTED"))).toBe(true);
-    // Resubmitting an approved profile would drop it to PENDING and revoke trading (2016).
     for (const s of ["PENDING", "IN_REVIEW", "APPROVED"]) expect(canSubmit(kyc(s)), s).toBe(false);
   });
 });

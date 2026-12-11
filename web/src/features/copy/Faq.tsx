@@ -6,11 +6,6 @@ import type { Terms } from "./api";
 
 const QUESTIONS = ["what", "sizing", "failures", "lead", "share", "figures"] as const;
 
-/**
- * The one explainer the product has besides the home page's, and it lives here because this
- * is the page a customer reads before putting money behind someone else's trades. The numbers
- * in it are the terms staff set, never typed into the text.
- */
 export function Faq({ terms }: { terms: Terms }) {
   const t = useT();
   const vars = {

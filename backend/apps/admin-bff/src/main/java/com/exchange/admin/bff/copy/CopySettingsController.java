@@ -15,11 +15,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * What staff set for copy trading. Every write here moves money or a price -- the leader's
- * share, how far a copied buy may pay, what closes an account -- so each is an OPERATOR's
- * with a fresh code. The work is {@link CopySettingsService}'s.
- */
 @RestController
 @RequestMapping("/admin/copy/settings")
 public class CopySettingsController {
@@ -35,7 +30,6 @@ public class CopySettingsController {
         return service.get();
     }
 
-    /** The whole row, as the form holds it. PATCH because that is the verb this app's edge lets through. */
     @PatchMapping
     @RequiresRole(AdminRole.OPERATOR)
     @RequiresStepUp

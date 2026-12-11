@@ -2,7 +2,6 @@ import { api } from "@/lib/api";
 
 export type Status = "PRE_TRADING" | "TRADING" | "HALTED" | "CANCEL_ONLY" | "POST_TRADING" | "DELISTED";
 
-/** Amounts are decimal strings; null is "no limit". */
 export type Limits = {
   minQty: string; maxQty: string; minNotional: string; maxNotional: string | null;
   marketMinQty: string | null; marketMaxQty: string | null; minQuoteQty: string | null; maxQuoteQty: string | null;
@@ -10,7 +9,6 @@ export type Limits = {
   marketOrdersEnabled: boolean; stopOrdersEnabled: boolean;
 };
 
-/** The pair, partition, tick and step are fixed at listing; only the limits change. */
 export type Market = {
   id: number; symbol: string; base: string; quote: string; status: Status; commandPartition: number;
   priceTick: string; qtyStep: string; limits: Limits; createdAt: string;

@@ -35,11 +35,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * The treasury screen's numbers, over HTTP (docs/reference/treasury.md). What it must get
- * right: the exchange's own accounts are reported apart from what customers hold, never summed
- * into it, and nothing is valued in anything.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
                 "EXCHANGE_NAME=Example Exchange"})
@@ -78,8 +73,6 @@ class TreasuryIT {
     private String email;
     private Long adminId;
     private final long customer = System.nanoTime();
-    // An asset of the test's own: USDT carries whatever a developer has traded, and a running
-    // settlement app sweeps its fees to the fee account every minute.
     private final String symbol = "TR" + customer % 1_000_000_000L;
     private Long assetId;
     private Long feeAccountId;
@@ -93,7 +86,6 @@ class TreasuryIT {
                 "SELECT id FROM user_users WHERE email = 'fees@exchange'", Long.class);
         treasuryAccountId = jdbc.queryForObject(
                 "SELECT id FROM user_users WHERE email = 'treasury@exchange'", Long.class);
-
     }
 
     @AfterEach
@@ -101,7 +93,6 @@ class TreasuryIT {
         jdbc.update("DELETE FROM admin_audit_log WHERE admin_id = ?", adminId);
         jdbc.update("DELETE FROM admin_sessions WHERE admin_id = ?", adminId);
         jdbc.update("DELETE FROM admin_users WHERE id = ?", adminId);
-        // By asset, never by account: the fee account is the real one, and its rows are not the test's.
         jdbc.update("DELETE FROM wallet_ledger_entries WHERE asset_id = ?", assetId);
         jdbc.update("DELETE FROM wallet_balances WHERE asset_id = ?", assetId);
         jdbc.update("DELETE FROM wallet_assets WHERE id = ?", assetId);
@@ -114,7 +105,6 @@ class TreasuryIT {
     @DisplayName("reports what customers hold apart from the exchange's own accounts, in coins")
     void theHouseIsNotCountedAsCustomers() {
         String session = signIn();
-        // Nobody holds it yet, so it is not on a list of what is held.
         assertThat(call(session, "/admin/treasury").getBody().get("data").get("assets"))
                 .noneMatch(line -> line.get("symbol").asText().equals(symbol));
 
@@ -124,22 +114,17 @@ class TreasuryIT {
 
         JsonNode after = lineFor(call(session, "/admin/treasury").getBody().get("data"), symbol);
 
-        // The customer's 600 is theirs; the fee account's 7 is ours, and is not added to it.
         assertThat(amount(after, "customerAvailable")).isEqualByComparingTo("500");
         assertThat(amount(after, "customerLocked")).isEqualByComparingTo("100");
         assertThat(amount(after, "customerTotal")).isEqualByComparingTo("600");
         assertThat(amount(after, "feeAccount")).isEqualByComparingTo("7");
         assertThat(after.get("holders").asLong()).as("the house is not a holder either").isEqualTo(1);
 
-        // Coins, not a valuation: nothing here converts one asset into another.
         assertThat(after.toString()).doesNotContain("value").doesNotContain("quote");
 
-        // What trading earned, read from the ledger rather than from the summaries.
         assertThat(fees(after, "today")).isEqualByComparingTo("3");
         assertThat(fees(after, "all")).isEqualByComparingTo("3");
 
-        // The asset's switches are not the treasury's to show: two of the three act on nothing
-        // until custody exists, and a control that is not a control misleads whoever reads it.
         assertThat(after.has("tradingEnabled")).isFalse();
         assertThat(after.has("depositEnabled")).isFalse();
     }
@@ -165,7 +150,6 @@ class TreasuryIT {
         assertThat(new BigDecimal(today.get("fees").asText())).isEqualByComparingTo("3");
         assertThat(days.get(0).get("fees").asText()).isNotNull();
 
-        // An asset that does not exist is this app's own code, not a 500.
         ResponseEntity<JsonNode> unknown = call(session, "/admin/treasury/revenue?asset=NOPE");
         assertThat(unknown.getStatusCode().value()).isEqualTo(404);
         assertThat(unknown.getBody().get("code").asInt()).isEqualTo(4002);
@@ -175,7 +159,6 @@ class TreasuryIT {
     @DisplayName("fees move to the treasury once, and the sweep does not sweep them into the fee account again")
     void feesMoveOnOnce() {
         fee(3_00000000L);
-        // The running settlement app sweeps every minute too; either way, it lands once.
         sweeps.sweep(feeAccountId, assetId, Instant.now());
         assertThat(held(feeAccountId)).isEqualTo(3_00000000L);
         String session = operator();
@@ -185,13 +168,11 @@ class TreasuryIT {
         assertThat(held(feeAccountId)).isZero();
         assertThat(held(treasuryAccountId)).isEqualTo(3_00000000L);
 
-        // The same request again, a double click or a retry: the same move, not a second one.
         assertThat(post(session, "/admin/treasury/fee-moves", move, code(30)).getStatusCode().value()).isEqualTo(200);
         assertThat(held(treasuryAccountId)).isEqualTo(3_00000000L);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM admin_audit_log WHERE admin_id = ? AND action = 'TREASURY_FEES_MOVED'",
                 Long.class, adminId)).isEqualTo(1L);
 
-        // The fee account is empty, but everything earned was swept: nothing to sweep again.
         assertThat(sweeps.sweep(feeAccountId, assetId, Instant.now())).isZero();
         assertThat(held(feeAccountId)).isZero();
     }
@@ -251,20 +232,18 @@ class TreasuryIT {
         assertThat(anonymous.getBody().get("code").asInt()).isEqualTo(2004);
     }
 
-    /** An OPERATOR: what moving money needs. */
     private String operator() {
         jdbc.update("UPDATE admin_users SET role = 'OPERATOR' WHERE id = ?", adminId);
         return signIn();
     }
 
-    /** A fresh code {@code seconds} from now: the login spent the step before, leaving now and the next. */
     private String code(int seconds) {
         return Totp.codeAt(secret, Instant.now().plusSeconds(seconds));
     }
 
     private void customer(String type) {
         customerEmail = "treasury-customer-" + UUID.randomUUID().toString().substring(0, 8) + "@x.dev";
-        customerId = customer + 1;   // ids are the application's, not the table's (V14)
+        customerId = customer + 1;
         jdbc.update("INSERT INTO user_users (id, email, type, status, email_verified) VALUES (?, ?, ?, 'ACTIVE', TRUE)",
                 customerId, customerEmail, type);
     }
@@ -274,7 +253,6 @@ class TreasuryIT {
                 Long.class, userId, assetId).stream().findFirst().orElse(0L);
     }
 
-    /** Password, enrol, code: a VIEWER, since reading the balance sheet needs no more. */
     private String signIn() {
         ResponseEntity<JsonNode> login = post(null, "/admin/auth/login",
                 Map.of("email", email, "password", PASSWORD));
@@ -300,7 +278,6 @@ class TreasuryIT {
                 + "VALUES (?, ?, ?, ?, 0)", userId, assetId, available, locked);
     }
 
-    /** A fee as settlement writes one: a debit on the trader, so a negative amount. */
     private void fee(long amount) {
         jdbc.update("INSERT INTO wallet_ledger_entries (id, user_id, asset_id, entry_type, amount, "
                         + "balance_after, reference_type, reference_id, idempotency_key, created_at) "

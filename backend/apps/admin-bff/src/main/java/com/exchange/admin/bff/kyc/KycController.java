@@ -20,12 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The compliance queue (docs/reference/admin.md). Approving is what opens trading, so it carries a
- * step-up code like a write that moves money: a stolen session approving a mule account is the
- * fraud KYC exists to stop. Rejecting closes trading, and takes the same code, so the two cannot
- * be told apart by cost. The work is {@link KycReviewService}'s.
- */
 @RestController
 @RequestMapping("/admin/kyc")
 public class KycController {

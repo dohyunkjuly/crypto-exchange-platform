@@ -15,7 +15,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/** One emailed code that lets someone set a new password. See V1__user.sql. */
 @Entity
 @Table(name = "user_password_reset_codes")
 @Getter
@@ -23,7 +22,6 @@ import org.hibernate.generator.EventType;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class UserPasswordResetCode {
 
-    /** Enough for a mistyped digit, far too few to search a million values. */
     public static final int MAX_ATTEMPTS = 5;
 
     @Id
@@ -63,8 +61,7 @@ public class UserPasswordResetCode {
         this.expiresAt = expiresAt;
     }
 
-    /** Unspent, unexpired, not exhausted, and issued for the address the account still
-     *  has -- otherwise whoever holds a since-replaced inbox could complete a reset. */
+    /** Issued for the address the account still has, or a since-replaced inbox could complete a reset. */
     public boolean isRedeemableFor(String currentEmail, Instant now) {
         return usedAt == null
                 && attempts < MAX_ATTEMPTS

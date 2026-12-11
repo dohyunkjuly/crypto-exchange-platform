@@ -10,13 +10,10 @@ import { scaleOf } from "@/lib/money";
 import { bidShare, cumulative, lastDirection, prependTrade, type BookRow } from "./bookMath";
 import { useMarketChannel } from "./MarketStream";
 
-/** A side of the book, snapshot and frames alike: DepthBook.TOP_LEVELS, which is what the socket sends. */
 const LEVELS = 50;
 const TAPE = 60;
 type View = "both" | "bids" | "asks";
 
-/** The middle column: the book and the tape as tabs, a grouping stepper, three view buttons.
- *  With {@code only} set the layout owns the tab (narrow screens) and the bar here is not drawn. */
 export function OrderBook({ market, only, onPickPrice, onBest }: { market: MarketSymbol; only?: "book" | "trades"; onPickPrice?: (price: string) => void; onBest?: (best: { bid: string | null; ask: string | null }) => void }) {
   const t = useT();
   const [ownTab, setTab] = useState<"book" | "trades">("book");
@@ -66,7 +63,6 @@ function useTrades(symbol: string): { trades: PublicTrade[]; error: unknown } {
   const snapshot = useQuery({ queryKey: ["trades-tape", symbol], queryFn: ({ signal }) => fetchRecentTrades(symbol, TAPE, signal), staleTime: Infinity });
   const [live, setLive] = useState<PublicTrade[]>([]);
   useMarketChannel<PublicTrade>({ channel: "trade", symbol }, (tr) => setLive((l) => prependTrade(l, tr, TAPE)));
-  // Live trades, then the snapshot's for what they do not cover; a trade in both is dropped by sequence.
   const seen = new Set(live.map((x) => x.sequence));
   const trades = [...live, ...(snapshot.data ?? []).filter((x) => !seen.has(x.sequence))].slice(0, TAPE);
   return { trades, error: snapshot.error };
@@ -85,10 +81,8 @@ function Book({ market, grouping, view, onPickPrice, onBest }: { market: MarketS
   const asks = cumulative((depth?.asks ?? []).slice(0, LEVELS)); const bids = cumulative((depth?.bids ?? []).slice(0, LEVELS));
   const last = trades[0]; const dir = lastDirection(trades);
   const share = bidShare(depth?.bids ?? [], depth?.asks ?? []);
-  // The form's "best" button and market-order estimate follow the top of the (ungrouped) book.
   const bestBid = depth?.bids[0]?.price ?? null; const bestAsk = depth?.asks[0]?.price ?? null;
   useEffect(() => { onBest?.({ bid: bestBid, ask: bestAsk }); }, [bestBid, bestAsk, onBest]);
-  // Each half scrolls, so this is how many levels exist to scroll through, not how many fit.
   const rows = LEVELS;
 
   if (snapshot.error) return <p role="alert" className="p-6 text-center text-sm text-muted">{describe(snapshot.error)}</p>;
@@ -96,14 +90,8 @@ function Book({ market, grouping, view, onPickPrice, onBest }: { market: MarketS
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="grid grid-cols-3 px-3 py-1 text-xs text-muted">
         <span>{t("trade.priceIn", { asset: market.quoteAsset })}</span><span className="text-right">{t("trade.amountIn", { asset: market.baseAsset })}</span>
-        {/* No unit on Total: it is the running sum of Amount, whose unit is one column left,
-            and naming it again is what pushed this row onto two lines in a narrow book. */}
         <span className="text-right">{t("trade.total")}</span>
       </div>
-      {/* Showing both sides, the two halves are `flex-1 basis-0`, so the last price sits exactly
-          in the middle however many levels each side happens to have -- a strip that drifts
-          with the depth is one the eye has to hunt for on every glance. Each half scrolls on
-          its own, away from the middle, so the touch is always the row against the strip. */}
       <div className="flex min-h-0 flex-1 flex-col">
         {view !== "bids" && (
           <div className="scroll-slim flex min-h-0 flex-1 basis-0 flex-col-reverse overflow-y-auto">
@@ -129,18 +117,11 @@ function Book({ market, grouping, view, onPickPrice, onBest }: { market: MarketS
   );
 }
 
-/** Said on the side that is empty, not in the middle, where the last price already sits. */
 function Empty() {
   const t = useT();
   return <p className="flex flex-1 items-center justify-center px-3 text-center text-xs text-dim">{t("trade.emptyBook")}</p>;
 }
 
-/**
- * Rows in book order, best price first, laid out bottom-up for the asks so the best one sits
- * against the last price. `flex-col-reverse` rather than reversing the array, because the
- * scrolling pane above uses it too and for a second reason: a reversed column rests its
- * scroll at the visual bottom, so overflow hides the far asks instead of the touch.
- */
 function Side({ list, side, rows, pd, qd, onPickPrice }: {
   list: BookRow[]; side: "ask" | "bid"; rows: number; pd: number; qd: number; onPickPrice?: (price: string) => void;
 }) {

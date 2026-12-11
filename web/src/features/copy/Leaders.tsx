@@ -17,15 +17,11 @@ import { Faq } from "./Faq";
 import { Pager, usePage } from "@/features/my/shared/Pager";
 
 type Tab = "all" | "favorites";
-/** The window the cards' figures are read over. */
 export type Period = "days7" | "days30" | "days90";
 export const PERIODS: Period[] = ["days7", "days30", "days90"];
-/** What the grid is sorted by: a figure of the window, or one that has no window. */
 type Order = "return" | "pnl" | "maxDrawdown" | "fundsCopying" | "followers";
-/** Cards a page: four rows of the desktop grid's three. */
 const PER_PAGE = 12;
 const ORDERS: Order[] = ["return", "pnl", "maxDrawdown", "fundsCopying", "followers"];
-/** Best first: the smallest drawdown, the largest of everything else. A leader with no figures goes last, not between. */
 function byRank(period: Period, by: Order) {
   if (by === "followers") return (a: Leader, b: Leader) => b.followers - a.followers;
   const figure = (l: Leader) => (by === "fundsCopying" ? l.stats?.fundsCopying : l.stats?.[period][by]);
@@ -34,11 +30,6 @@ function byRank(period: Period, by: Order) {
 const button = "inline-flex h-10 items-center justify-center rounded-lg px-4 text-base font-medium";
 const outlined = `${button} border border-border hover:border-border-strong`;
 
-/**
- * Who can be followed, as cards sorted by their 30-day return: the figures a follower chooses
- * by, and one action. Public, like the markets; a signed-in customer also sees what they have
- * copying and the way to their own copy accounts.
- */
 export function Leaders() {
   const t = useT();
   const describe = useDescribe();
@@ -52,7 +43,6 @@ export function Leaders() {
   const [name, setName] = useState("");
   const [period, setPeriod] = useState<Period>("days30");
   const [order, setOrder] = useState<Order>("return");
-  // Sorted and searched here, over the whole list the server sent, so the pages are over that.
   const sorted = [...(leaders.data?.leaders ?? [])].sort(byRank(period, order));
   const typed = name.trim().toLowerCase();
   const shown = sorted.filter((l) => (tab === "all" || favorites.has(l.id)) && (!typed || l.displayName.toLowerCase().includes(typed)));
@@ -62,14 +52,12 @@ export function Leaders() {
   if (!leaders.data) return <p className="py-8 text-center text-base text-dim" aria-busy>{t("common.loading")}</p>;
 
   const { terms } = leaders.data;
-  // What the copy accounts hold, each coin valued at its market's last trade: the server's number.
   const copying = follows.data && sum(follows.data.filter((f) => f.status === "ACTIVE").map((f) => f.value));
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-xl font-semibold">{t("copy.title")}</h1>
-        {/* The same door, named for where it leads: a leader has an account to look at, anyone else a step to take. */}
         <LocaleLink href="/copy/lead" className={outlined}>{t(lead.data?.lead?.hasAccount ? "copy.leadAccount" : "copy.beLeader")}</LocaleLink>
       </div>
       {signedIn && (
@@ -114,7 +102,6 @@ export function Leaders() {
           )}
       </div>
 
-      {/* The home page's 96px under its FAQ: this layout's main already gives 32 of it. */}
       <div className="pt-10 pb-16">
         <Faq terms={terms} />
       </div>
@@ -122,7 +109,6 @@ export function Leaders() {
   );
 }
 
-/** One leader: who, the month's result with its line, the figures a follower weighs, and Copy. */
 function LeaderCard({ leader: l, terms, period, signedIn, starred, onStar }: {
   leader: Leader; terms: Terms; period: Period; signedIn: boolean; starred: boolean; onStar: () => void;
 }) {
@@ -163,7 +149,6 @@ function LeaderCard({ leader: l, terms, period, signedIn, starred, onStar }: {
         {row(t("copy.mddOver", { days: t(`copyPeriod.${period}`) }), <Percent value={w?.maxDrawdown ?? null} />)}
       </div>
 
-      {/* A visitor goes straight to the login: the form behind Copy needs an account to fund from. */}
       {l.accepting
         ? <LocaleLink href={signedIn ? `/copy/${l.id}` : "/login"} className={`${button} bg-text text-bg hover:opacity-85`}>{t("copy.copyAction")}</LocaleLink>
         : <span className={`${button} border border-border text-dim`}>{t("copy.full")}</span>}
@@ -171,7 +156,6 @@ function LeaderCard({ leader: l, terms, period, signedIn, starred, onStar }: {
   );
 }
 
-/** One choice from a few, as a pill that opens a list: what is picked is what the pill says. */
 export function Choice<V extends string>({ label, value, options, onChange }: {
   label: string; value: V; options: { value: V; label: string }[]; onChange: (v: V) => void;
 }) {
@@ -191,7 +175,6 @@ export function Choice<V extends string>({ label, value, options, onChange }: {
   );
 }
 
-/** The month's line: cumulative return per snapshot, drawn to fit. A flat line at zero until there are two points. */
 function Sparkline({ values }: { values: string[] }) {
   const t = useT();
   const w = 96; const h = 36;
@@ -214,10 +197,6 @@ function Sparkline({ values }: { values: string[] }) {
   );
 }
 
-/**
- * A figure from the nightly run, 0% until there is something to measure, so a new leader's card
- * reads like every other. `signed`: a return, coloured by its sign.
- */
 export function Percent({ value, signed = false }: { value: string | null; signed?: boolean }) {
   if (value === null) return <span className="num">0.00%</span>;
   const n = Number(value);

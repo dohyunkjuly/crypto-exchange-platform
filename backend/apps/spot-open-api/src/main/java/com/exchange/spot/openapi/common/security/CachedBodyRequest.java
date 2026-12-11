@@ -10,15 +10,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
-/**
- * A request whose body has been read once, up front, and can be read again.
- *
- * <p>The signature covers the body, so the auth interceptor needs the bytes before the controller
- * does -- and a servlet body is a stream that reads once. Spring's {@code
- * ContentCachingRequestWrapper} caches only as the body is consumed, which is after the
- * interceptor, so this reads it eagerly instead. Bounded: a signed request is an order or a
- * query, never a file.
- */
 final class CachedBodyRequest extends HttpServletRequestWrapper {
 
     static final int MAX_BODY_BYTES = 64 * 1024;

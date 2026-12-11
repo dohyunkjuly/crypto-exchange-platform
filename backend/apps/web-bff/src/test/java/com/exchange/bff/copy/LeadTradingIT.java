@@ -44,12 +44,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * A leader trading the lead account by hand and by key, over real HTTP and the real tables
- * (docs/reference/copy-trading.md). What only this can show: the account a request names is
- * the one its order, its cancel and its balances belong to, the order goes through the hook
- * that makes it copyable, and nobody can name an account that is not theirs.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -90,8 +84,6 @@ class LeadTradingIT {
 
     @BeforeEach
     void aMarketOfItsOwn() {
-        // A lead account trades the copy asset's markets only, so the quote is the real USDT;
-        // the base is this test's, so no order here can meet anybody else's.
         usdt = assets.findBySymbol("USDT").orElseThrow().getId();
         Long base = assets.save(new Asset("LT" + suffix, "lead trading test base", AssetType.CRYPTO, 8)).getId();
         SpotSymbol made = new SpotSymbol("LT" + suffix + "USDT", base, usdt, ONE, ONE, ONE, 1_000_000 * ONE, ONE, 0);
@@ -119,7 +111,6 @@ class LeadTradingIT {
         HttpHeaders session = customer();
         long me = userId(session);
         long lead = becomeLeader(session);
-        // 500 went in with the application; the rest makes the round numbers below.
         balanceService.credit(me, usdt, 1_000 * ONE, ReferenceType.DEPOSIT, "lead-it", "lead-it:own:" + suffix);
         balanceService.credit(lead, usdt, 1_500 * ONE, ReferenceType.DEPOSIT, "lead-it", "lead-it:lead:" + suffix);
         Map<String, String> buy = Map.of("symbol", market.getSymbol(), "side", "BUY", "orderType", "LIMIT",
@@ -132,7 +123,6 @@ class LeadTradingIT {
 
         assertThat(owner(leadOrder)).isEqualTo(lead);
         assertThat(owner(ownOrder)).isEqualTo(me);
-        // Through the hook: a quarter of the lead account's 2,000 USDT, written for the copier.
         assertThat(jdbc.queryForObject("SELECT fraction FROM copy_lead_orders WHERE order_id = ?", Long.class,
                 (Object) Ulid.toBytes(UUID.fromString(leadOrder)))).isEqualTo(ONE / 4);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM copy_lead_orders WHERE order_id = ?", Long.class,
@@ -145,11 +135,9 @@ class LeadTradingIT {
         assertThat(available(send(session, LEAD, HttpMethod.GET, "/bff/wallet/balances", null))).isEqualTo("1500");
         assertThat(available(send(session, null, HttpMethod.GET, "/bff/wallet/balances", null))).isEqualTo("500");
 
-        // A leader with an order open cannot stop leading: the account must be flat first.
         assertThat(send(session, null, HttpMethod.POST, "/bff/copy/lead/close", Map.of()).getBody().get("code").asInt())
                 .isEqualTo(8016);
 
-        // An order is cancelled as the account that placed it, and as no other.
         assertThat(send(session, null, HttpMethod.DELETE, "/bff/orders/" + leadOrder, null).getStatusCode().value())
                 .as("the customer's own account does not hold the lead account's order").isEqualTo(404);
         assertThat(send(session, LEAD, HttpMethod.DELETE, "/bff/orders/" + ownOrder, null).getStatusCode().value())
@@ -175,7 +163,6 @@ class LeadTradingIT {
 
         HttpHeaders leader = customer();
         long lead = becomeLeader(leader);
-        // An id is not a name: the one account that can be named is found from the session.
         assertThat(send(stranger, String.valueOf(lead), HttpMethod.GET, "/bff/orders", null).getBody().get("code").asInt())
                 .isEqualTo(8012);
         assertThat(send(leader, String.valueOf(userId(stranger)), HttpMethod.GET, "/bff/wallet/balances", null)
@@ -221,7 +208,6 @@ class LeadTradingIT {
                 .get("revokedAt").isNull()).isFalse();
     }
 
-    /** Becomes a leader in one step, moving 500 USDT of the customer's own in; returns the lead account. */
     private long becomeLeader(HttpHeaders session) {
         long me = userId(session);
         balanceService.credit(me, usdt, 500 * ONE, ReferenceType.DEPOSIT, "lead-it", "lead-it:seed:" + me);
@@ -235,7 +221,6 @@ class LeadTradingIT {
         return lead;
     }
 
-    /** A customer cleared to trade and to mint keys, with a real second factor. */
     private HttpHeaders customer() {
         String email = "lead-trading-" + UUID.randomUUID() + "@x.dev";
         send(null, null, HttpMethod.POST, "/bff/auth/register", Map.of("email", email, "password", PASSWORD, "name", "IT"));
@@ -286,7 +271,6 @@ class LeadTradingIT {
         throw new AssertionError("no USDT balance in " + balances.getBody());
     }
 
-    /** @param account the account the request names, or null for the customer's own */
     private ResponseEntity<JsonNode> send(HttpHeaders session, String account, HttpMethod method, String path,
                                           Object body) {
         HttpHeaders headers = new HttpHeaders();

@@ -17,18 +17,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * One asset on one chain — USDT on Tron, USDT on Ethereum. The row a deposit address or a
- * withdrawal actually belongs to.
- *
- * <p>Withdrawals must resolve one of these rather than reasoning about the asset alone:
- * sending TRC-20 USDT to an ERC-20 address is unrecoverable.
- *
- * <p>Plain {@code assetId} and {@code networkId} rather than {@code @ManyToOne}. Both live
- * in this domain so a relationship would be legal, but nothing here needs to walk the
- * graph, and a lazy proxy that explodes outside a transaction is a worse trade than a
- * second lookup.
- */
 @Entity
 @Table(name = "wallet_asset_networks")
 @Getter
@@ -49,7 +37,6 @@ public class AssetNetwork {
     @Setter(AccessLevel.NONE)
     private Long networkId;
 
-    /** Null for the chain's native coin. */
     @Column(length = 128)
     private String contractAddress;
 
@@ -57,14 +44,10 @@ public class AssetNetwork {
     @Column(length = 16)
     private TokenStandard tokenStandard;
 
-    /**
-     * What the chain uses — 18 for ETH, 6 for USDT. Balances are scaled by 1e8, so this is
-     * the conversion factor on the deposit path, and why anything below 1e-8 is dust.
-     */
+    /** What the chain uses: 18 for ETH, 6 for USDT. The conversion factor to 1e8 on the deposit path. */
     @Column(nullable = false)
     private int chainDecimals;
 
-    /** All scaled by 1e8. */
     @Column(nullable = false)
     private long minDeposit;
 
@@ -77,11 +60,9 @@ public class AssetNetwork {
     @Column(nullable = false)
     private int requiredConfirmations;
 
-    /** Last cheap place to catch a typo'd destination. */
     @Column(length = 255)
     private String addressRegex;
 
-    /** XRP, XLM and others share one address and route by memo. */
     @Column(nullable = false)
     private boolean requiresMemo = false;
 

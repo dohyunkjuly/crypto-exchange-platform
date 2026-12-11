@@ -53,11 +53,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * Following a leader from the web, over real HTTP and the real tables
- * (docs/reference/copy-trading.md): the leaders are public, following is one request that makes
- * the copy account and funds it, and only its owner may fund, read or stop it.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -123,7 +118,6 @@ class CopyFollowIT {
         jdbc.update("DELETE FROM copy_leader_stats WHERE leader_id = ?", (Object) Ulid.toBytes(leaderId));
         jdbc.update("DELETE FROM copy_leader_snapshots WHERE leader_id = ?", (Object) Ulid.toBytes(leaderId));
         jdbc.update("DELETE FROM copy_leaders WHERE id = ?", (Object) Ulid.toBytes(leaderId));
-        // An application a test made over HTTP, whatever became of it.
         for (Long id : accounts) {
             jdbc.update("DELETE FROM copy_leaders WHERE user_id = ?", id);
         }
@@ -199,7 +193,6 @@ class CopyFollowIT {
         assertThat(made.getBody().get("data").get("status").asText()).isEqualTo("ACTIVE");
         assertThat(made.getBody().get("data").get("slippageCapBps").asInt()).isEqualTo(50);
 
-        // The same request again: the same follow, and the money moved once.
         assertThat(post(session, "/bff/copy/follows", request).getBody().get("data").get("id").asText())
                 .isEqualTo(followId.toString());
         long copyAccount = follows.findById(followId).orElseThrow().getCopyUserId();
@@ -207,12 +200,10 @@ class CopyFollowIT {
         assertThat(available(copyAccount)).isEqualTo(500 * ONE);
         assertThat(users.findById(copyAccount).orElseThrow().getSubPurpose()).isEqualTo(SubPurpose.COPY);
 
-        // One copy account per leader.
         assertThat(post(session, "/bff/copy/follows", Map.of("followId", UUID.randomUUID().toString(),
                 "leaderId", leaderId.toString(), "mode", "FIXED_RATIO", "slippageCapBps", 50, "amount", "200")).getBody().get("code").asInt())
                 .isEqualTo(8003);
 
-        // In freely; out only down to the 100 a fixed ratio needs.
         assertThat(post(session, "/bff/copy/follows/" + followId + "/deposits",
                 Map.of("transferId", UUID.randomUUID().toString(), "amount", "100")).getStatusCode().value()).isEqualTo(204);
         assertThat(post(session, "/bff/copy/follows/" + followId + "/withdrawals",
@@ -234,7 +225,6 @@ class CopyFollowIT {
         assertThat(get(null, "/bff/copy/leaders/" + leaderId).getBody().get("data").get("leader").get("followers").asLong())
                 .isEqualTo(1);
 
-        // Somebody else cannot see it, fund it or stop it.
         HttpHeaders stranger = followerWith(1_000 * ONE);
         assertThat(get(stranger, "/bff/copy/follows/" + followId).getBody().get("code").asInt()).isEqualTo(8007);
         assertThat(get(stranger, "/bff/copy/follows/" + followId + "/copies").getBody().get("code").asInt()).isEqualTo(8007);
@@ -295,7 +285,6 @@ class CopyFollowIT {
         assertThat(post(session, "/bff/copy/lead/apply", new HashMap<>(application) {{ put("amount", "100"); }})
                 .getBody().get("code").asInt()).as("under the 500 a lead account keeps").isEqualTo(8017);
 
-        // One step: the lead account exists, is funded, and leads -- nobody waited for staff.
         ResponseEntity<JsonNode> applied = post(session, "/bff/copy/lead/apply", application);
         assertThat(applied.getStatusCode().value()).as(String.valueOf(applied.getBody())).isEqualTo(201);
         assertThat(applied.getBody().get("data").get("status").asText()).isEqualTo("ACTIVE");
@@ -325,7 +314,6 @@ class CopyFollowIT {
         assertThat(get(null, "/bff/copy/leaders").getBody().get("data").get("leaders").toString()).contains(name);
         assertThat(get(session, "/bff/sub-accounts").getBody().get("data")).as("a lead account is not an ordinary sub").isEmpty();
 
-        // The profile shows what the lead account holds, until the leader keeps it private.
         JsonNode shown = get(null, "/bff/copy/leaders/" + mine).getBody().get("data");
         assertThat(shown.get("leader").get("portfolioShown").asBoolean()).isTrue();
         assertThat(shown.get("portfolio").get("holdings").get(0).get("asset").asText()).isEqualTo("USDT");
@@ -341,13 +329,11 @@ class CopyFollowIT {
         assertThat(get(null, "/bff/copy/leaders/" + mine + "/trades").getBody().get("data")).as("and so are the trades").isEmpty();
         assertThat(hidden.get("leader").get("stats").isNull()).as("the figures are not").isTrue();
 
-        // Staff suspend: the customer sees that it is unavailable, and nothing about why.
         leaderService.suspend(1L, mine, "wash trading with a second account");
         JsonNode stopped = get(session, "/bff/copy/lead").getBody().get("data").get("lead");
         assertThat(stopped.get("status").asText()).isEqualTo("UNAVAILABLE");
         assertThat(stopped.toString()).doesNotContain("wash").doesNotContain("SUSPENDED").doesNotContain("reason");
         assertThat(get(null, "/bff/copy/leaders").getBody().get("data").get("leaders").toString()).doesNotContain(name);
-        // No longer leading, so everything can come out.
         assertThat(post(session, "/bff/copy/lead/withdrawals", Map.of("transferId", UUID.randomUUID().toString(),
                 "asset", "USDT", "amount", "500")).getStatusCode().value()).isEqualTo(204);
         assertThat(available(me)).isEqualTo(2_000 * ONE);
@@ -370,7 +356,6 @@ class CopyFollowIT {
         assertThat(get(session, "/bff/copy/follows").getBody().toString()).doesNotContain("SUSPENDED");
     }
 
-    /** A customer cleared to trade, holding that much USDT. */
     private HttpHeaders followerWith(long funded) {
         HttpHeaders session = registerAndLogin();
         long id = userId(session);
@@ -416,7 +401,6 @@ class CopyFollowIT {
     }
 
     private ResponseEntity<JsonNode> patch(HttpHeaders session, String path, Object body) {
-        // HttpURLConnection, TestRestTemplate's default, cannot send PATCH.
         rest.getRestTemplate().setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);

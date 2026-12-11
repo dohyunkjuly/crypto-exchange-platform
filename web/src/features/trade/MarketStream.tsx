@@ -5,7 +5,6 @@ import { BffSocket, type Frame } from "@/lib/bff/ws";
 
 const Ctx = createContext<BffSocket | null>(null);
 
-/** One public market socket for the trading screen; panels subscribe to channels on it. */
 export function MarketStream({ children }: { children: React.ReactNode }) {
   const [socket] = useState(() => new BffSocket("/bff/ws/market"));
   useEffect(() => {
@@ -15,14 +14,11 @@ export function MarketStream({ children }: { children: React.ReactNode }) {
   return <Ctx.Provider value={socket}>{children}</Ctx.Provider>;
 }
 
-/** The socket itself, for a caller that needs its reconnect signal rather than a channel. */
 export function useMarketSocket(): BffSocket | null { return useContext(Ctx); }
 
 export type Channel = "ticker" | "trade" | "depth" | "kline";
 export type Subscription = { channel: Channel; symbol: string; interval?: string; grouping?: string };
 
-/** Whether a frame belongs to a subscription: the type is the channel, and the payload names its symbol
- *  (and interval, for klines). A depth frame for BTC must never land in ETH's book. */
 export function frameMatches(frame: Frame, sub: Subscription): boolean {
   if (frame.type !== sub.channel) return false;
   const data = frame.data as { symbol?: string; interval?: string } | null;
@@ -32,8 +28,6 @@ export function frameMatches(frame: Frame, sub: Subscription): boolean {
 
 const keyOf = (s: Subscription) => `${s.channel}:${s.symbol}:${s.interval ?? ""}:${s.grouping ?? ""}`;
 
-/** Subscribes for the component's life and hands it every matching payload. The handler may change
- *  without resubscribing. */
 export function useMarketChannel<T>(sub: Subscription | null, onData: (data: T) => void) {
   const socket = useContext(Ctx);
   const handler = useRef(onData);

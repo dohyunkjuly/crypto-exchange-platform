@@ -15,15 +15,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * One single-use code that gets a user back in when their authenticator is gone.
- *
- * <p>Stored as a SHA-256 hash, never the code itself -- the same treatment as a session
- * token and for the same reason (AGENTS.md's Credentials table): these are
- * high-entropy random strings that are only ever compared, so a plain hash is enough and
- * a work factor would just cost latency. The plaintext exists exactly once, in the
- * response that created it.
- */
 @Entity
 @Table(name = "user_mfa_recovery_codes")
 @Getter
@@ -41,8 +32,6 @@ public class UserMfaRecoveryCode {
     @Column(nullable = false)
     private byte[] codeHash;
 
-    /** Set on use, never cleared -- a spent code stays as evidence of when it was spent,
-     *  which is what someone disputing account access will ask about. */
     private Instant usedAt;
 
     @Generated(event = EventType.INSERT)

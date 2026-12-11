@@ -17,26 +17,13 @@ import org.junit.jupiter.api.Assumptions;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/**
- * Shared plumbing for the performance benchmarks in this package -- building commands,
- * producing them, reading back the resulting events, and starting a real engine instance
- * to measure -- over a REAL Kafka broker and a REAL Spring context. None of this calls
- * {@code MatchingEngine.handle} directly except the one benchmark that is deliberately
- * about in-memory cost alone; everything else would be measuring the wrong thing if it
- * bypassed Kafka.
- *
- * <p>Each benchmark ends in a {@code Report} line; docs/reference/performance.md says what the
- * numbers mean and docs/reference/performance.md why they come out as they do.
- */
 final class BenchmarkSupport {
 
     static final String BOOTSTRAP = System.getenv().getOrDefault("PERF_KAFKA_BOOTSTRAP", "localhost:9092");
 
-    /** A produced workload: the ids that bracket it, so its first and last event can be timed. */
     record Workload(String symbol, ByteString first, ByteString last, int commands) {
     }
 
-    /** Every order rests: a ladder of rising bids with nothing to cross. One event a command. */
     static Workload restingLadder(KafkaProducer<String, byte[]> producer, String symbol, int n) {
         ByteString first = null, last = null;
         for (int i = 0; i < n; i++) {
@@ -50,7 +37,6 @@ final class BenchmarkSupport {
         return new Workload(symbol, first, last, n);
     }
 
-    /** Five asks rest, then one bid takes all five: six commands, ten events, repeated. */
     static Workload crossing(KafkaProducer<String, byte[]> producer, String symbol, int rounds, int fillsPerCross) {
         ByteString first = null, last = null;
         for (int r = 0; r < rounds; r++) {
@@ -68,12 +54,6 @@ final class BenchmarkSupport {
         return new Workload(symbol, first, last, rounds * (fillsPerCross + 1));
     }
 
-    /**
-     * Commands a second from the first event to the last, over the real Kafka round trip. The
-     * first event can be minutes away: a fresh engine restores the newest snapshot and replays
-     * the log from there to its end before it answers, and that tail grows with every run on
-     * this broker. The clock starts at the first event, so the wait costs patience, not accuracy.
-     */
     static double commandsPerSecond(KafkaConsumer<String, byte[]> reader, Workload w) {
         long tFirst = awaitCommandId(reader, w.symbol(), w.first(), Duration.ofMinutes(15));
         long tLast = awaitCommandId(reader, w.symbol(), w.last(), Duration.ofSeconds(900));
@@ -84,11 +64,7 @@ final class BenchmarkSupport {
         return prefix + System.nanoTime();
     }
 
-    /**
-     * Leaves nothing behind: one cancel-all for the benchmark's own market, waited for. A
-     * ladder that stayed would ride in every later snapshot, and every engine that restores
-     * one -- the stack's included -- would carry and snapshot it forever.
-     */
+    /** Leaves nothing behind: a ladder that stayed would ride in every later snapshot, the stack's included. */
     static void clear(KafkaProducer<String, byte[]> producer, KafkaConsumer<String, byte[]> reader, String symbol) {
         ByteString id = newCommandId();
         byte[] cancelAll = com.exchange.perf.tools.ClearBenchmarkOrders.cancelAll(symbol);
@@ -107,7 +83,6 @@ final class BenchmarkSupport {
     private BenchmarkSupport() {
     }
 
-    /** Skips with a clear reason rather than failing red when the fixture isn't running. */
     static void requirePort(String service, int port) {
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress("localhost", port), 500);
@@ -117,13 +92,6 @@ final class BenchmarkSupport {
         }
     }
 
-    /**
-     * Starts a real engine in-process, same as the existing *IT tests do -- a full Spring
-     * context, a real {@code CommandConsumer}, a real Kafka connection. A fresh random
-     * consumer group means it always rebuilds from an empty book rather than whatever a
-     * previous run left behind, and lets several benchmarks run back to back without
-     * fighting over partition ownership.
-     */
     static ConfigurableApplicationContext startEngine(String... extraArgs) {
         String[] args = new String[extraArgs.length + 3];
         args[0] = "--spring.main.web-application-type=none";
@@ -177,16 +145,7 @@ final class BenchmarkSupport {
         return MatchingEngine.toBytes(UUID.randomUUID());
     }
 
-    /**
-     * A reader subscribed and confirmed-assigned at "latest" -- i.e. primed to see only
-     * events published from this point forward. Not "earliest": events.v1 accumulates
-     * across every benchmark run, and scanning past a growing multi-hundred-thousand-record
-     * backlog would itself become the thing being measured.
-     *
-     * <p>Must be created and fully assigned BEFORE anything is produced. subscribe() does
-     * not block for the join/sync round trip, so producing immediately after it risks
-     * "latest" resolving to an offset after records that are about to land, missing them.
-     */
+    /** Create and fully assign before producing: subscribe() does not block, so "latest" can resolve past the records. */
     static KafkaConsumer<String, byte[]> primedLatestReader() {
         KafkaConsumer<String, byte[]> reader = new KafkaConsumer<>(Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
@@ -205,7 +164,6 @@ final class BenchmarkSupport {
         return reader;
     }
 
-    /** Wall-clock time (ms) at which an event carrying this command_id was observed. */
     static long awaitCommandId(KafkaConsumer<String, byte[]> reader, String symbol,
                                ByteString commandId, Duration timeout) {
         long deadline = System.currentTimeMillis() + timeout.toMillis();
@@ -221,9 +179,6 @@ final class BenchmarkSupport {
         throw new IllegalStateException("timed out waiting for command_id on " + symbol);
     }
 
-    /** Last wall-clock time any event for this symbol arrived, after {@code quietMs} of
-     *  silence -- used when a command fires an unknown number of downstream events (a
-     *  cascade) rather than one predictable one. */
     static long awaitQuiet(KafkaConsumer<String, byte[]> reader, String symbol,
                            long quietMs, Duration timeout) {
         long deadline = System.currentTimeMillis() + timeout.toMillis();

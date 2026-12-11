@@ -15,7 +15,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-/** A move is a debit and the same credit, under the move's id, and happens once. */
 class HouseTransferServiceTest {
 
     private static final Long FEES = 1L;

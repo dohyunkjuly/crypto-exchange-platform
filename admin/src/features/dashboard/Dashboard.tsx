@@ -11,16 +11,9 @@ import { RevenueChart } from "@/features/treasury/RevenueChart";
 import { fetchDashboard, type Compare, type Dashboard as Data } from "./api";
 
 const RANGES = [7, 30, 90] as const;
-// The busiest markets, and always this many rows: the table's height is fixed, so the chart
-// beside it is too. The whole list is the Markets page's.
 const TOP_PAIRS = 5;
 const NONE = { adminId: "", action: "", targetType: "", targetId: "", from: "", to: "" };
 
-/**
- * The console's home: today so far, against yesterday up to the same time of day -- a whole
- * yesterday would make every morning look like a collapse. Then the shape of the month's fees,
- * which markets traded, and what staff have been doing.
- */
 export function Dashboard() {
   const [data, setData] = useState<Data | null>(null);
   const [activity, setActivity] = useState<Entry[] | null>(null);
@@ -50,7 +43,6 @@ export function Dashboard() {
         <Stat label="Fees today · USDT" value={amount(data.fees.today, 2)} note={delta(data.fees)} />
       </div>
 
-      {/* Stretched, not items-start: the chart fills its card to the table's fixed height. */}
       <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-3">
         <section className="card px-[18px] py-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -69,7 +61,6 @@ export function Dashboard() {
           head={["Pair", "Volume today", "Trades", "vs yesterday"]}
           right={[1, 2, 3]}
           rows={topPairs(data.pairs).map((p, i) => p === null
-            // Blank rows keep the height; the first one says why when nothing traded at all.
             ? { key: `empty-${i}`, cells: [
               <span key="s" className="text-muted">{i === 0 ? "Nothing has traded today." : "\u00a0"}</span>, "", "", ""] }
             : {
@@ -109,17 +100,11 @@ export function Dashboard() {
   );
 }
 
-/** The top pairs by today's volume, padded with blank rows to TOP_PAIRS so the table never changes height. */
 function topPairs(pairs: Data["pairs"]): (Data["pairs"][number] | null)[] {
   const top = [...pairs].sort((a, b) => Number(b.volumeToday) - Number(a.volumeToday)).slice(0, TOP_PAIRS);
   return [...top, ...Array<null>(TOP_PAIRS - top.length).fill(null)];
 }
 
-/**
- * Today so far against yesterday to the same time. A percentage is fine as a float -- it is read,
- * never summed or sent; the amounts beside it stay strings. Nothing yesterday means no ratio, and
- * no line either: a row of "none" says nothing. A pair new today is the one worth marking.
- */
 function delta(c: Compare, short = false): React.ReactNode {
   const today = Number(c.today);
   const yesterday = Number(c.yesterday);

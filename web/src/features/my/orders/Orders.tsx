@@ -20,31 +20,14 @@ import { isCancelable, triggerOf } from "./orderMath";
 
 type Tab = "open" | "triggers" | "history" | "trades";
 
-/**
- * `sub`: which account's orders. Undefined is the signed-in account's own; a number is one of
- * its sub-accounts, read and cancelled by its master. No socket carries a sub's frames to the
- * master's browser, so the open list polls instead, and nothing is amended. "lead" is its lead
- * account, traded from this session like its own: a socket of its own, and amends.
- *
- * `null` is "there is no sub-account to read": the page renders whole and empty and asks for
- * nothing, because a request for an account that does not exist is an error, not an empty list.
- */
 export type Sub = number | "lead" | null;
 const nothingToRead = (sub?: Sub) => sub === null;
-/** Never the master's key for a sub, and never a sub's for the master. */
 const subKey = (sub?: Sub) => (sub === null ? "none" : sub ?? 0);
-/** Rows to start from when nothing will be fetched, so the table is empty rather than loading. */
-/**
- * Rows a page of history shows. The account pages keep it short -- a wall of fills is
- * overwhelming, and the filters above are how one narrows, not scrolling. The trade screen's
- * bottom panel scrolls inside a fixed height, so it takes the server's default.
- */
 const pageSize = (compact: boolean) => (compact ? 50 : 20);
 
 export function Orders({ sub }: { sub?: Sub } = {}) {
   const t = useT();
   const [tab, setTab] = useState<Tab>("open");
-  // The same cache entry the tabs read, so the counts cost nothing and follow the socket.
   const open = useQuery({
     queryKey: openOrdersKey(sub), queryFn: ({ signal }) => fetchOrders(signal, sub ?? undefined),
     enabled: !nothingToRead(sub), initialData: nothingToRead(sub) ? [] : undefined,
@@ -74,7 +57,6 @@ export function Orders({ sub }: { sub?: Sub } = {}) {
   );
 }
 
-/** Symbol configuration, for the pair's two halves and the precision to render at. */
 function useMarkets() {
   const { data } = useQuery({ queryKey: ["symbols"], queryFn: ({ signal }) => fetchSymbols(signal), staleTime: 5 * 60_000 });
   return new Map((data ?? []).map((m) => [m.symbol, m]));
@@ -82,7 +64,6 @@ function useMarkets() {
 const sorted = (markets: Map<string, MarketSymbol>) => [...markets.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
 
 type SideValue = "" | "BUY" | "SELL";
-/** What can be in each tab: a plain stop fires as a market order and never rests; a _LIMIT one rests once fired. */
 const BOOK_TYPES = ["LIMIT", "LIMIT_MAKER", "STOP_LOSS_LIMIT", "TAKE_PROFIT_LIMIT"];
 const TRIGGER_TYPES = ["STOP_LOSS", "STOP_LOSS_LIMIT", "TAKE_PROFIT", "TAKE_PROFIT_LIMIT"];
 const NO_OPEN_FILTER: OpenFilter = { symbol: "", side: "", type: "" };
@@ -95,7 +76,6 @@ function SideFilter({ value, onChange, compact }: { value: SideValue; onChange: 
   );
 }
 
-/** History filters as the query sends them: "" dropped, days turned into instants. */
 function historyFilter(range: DayRange, symbol: string, side: SideValue, timeField?: HistoryFilter["timeField"]): HistoryFilter {
   return { ...toInstants(range), symbol: symbol || undefined, side: side || undefined, timeField };
 }
@@ -109,8 +89,6 @@ function useTime() {
   return (iso: string) => f.format(new Date(iso));
 }
 
-/** `lockSymbol` pins the pair filter and hides the picker -- the trading screen's "this pair" mode. */
-/** `compact` is the trading screen's bottom panel: no filter bar, denser rows. */
 export function OpenOrders({ kind, lockSymbol, compact = false, sub }: { kind: OpenKind; lockSymbol?: string; compact?: boolean; sub?: Sub }) {
   const t = useT();
   const tOpt = useTOptional();
@@ -119,16 +97,12 @@ export function OpenOrders({ kind, lockSymbol, compact = false, sub }: { kind: O
   const queryClient = useQueryClient();
   const show = useToast();
   const describe = useDescribe();
-  // Rows whose cancel the engine has accepted but not yet reported; the socket's orderUpdate
-  // removes them. Until then each says so instead of looking stuck.
   const [canceling, setCanceling] = useState<Set<string>>(new Set());
   const orders = useQuery({
     queryKey: openOrdersKey(sub),
     queryFn: ({ signal }) => fetchOrders(signal, sub ?? undefined),
     enabled: !nothingToRead(sub),
     initialData: nothingToRead(sub) ? [] : undefined,
-    // A fallback for a dropped socket, and only while a canceled row is still listed. A sub's
-    // list has no socket at all, so it polls the whole time.
     refetchInterval: (q) => (typeof sub === "number" || q.state.data?.some((o) => canceling.has(o.orderId)) ? 3_000 : false),
   });
   const [filter, setFilter] = useState<OpenFilter>({ ...NO_OPEN_FILTER, symbol: lockSymbol ?? "" });
@@ -137,15 +111,11 @@ export function OpenOrders({ kind, lockSymbol, compact = false, sub }: { kind: O
   const triggers = kind === "triggers";
   const mine = (orders.data ?? []).filter((o) => inKind(o, kind));
   const shown = filterOpen(mine, filter);
-  // What "Cancel all" means right now: this tab, narrowed by its filters.
   const cancelable = shown.filter((o) => isCancelable(o.status) && !canceling.has(o.orderId));
 
-  // A success changes nothing yet -- the engine's frames remove the rows. A failure means the
-  // list may be wrong (the order filled first, say), so it is re-read.
   const resync = () => queryClient.invalidateQueries({ queryKey: openOrdersKey(sub), exact: true });
   const cancel = useMutation({
     mutationFn: (orderId: string) => cancelOrder({ orderId, sub: sub ?? undefined }),
-    // The row says "canceling"; the toast waits for the engine's frame.
     onSuccess: (_r, id) => { setCanceling((s) => new Set(s).add(id)); },
     onError: (e) => { resync(); show({ tone: "error", title: t("toast.failed"), body: describe(e) ?? undefined }); },
   });
@@ -164,7 +134,6 @@ export function OpenOrders({ kind, lockSymbol, compact = false, sub }: { kind: O
     <button key="all" onClick={() => setConfirming(true)} disabled={!cancelable.length || cancelAll.isPending}
             className="font-medium text-text hover:underline disabled:text-dim disabled:no-underline">{t("orders.cancelAll")}</button>
   );
-  // One amend at a time per order (5026), so the row says so instead of offering a second.
   const cancelCell = (o: Order) =>
     canceling.has(o.orderId) || o.status === "PENDING_CANCEL"
       ? <span key="c" className="text-muted">{t("orders.canceling")}</span>
@@ -191,7 +160,6 @@ export function OpenOrders({ kind, lockSymbol, compact = false, sub }: { kind: O
     <Table
       compact={compact}
       loading={orders.isPending}
-      // A failed refetch keeps the rows it already has; the error replaces nothing but a blank.
       error={orders.data ? undefined : orders.error}
       empty={mine.length ? t("orders.emptyFiltered") : t(triggers ? "orders.emptyTriggers" : "orders.emptyOpen")}
       head={triggers
@@ -200,7 +168,6 @@ export function OpenOrders({ kind, lockSymbol, compact = false, sub }: { kind: O
       right={triggers ? [5, 6, 7] : [4, 5, 6, 7, 8]}
       rows={shown.map((o) => {
         const m = markets.get(o.symbol);
-        // One amend in flight per order (5026), so a pending row offers no second pencil.
         const editable = typeof sub !== "number" && isCancelable(o.status) && !o.amendPending && !canceling.has(o.orderId)
           ? amendableFields(o) : [];
         const edit = (field: AmendField) => (editable.includes(field) ? () => setAmending(o.orderId) : undefined);
@@ -222,7 +189,6 @@ export function OpenOrders({ kind, lockSymbol, compact = false, sub }: { kind: O
             </Editable>
           </span>
         );
-        // Always in base, so a quote-sized order's -- whose amount column is in quote -- names it.
         const filled = (
           <span key="f" className="num">{fmt(o.filledQuantity, qtyDigits(m))}{o.quantity ? "" : ` ${m?.baseAsset ?? ""}`}</span>
         );
@@ -252,7 +218,6 @@ export function OrderHistory({ lockSymbol, compact = false, sub }: { lockSymbol?
   const time = useTime();
   const markets = useMarkets();
   const today = useToday();
-  // Compact opens on the last day, as the exchanges' bottom panels do.
   const initial = () => ({ range: lastDays(compact ? 1 : 7, today), symbol: lockSymbol ?? "", side: "" as SideValue, timeField: "CREATED_AT" as NonNullable<HistoryFilter["timeField"]> });
   const [f, setF] = useState(initial);
   const filter = historyFilter(f.range, f.symbol, f.side, f.timeField);
@@ -261,13 +226,11 @@ export function OrderHistory({ lockSymbol, compact = false, sub }: { lockSymbol?
   const q = useQuery({
     queryKey: ["orders", "history", filter, page, size, subKey(sub)],
     queryFn: ({ signal }) => fetchOrderHistory({ page, size }, filter, signal, sub ?? undefined),
-    // The old page stays while the next loads, rather than the table blinking empty.
     placeholderData: keepPreviousData,
     enabled: !nothingToRead(sub),
     initialData: nothingToRead(sub) ? [] : undefined,
   });
   const rows = q.data ?? [];
-  // A new filter starts from the first page: page 4 of a wider list is nowhere in a narrower one.
   const refilter = (next: typeof f) => { setF(next); setPage(0); };
   return (
     <div className="flex flex-col gap-4">
@@ -327,7 +290,6 @@ export function TradeHistory({ lockSymbol, compact = false, sub }: { lockSymbol?
     initialData: nothingToRead(sub) ? [] : undefined,
   });
   const rows = q.data ?? [];
-  // A new filter starts from the first page: page 4 of a wider list is nowhere in a narrower one.
   const refilter = (next: typeof f) => { setF(next); setPage(0); };
   return (
     <div className="flex flex-col gap-4">
@@ -364,7 +326,6 @@ export function TradeHistory({ lockSymbol, compact = false, sub }: { lockSymbol?
   );
 }
 
-/** Price × amount for a limit order; the quote budget for a quote-sized market order. */
 function orderTotal(o: Order, m?: MarketSymbol): string {
   if (o.price && o.quantity) return fmt(multiply(o.price, o.quantity), quoteDigits(m));
   return o.quoteOrderQty ? fmt(o.quoteOrderQty, quoteDigits(m)) : "—";
@@ -393,11 +354,6 @@ function Pair({ symbol, market }: { symbol: string; market?: MarketSymbol }) {
   );
 }
 
-/**
- * A value with the pencil that edits it, the way the exchanges do it: the affordance sits on
- * the field it changes rather than in a column of its own. Shown only for a field this order
- * can actually amend (amendMath) and only while it is still amendable.
- */
 function Editable({ children, onEdit }: { children: React.ReactNode; onEdit?: () => void }) {
   const t = useT();
   if (!onEdit) return <>{children}</>;
@@ -420,7 +376,6 @@ function Side({ side }: { side: "BUY" | "SELL" }) {
   return <span className={side === "BUY" ? "text-up" : "text-down"}>{t(side === "BUY" ? "side.BUY" : "side.SELL")}</span>;
 }
 
-/** Flat, on the page (docs/STYLE.md "Surfaces"). */
 function Table({ head, right, rows, loading, error, empty, pager, notice, compact = false }: {
   head: React.ReactNode[]; right: number[]; rows: { key: string; cells: React.ReactNode[] }[];
   loading: boolean; error: unknown; empty: string; notice?: React.ReactNode; compact?: boolean;

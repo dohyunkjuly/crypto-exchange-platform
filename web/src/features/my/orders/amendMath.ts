@@ -6,11 +6,6 @@ export type AmendField = "price" | "stopPrice" | "size";
 export type AmendDraft = { price: string; stopPrice: string; size: string };
 export type AmendRequest = { price?: string; stopPrice?: string; quantity?: string; quoteOrderQty?: string };
 
-/**
- * What this order lets an amend change -- the table in docs/reference/order-types.md. A parked
- * order can move its trigger; a trailing one takes a new size only, as everywhere; an
- * order with no price (it fires at the market) has none to edit.
- */
 export function amendableFields(o: Pick<Order, "status" | "price" | "trailingDeltaBps">): AmendField[] {
   if (o.trailingDeltaBps != null) return ["size"];
   const fields: AmendField[] = [];
@@ -19,14 +14,12 @@ export function amendableFields(o: Pick<Order, "status" | "price" | "trailingDel
   return [...fields, "size"];
 }
 
-/** Sized by a quote budget rather than a base quantity: a market-firing BUY. */
 export const isQuoteSized = (o: Pick<Order, "quoteOrderQty">) => o.quoteOrderQty != null;
 
 export const draftOf = (o: Order): AmendDraft => ({
   price: o.price ?? "", stopPrice: o.stopPrice ?? "", size: o.quoteOrderQty ?? o.quantity ?? "",
 });
 
-/** What is wrong with the draft, in the order a trader would fix it. Empty means it can go. */
 export function validateAmend(o: Order, d: AmendDraft, m: MarketSymbol): string[] {
   const fields = amendableFields(o);
   const problems: string[] = [];
@@ -47,7 +40,6 @@ export function validateAmend(o: Order, d: AmendDraft, m: MarketSymbol): string[
   return problems;
 }
 
-/** Only the fields that differ, snapped to the market's steps. Empty when nothing changed. */
 export function toAmendRequest(o: Order, d: AmendDraft, m: MarketSymbol): AmendRequest {
   const fields = amendableFields(o);
   const request: AmendRequest = {};

@@ -12,14 +12,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** The customer screens' shapes. Money is decimal strings ({@link Money}); nothing is valued. */
 public final class UserViews {
 
     private UserViews() {
     }
 
-    /** One row of the list, and the identity block of the detail. */
-    /** {@code tradingSuspendedAt} is this row's own suspension; a sub's master's shows on the master. */
     public record Summary(Long id, String email, String name, String type, String status, String frozenReason,
                           boolean frozenWithMaster, Instant tradingSuspendedAt, String tradingSuspendedReason,
                           String kycLevel, Instant kycVerifiedUntil, boolean mfaEnabled,
@@ -44,7 +41,6 @@ public final class UserViews {
         }
     }
 
-    /** The key's public half only; the secret is encrypted at rest and never leaves the row. */
     public record KeyLine(UUID id, Long userId, String apiKey, String label, boolean canRead, boolean canTrade,
                           Instant lastUsedAt, Instant expiresAt, Instant createdAt, Instant revokedAt) {
 
@@ -54,7 +50,6 @@ public final class UserViews {
         }
     }
 
-    /** What a session says about where it came from. Never the token, never its hash. */
     public record SessionLine(Long id, String ipAddress, String userAgent, String countryCode,
                               Instant createdAt, Instant lastSeenAt, Instant expiresAt) {
 
@@ -64,19 +59,13 @@ public final class UserViews {
         }
     }
 
-    /**
-     * Everything the detail screen shows, in one response. Sub-accounts are here and only here:
-     * a sub is found through its master, the way it is owned.
-     */
     public record Detail(Summary user, Summary master, List<Summary> subAccounts, List<BalanceLine> balances,
                          List<KeyLine> apiKeys, List<SessionLine> sessions) {
     }
 
-    /** What a freeze or thaw did, for the screen to say back. */
     public record Changed(Summary user, List<Long> subsAffected, int sessionsRevoked) {
     }
 
-    /** Why, as the admin typed it: a freeze or a trading suspension. */
     public record ReasonRequest(@NotBlank @Size(max = 255) String reason) {
     }
 }

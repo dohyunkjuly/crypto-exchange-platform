@@ -17,8 +17,6 @@ CREATED = {"password": "p", "accounts": [
 
 
 class Person:
-    """Types the answers in order, and remembers everything the program said."""
-
     def __init__(self, *answers):
         self.answers, self.heard, self.asked = list(answers), [], []
 
@@ -79,7 +77,6 @@ class TestCreateAccounts:
         assert len(Account.load_all(accounts_file)) == 4
 
     async def test_with_accounts_already_there_it_says_what_is_lost_and_enter_changes_nothing(self, program):
-        """Nobody has to know a flag: the program sees the file and says what replacing it costs."""
         cli, person, accounts_file = program("", "", accounts_file_exists=True)
         before = accounts_file.read_text()
         await cli.create_accounts()

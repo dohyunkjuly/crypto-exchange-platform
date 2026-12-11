@@ -42,61 +42,27 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Commands in, events out. The whole engine, with no Kafka in it.
- *
- * <p>Startup, recovery, snapshots and failure behaviour: docs/reference/matching-engine.md.
- *
- * <p>Deliberately free of Spring, the network and the clock, so the entire thing is
- * testable in milliseconds — the Kafka listener around it does nothing but deserialize,
- * call {@link #handle}, publish, and acknowledge.
- *
- * <p><b>A pure function of the command log.</b> Every value it produces — trade ids,
- * sequences, timestamps — is derived from its input. No {@code Instant.now()}, no
- * {@code UUID.randomUUID()}, no database read. Replay the same commands and you get byte
- * identical events, which is the property recovery depends on.
- *
- * <p>Not thread safe. One partition, one thread, by design; see {@code OrderBook}.
+ * A pure function of the command log, with no clock: ids, sequences and timestamps all derive from the input,
+ * so a replay yields byte-identical events, which recovery depends on. Not thread safe.
  */
 public final class MatchingEngine {
 
-    /**
-     * How many times one command may fire a chain reaction of conditional orders.
-     *
-     * <p>Without a limit, a single trade could crash a thin market to zero: it fires a
-     * stop, the stop's order trades and moves the price further, that fires more stops,
-     * and so on forever. A limit turns a runaway chain into something that just stops
-     * partway — visible and fixable, instead of a crash nobody saw coming.
-     */
     private static final int MAX_CASCADE_ROUNDS = 8;
 
     private static final Logger log = LoggerFactory.getLogger(MatchingEngine.class);
 
     private final Map<String, SymbolState> states = new HashMap<>();
 
-    /**
-     * Processes one command and returns everything that happened, in order.
-     *
-     * <p>Never throws for bad input. A malformed command produces an OrderRejected event
-     * rather than an exception, because an exception here would stall the partition —
-     * the consumer would retry the same poisoned message forever and no other order on
-     * this market would be processed again.
-     */
     public List<Event> handle(Command command) {
         return handle(command, 0);
     }
 
-    /**
-     * @param partition the command partition this arrived on. Recorded against the symbol
-     *                  so a snapshot can describe exactly one partition's markets.
-     */
     public List<Event> handle(Command command, int partition) {
         SymbolState state = states.computeIfAbsent(command.getSymbol(),
                 symbol -> new SymbolState(symbol, partition));
         List<Event> events = new ArrayList<>();
 
-        // A repeat of a command already processed. Nothing, not a rejection: the first copy
-        // produced the events, and this one must not -- a market order matched twice is
-        // two sets of real trades, and only a resting order's id would have caught it.
+        // A repeated command emits nothing: a market order matched twice is two sets of real trades.
         if (!state.firstSightOf(command.getCommandId())) {
             log.warn("skipping repeated command {} for {}",
                     describe(command.getCommandId()), command.getSymbol());
@@ -113,8 +79,6 @@ public final class MatchingEngine {
         return events;
     }
 
-    // ----------------------------------------------------------- place order
-
     private void placeOrder(SymbolState state, Command command, List<Event> events) {
         PlaceOrder request = command.getPlaceOrder();
         UUID orderId = toUuid(request.getOrderId());
@@ -126,8 +90,6 @@ public final class MatchingEngine {
                     "side and order type are required"));
             return;
         }
-        // OrderService refuses this too. FOK must leave the book untouched, and EXPIRE_BOTH
-        // asks to cancel the resting order.
         if (request.getTimeInForce() == TimeInForce.TIME_IN_FORCE_FOK
                 && request.getSelfTradePreventionMode()
                         == SelfTradePreventionMode.SELF_TRADE_PREVENTION_MODE_EXPIRE_BOTH) {
@@ -137,10 +99,6 @@ public final class MatchingEngine {
             return;
         }
 
-        // A market order fills whatever it can the instant it arrives and never rests --
-        // there is no "how long should this wait" for a client to answer, so unlike every
-        // other order type it must NOT carry one. Internally it is always treated as IOC;
-        // see Order's constructor.
         boolean tifGiven = request.getTimeInForce() != TimeInForce.TIME_IN_FORCE_UNSPECIFIED;
         if (request.getOrderType() == OrderType.ORDER_TYPE_MARKET ? tifGiven : !tifGiven) {
             events.add(rejection(state, command, orderId, request,
@@ -151,10 +109,6 @@ public final class MatchingEngine {
             return;
         }
 
-        // Only a MARKET-firing order's cost is unknown ahead of matching -- MARKET
-        // itself, or a plain STOP_LOSS/TAKE_PROFIT, which becomes one when it fires.
-        // Anything with a fixed price (LIMIT, or a *_LIMIT conditional) can compute
-        // quantity = quoteOrderQty / price itself before ever building a command.
         if (request.hasQuoteOrderQty() && !isQuoteQuantityEligible(request.getOrderType())) {
             events.add(rejection(state, command, orderId, request,
                     RejectReason.REJECT_REASON_UNSPECIFIED,
@@ -162,13 +116,6 @@ public final class MatchingEngine {
                             + "stop-loss/take-profit"));
             return;
         }
-        // Whichever asset a side gives up is the only one that can be locked exactly
-        // ahead of matching -- the field bounding what it RECEIVES is unbounded on the
-        // giving-up side. A BUY sized by quantity has an unbounded quote cost if the
-        // price is worse than expected; a SELL sized by quote_order_qty has an
-        // unbounded base cost the same way, walking deeper into the book to reach the
-        // same proceeds target. So on these three types, BUY must carry quote_order_qty
-        // and nothing else; SELL must carry quantity and nothing else.
         if (isQuoteQuantityEligible(request.getOrderType())) {
             boolean isBuy = request.getSide() == Side.SIDE_BUY;
             if (isBuy != request.hasQuoteOrderQty()) {
@@ -185,9 +132,6 @@ public final class MatchingEngine {
                 return;
             }
         }
-        // Every other order shape needs an explicit base quantity. Checked here, not left
-        // to Order's own constructor, so a malformed command is rejected like any other
-        // rather than throwing -- see this method's contract above.
         if (!request.hasQuoteOrderQty() && request.getQuantity() <= 0) {
             events.add(rejection(state, command, orderId, request,
                     RejectReason.REJECT_REASON_UNSPECIFIED,
@@ -195,9 +139,6 @@ public final class MatchingEngine {
             return;
         }
 
-        // Only a conditional order can trail -- a resting LIMIT's price is already
-        // fixed, and a MARKET order fires the instant it arrives, so neither has
-        // anything for a trailing stop to mean.
         if (request.hasTrailingDeltaBps() && !isConditional(request.getOrderType())) {
             events.add(rejection(state, command, orderId, request,
                     RejectReason.REJECT_REASON_UNSPECIFIED,
@@ -227,17 +168,10 @@ public final class MatchingEngine {
         emitMatchResult(state, command, order, result,
                 request.hasClientOrderId() ? request.getClientOrderId() : null, events);
 
-        // Fills moved the price, which may reach conditional orders waiting for it.
         runCascade(state, command, events);
     }
 
-    // ----------------------------------------------------------- amend order
-
-    /**
-     * Parked orders first, then the book -- the same order {@link #cancelOrder} looks in.
-     * Every outcome is an event, including a refusal: the API answered 202 before this ran,
-     * and it locked {@code additional_locked} that settlement can only return if told to.
-     */
+    /** A refusal is an event too: settlement must return additional_locked. */
     private void amendOrder(SymbolState state, Command command, List<Event> events) {
         AmendOrder request = command.getAmendOrder();
         UUID orderId = toUuid(request.getOrderId());
@@ -256,7 +190,6 @@ public final class MatchingEngine {
 
         PendingOrder parked = state.triggers().find(orderId, request.getUserId());
         if (parked != null) {
-            // A parked order has one size field, read as quote or base by how it was placed.
             if ((parked.isQuoteQuantity() ? newQuantity : newQuoteQty) != null) {
                 events.add(amendRejected(state, command, request,
                         AmendRejectReason.AMEND_REJECT_REASON_FIELD_NOT_AMENDABLE));
@@ -313,8 +246,7 @@ public final class MatchingEngine {
                 .setRestingQuantity(match == null ? result.newRemaining() : match.restingQuantity()))
                 .build());
         if (match != null) {
-            // OrderAmended already said what rests, so no OrderAccepted: to a depth consumer
-            // that would be the same quantity arriving twice.
+            // OrderAmended already said what rests: an OrderAccepted would add the quantity to depth twice.
             emitMatchResult(state, command, order, match,
                     request.hasClientOrderId() ? request.getClientOrderId() : null, events, false);
             runCascade(state, command, events);
@@ -346,11 +278,6 @@ public final class MatchingEngine {
         return event(state, command).setOrderAmendRejected(builder).build();
     }
 
-    /**
-     * Turns one MatchResult into events. Shared by the normal path and the cascade, so a
-     * triggered order produces exactly the same shape of events as a submitted one --
-     * nothing downstream can tell, or needs to.
-     */
     private void emitMatchResult(SymbolState state, Command command, Order order,
                                  MatchResult result, String clientOrderId,
                                  List<Event> events) {
@@ -360,8 +287,7 @@ public final class MatchingEngine {
     private void emitMatchResult(SymbolState state, Command command, Order order,
                                  MatchResult result, String clientOrderId,
                                  List<Event> events, boolean announceRest) {
-        // Self-trade prevention removed these before or during matching, so consumers
-        // must see them leave the book before the fills that followed.
+        // Self-trade prevention removed these first, so consumers must see them leave the book before the fills.
         for (Order expired : result.expiredMakers()) {
             events.add(event(state, command).setOrderCanceled(OrderCanceled.newBuilder()
                     .setOrderId(toBytes(expired.id()))
@@ -397,8 +323,6 @@ public final class MatchingEngine {
             events.add(event(state, command).setOrderAccepted(accepted).build());
         }
 
-        // Never rested, so it is cancelled rather than left: either an IOC/market
-        // remainder with nowhere to go, or self-trade prevention cutting the taker short.
         if (result.canceledQuantity() > 0) {
             OrderCanceled.Builder canceled = OrderCanceled.newBuilder()
                     .setOrderId(toBytes(order.id()))
@@ -419,19 +343,9 @@ public final class MatchingEngine {
         }
     }
 
-    /** Trailing orders no tighter than 0.1% or looser than 20% -- the usual bounds.
-     *  Anything tighter would fire on ordinary noise; anything looser barely trails. */
     private static final int MIN_TRAILING_DELTA_BPS = 10;
     private static final int MAX_TRAILING_DELTA_BPS = 2_000;
 
-    /**
-     * Parks a conditional order, or refuses it if its condition is already met.
-     *
-     * <p>An order that would fire immediately is refused, not fired -- the user almost
-     * certainly got the direction or price backwards, and if they wanted it to execute
-     * right away they'd have placed a market order instead. Same reason a market with no
-     * trade history refuses conditional orders: there's no price yet to judge them against.
-     */
     private void parkConditional(SymbolState state, Command command, UUID orderId,
                                  PlaceOrder request, List<Event> events) {
         if (request.hasTrailingDeltaBps()
@@ -449,8 +363,6 @@ public final class MatchingEngine {
                     "stop_price must be positive"));
             return;
         }
-        // A trailing order's stop_price is an optional ACTIVATION price -- absent, it
-        // starts tracking immediately. A plain conditional order has no such escape.
         if (!request.hasTrailingDeltaBps() && !request.hasStopPrice()) {
             events.add(rejection(state, command, orderId, request,
                     RejectReason.REJECT_REASON_UNSPECIFIED,
@@ -491,8 +403,6 @@ public final class MatchingEngine {
                 .setOrderType(pending.type())
                 .setTimeInForce(pending.timeInForce())
                 .setQuantity(pending.quantity())
-                // Nothing rests on the book -- it is accepted, waiting, and invisible in
-                // depth until it fires.
                 .setRestingQuantity(0);
         if (pending.limitPrice() > 0) {
             accepted.setPrice(pending.limitPrice());
@@ -513,10 +423,6 @@ public final class MatchingEngine {
         events.add(event(state, command).setOrderAccepted(accepted).build());
     }
 
-    /**
-     * Fires everything the new price reached, matches each, and repeats while those fills
-     * move the price again -- bounded by {@link #MAX_CASCADE_ROUNDS}.
-     */
     private void runCascade(SymbolState state, Command command, List<Event> events) {
         for (int round = 0; round < MAX_CASCADE_ROUNDS; round++) {
             List<PendingOrder> fired = state.triggers().onPrice(state.lastTradePrice());
@@ -532,7 +438,7 @@ public final class MatchingEngine {
                         pending.clientOrderId(), events);
             }
             if (state.lastTradePrice() == priceBefore) {
-                return;   // nothing moved, so nothing new can fire
+                return;
             }
         }
     }
@@ -550,7 +456,6 @@ public final class MatchingEngine {
                 .setQuantity(fill.quantity())
                 .setQuoteQuantity(fill.quoteQuantity())
                 .setTakerFeeBps(taker.takerFeeBps())
-                // The maker's own rate, from when THEIR order was placed.
                 .setMakerFeeBps(fill.makerFeeBps())
                 .setTakerLimitPrice(taker.price())
                 .setTakerRemainingQuantity(taker.remaining())
@@ -564,13 +469,10 @@ public final class MatchingEngine {
                 .build();
     }
 
-    // ---------------------------------------------------------------- cancel
-
     private void cancelOrder(SymbolState state, Command command, List<Event> events) {
         CancelOrder request = command.getCancelOrder();
         UUID orderId = toUuid(request.getOrderId());
 
-        // A cancel may target a conditional order that is parked rather than resting.
         PendingOrder pending = state.triggers().cancel(orderId);
         if (pending != null) {
             events.add(event(state, command).setOrderCanceled(OrderCanceled.newBuilder()
@@ -585,8 +487,6 @@ public final class MatchingEngine {
 
         Order removed = state.book().cancel(orderId);
 
-        // Null means it was already filled or already cancelled. A user hitting cancel
-        // while their order fills is normal, so this is silence rather than an error.
         if (removed == null) {
             return;
         }
@@ -594,8 +494,6 @@ public final class MatchingEngine {
                 request.hasClientOrderId() ? request.getClientOrderId() : null));
     }
 
-    /** UNSPECIFIED on any filter means any: an unfiltered request cancels everything the
-     *  user has in this market, exactly as it did before the filters existed. */
     private void cancelAll(SymbolState state, Command command, List<Event> events) {
         CancelAllOrders request = command.getCancelAllOrders();
         Side side = request.getSide() == Side.SIDE_UNSPECIFIED ? null : request.getSide();
@@ -641,8 +539,6 @@ public final class MatchingEngine {
         return event(state, command).setOrderCanceled(builder).build();
     }
 
-    // --------------------------------------------------------------- helpers
-
     private Event rejection(SymbolState state, Command command, UUID orderId,
                             PlaceOrder request, RejectReason reason, String message) {
         OrderRejected.Builder builder = OrderRejected.newBuilder()
@@ -656,7 +552,6 @@ public final class MatchingEngine {
         return event(state, command).setOrderRejected(builder).build();
     }
 
-    /** Every event carries the symbol, the next sequence, and the command's own time. */
     private Event.Builder event(SymbolState state, Command command) {
         return Event.newBuilder()
                 .setSymbol(state.symbol())
@@ -673,23 +568,17 @@ public final class MatchingEngine {
         };
     }
 
-    /** MARKET, and the two conditional types that become one when they fire. The
-     *  *_LIMIT conditional variants fire at a fixed price instead, same as LIMIT --
-     *  no execution-price ambiguity for quoteOrderQty to solve. */
     private static boolean isQuoteQuantityEligible(OrderType type) {
         return type == OrderType.ORDER_TYPE_MARKET
                 || type == OrderType.ORDER_TYPE_STOP_LOSS
                 || type == OrderType.ORDER_TYPE_TAKE_PROFIT;
     }
 
-    /** 16 raw bytes to a UUID. Public because anything building or reading these
-     *  messages needs the same conversion. */
     public static UUID toUuid(ByteString bytes) {
         ByteBuffer buffer = bytes.asReadOnlyByteBuffer();
         return new UUID(buffer.getLong(), buffer.getLong());
     }
 
-    /** For a log line only: an id of the wrong length must not turn a skip into a throw. */
     private static Object describe(ByteString id) {
         return id.size() == 16 ? toUuid(id) : id;
     }
@@ -701,23 +590,13 @@ public final class MatchingEngine {
         return ByteString.copyFrom(buffer.array());
     }
 
-    // ------------------------------------------------------------- snapshots
-
-    /**
-     * Captures every symbol this engine holds.
-     *
-     * <p>A snapshot is an optimisation rather than part of the state machine -- taking one
-     * at a different moment changes nothing about the resulting state -- so unlike
-     * everything else here, when it happens does not have to be deterministic.
-     */
     public BookSnapshot snapshot(int partition, long offset, long timestampUs) {
         BookSnapshot.Builder builder = BookSnapshot.newBuilder()
                 .setPartition(partition)
                 .setOffset(offset)
                 .setTimestampUs(timestampUs);
         for (SymbolState state : states.values()) {
-            // Only this partition's symbols. A snapshot is restored against one seek
-            // position, so it must describe exactly what that partition owns.
+            // Only this partition's symbols: a snapshot is restored against one seek position.
             if (state.partition() != partition) {
                 continue;
             }
@@ -729,14 +608,6 @@ public final class MatchingEngine {
         return builder.build();
     }
 
-    /**
-     * Rebuilds from a snapshot.
-     *
-     * <p>Called once per assigned partition. Every symbol belongs to exactly one partition,
-     * so restoring several snapshots into one engine is expected, not an error -- what
-     * would be an error is restoring the SAME symbol twice, which would silently duplicate
-     * its resting orders. That's what the guard below checks for.
-     */
     public void restore(BookSnapshot snapshot) {
         for (SymbolSnapshot symbolSnapshot : snapshot.getSymbolsList()) {
             if (states.containsKey(symbolSnapshot.getSymbol())) {
@@ -753,7 +624,6 @@ public final class MatchingEngine {
         }
     }
 
-    /** Test and diagnostic access. */
     public int symbolCount() {
         return states.size();
     }

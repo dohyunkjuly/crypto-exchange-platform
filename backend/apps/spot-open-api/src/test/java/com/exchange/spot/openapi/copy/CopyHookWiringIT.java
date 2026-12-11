@@ -16,12 +16,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/**
- * This is the app a sub-account's key trades through, so it is where a lead account's orders
- * arrive (docs/reference/copy-trading.md). What the hook does is {@code CopyAccountOrderHookTest}'s
- * and web-bff's {@code CopyOrderPathIT}'s; this holds only that it is here at all, since a missing
- * package in the component scan fails nothing and checks nothing.
- */
 @SpringBootTest(properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
         "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
 class CopyHookWiringIT {

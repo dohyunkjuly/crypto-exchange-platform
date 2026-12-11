@@ -1,11 +1,3 @@
-"""The bots' front door: run it, read the state of things, pick what to do.
-
-    bots
-
-Nothing to remember and no flags. Every action says what it is about to do, and anything that
-cannot be undone asks first.
-"""
-
 import asyncio
 import signal
 import sys
@@ -31,17 +23,11 @@ from bots.utils.money import D, fmt
 class BotsCli:
 
     SIMULATOR = "trade_replay"
-    # GET /v1/markets/{symbol}/ticker on a market nobody has traded yet. Not an error.
     NO_TICKER_YET = 6002
-    # The signing filter does not know this key: the account is not in this database.
     UNKNOWN_KEY = 2101
-    # A clock this far from the server's gets every signed request refused (2103).
     MAX_SKEW_MS = 1_000
-    # Accounts are looked at this many at a time: each opens a connection of its own.
     AT_ONCE = 32
-    # An order younger than this may not have reached the book yet; older, and it should be there.
     SETTLED_AFTER_SECONDS = 60
-    # Orders that rest on the book. A conditional one waiting for its trigger rightly does not.
     ON_THE_BOOK = (OrderStatus.NEW, OrderStatus.PARTIALLY_FILLED)
 
     def __init__(self, config: Path | None = None, ask: Callable[[str], str] = input,
@@ -86,8 +72,6 @@ class BotsCli:
         finally:
             await asyncio.gather(self.public.close(), self.feed.close())
 
-    # ------------------------------------------------------------------ talking to the person
-
     def _say(self, text: str, *values) -> None:
         self._say_line(text % values if values else text)
 
@@ -98,18 +82,13 @@ class BotsCli:
         return self._ask_person(question).strip()
 
     def _yes(self, question: str, *, default: bool) -> bool:
-        """The default is the capital letter, and what a bare Enter means: never yes for
-        something that cannot be undone."""
         answer = self._ask(f"{question} [{'Y/n' if default else 'y/N'}] ").lower()
         return default if not answer else answer in ("y", "yes")
 
     def _symbols(self) -> list[str]:
         return list(self.settings.controller(self.SIMULATOR).get("symbols", [])) or ["BTCUSDT"]
 
-    # ------------------------------------------------------------------ the state of things
-
     async def _state_of_things(self) -> int:
-        """What is printed above the menu. Reads only."""
         self._say("")
         self._markets_listed, problems = await self._stack()
         if self._markets_listed is None:
@@ -117,8 +96,6 @@ class BotsCli:
             return problems
         self._accounts_listed, found = await self._accounts()
         return problems + found
-
-    # ------------------------------------------------------------------ 1, 2: looking
 
     async def check_everything(self) -> None:
         problems = await self._state_of_things()
@@ -135,8 +112,6 @@ class BotsCli:
             self._problem("the trading API is down, so there is nothing to show")
         else:
             await self._markets(self._markets_listed)
-
-    # ------------------------------------------------------------------ 3: accounts
 
     async def create_accounts(self) -> None:
         table, out = self.settings.accounts, self.settings.accounts_file
@@ -156,7 +131,6 @@ class BotsCli:
                            default=True):
             return
 
-        # Its own client: creating accounts takes as long as the count is large.
         slow = await SpotAsyncClient.create(api_url=self.settings.spot_api_url,
                                             dev_url=self.settings.spot_dev_url, request_timeout=300.0)
         try:
@@ -169,8 +143,6 @@ class BotsCli:
         finally:
             await slow.close()
         self._say("Wrote %d accounts to %s", Account.save_all(out, created, overwrite=True), out)
-
-    # ------------------------------------------------------------------ 4: orders
 
     async def cancel_every_order(self) -> None:
         if not self._open_orders:
@@ -200,8 +172,6 @@ class BotsCli:
             finally:
                 await client.close()
 
-    # ------------------------------------------------------------------ 5: the simulator
-
     async def run_simulator(self) -> None:
         listed = self._symbols()
         self._say("It replays the reference feed onto our markets, between two bot accounts a market, over")
@@ -216,8 +186,6 @@ class BotsCli:
                           ", ".join(unknown))
             return
         self._say("Starting. Ctrl-C stops it, cancels what it has resting, and comes back here.\n")
-        # Its own process, so it starts, crashes and stops on its own. Ctrl-C reaches both of
-        # us: it is the simulator's to act on, and this waits for it to finish clearing up.
         ours = signal.signal(signal.SIGINT, signal.SIG_IGN)
         try:
             simulator = await asyncio.create_subprocess_exec(
@@ -226,8 +194,6 @@ class BotsCli:
             await simulator.wait()
         finally:
             signal.signal(signal.SIGINT, ours)
-
-    # ------------------------------------------------------------------ 6: settings
 
     async def change_settings(self) -> None:
         while True:
@@ -313,14 +279,11 @@ class BotsCli:
         return default
 
     def _amount(self, question: str) -> str | None:
-        """Money stays a decimal string, never a float (config values are read with Decimal)."""
         answer = self._ask(f"{question} ")
         try:
             return answer if D(answer) > 0 else None
         except (InvalidOperation, ValueError):
             return None
-
-    # ------------------------------------------------------------------ what the checks look at
 
     async def _stack(self) -> tuple[dict[str, Market] | None, int]:
         problems, markets = 0, None
@@ -337,8 +300,6 @@ class BotsCli:
             self._problem("trading API %s: DOWN (%s)", self.settings.spot_api_url, self._short(e))
             problems += 1
 
-        # count=0 is refused by validation before anything is created: 400 means the endpoint is
-        # there, 404 means this stack is not running the dev profile.
         try:
             await self.public.dev_request("POST", "/dev/accounts",
                                           body={"count": 0, "label": "probe", "fund": "1"})
@@ -424,7 +385,6 @@ class BotsCli:
             try:
                 who, orders = await asyncio.gather(client.get_account(), client.get_open_orders())
             except (SpotApiError, httpx.HTTPError) as e:
-                # Any failure but an unknown key still means the exchange knows the account.
                 return {"known": not (isinstance(e, SpotApiError) and e.code == self.UNKNOWN_KEY),
                         "can_trade": False, "orders": []}
             finally:
@@ -432,12 +392,6 @@ class BotsCli:
         return {"known": True, "can_trade": who["canTrade"], "orders": orders}
 
     async def _ghosts(self, orders: list[dict]) -> list[dict]:
-        """Orders the database calls open that are not on the public book.
-
-        Every resting order is a price level on its side of the book. One that has been open for a
-        minute and has no level is an order the matching engine does not have: it can never fill
-        and never cancel, and the funds behind it stay locked.
-        """
         now = time.time()
         resting = [o for o in orders if o["status"] in self.ON_THE_BOOK and o.get("price")
                    and now - self._to_ms(o["createdAt"]) / 1000 > self.SETTLED_AFTER_SECONDS]
@@ -461,8 +415,6 @@ class BotsCli:
                                             api_url=self.settings.spot_api_url)
         order_id, timings = None, {}
         try:
-            # Half the going price: far enough that nothing will ever take it, and LIMIT_MAKER so
-            # that even if something could, it is refused rather than filled.
             reference = await self._reference(spot, symbol)
             price = market.price(reference / 2, side=Side.BUY)
             quantity = market.quantity(market.min_notional * 2 / price, price=price)
@@ -503,7 +455,6 @@ class BotsCli:
             return 1
         finally:
             if order_id is not None:
-                # Never leave the test order resting because a later step failed.
                 try:
                     await spot.cancel_order(order_id)
                 except (SpotApiError, httpx.HTTPError):
@@ -511,7 +462,6 @@ class BotsCli:
             await spot.close()
 
     async def _reference(self, spot: SpotAsyncClient, symbol: str) -> Decimal:
-        """Our last price, or the real market's where ours has never traded."""
         try:
             return D((await spot.get_ticker(symbol))["lastPrice"])
         except SpotApiError as e:
@@ -520,7 +470,6 @@ class BotsCli:
         return D((await self.feed.get_ticker_price(symbol))["price"])
 
     async def _await_closed(self, spot: SpotAsyncClient, order_id: str, seconds: float = 5.0) -> str:
-        """A cancel answers 202 before the engine applies it, so the status is read until it lands."""
         deadline = time.monotonic() + seconds
         while True:
             status = (await spot.get_order(order_id))["status"]
@@ -530,14 +479,11 @@ class BotsCli:
 
     @staticmethod
     def _to_ms(instant: str) -> int:
-        """`2026-09-21T07:20:15.138294302Z` -> epoch milliseconds. The server sends nanoseconds,
-        which `fromisoformat` refuses, so the fraction is cut to the six digits it takes."""
         head, _, fraction = instant.rstrip("Z").partition(".")
         return int(datetime.fromisoformat(f"{head}.{(fraction + '000000')[:6]}+00:00").timestamp() * 1000)
 
     @staticmethod
     def _money(value) -> str:
-        """For reading, not for the wire: thousands separated, no trailing zeros, `--` for nothing."""
         if value is None:
             return "--"
         text = f"{D(value):,f}"

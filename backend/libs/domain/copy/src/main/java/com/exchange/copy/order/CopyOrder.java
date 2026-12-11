@@ -19,12 +19,7 @@ import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 import org.springframework.data.domain.Persistable;
 
-/**
- * One order placed, or not placed, in a copy account (docs/reference/copy-trading.md).
- *
- * <p>The table's unique key on {@code (leadOrderId, followId)} is what makes a copy happen once:
- * an event delivered twice finds the row (docs/reference/delivery-guarantees.md).
- */
+/** Unique on {@code (leadOrderId, followId)} (docs/reference/delivery-guarantees.md). */
 @Entity
 @Table(name = "copy_orders")
 @Getter
@@ -37,10 +32,8 @@ public class CopyOrder implements Persistable<UUID> {
     @Column(nullable = false)
     private UUID followId;
 
-    /** The lead order this copies; null for a sale made to close the account. */
     private UUID leadOrderId;
 
-    /** The order in the copy account; null when nothing could be placed. */
     private UUID orderId;
 
     @Column(nullable = false)
@@ -55,7 +48,6 @@ public class CopyOrder implements Persistable<UUID> {
     @Setter
     private CopyOrderStatus status;
 
-    /** Why it failed or was skipped, for the follower's page and the leader's success rate. */
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
     @Setter
@@ -89,7 +81,6 @@ public class CopyOrder implements Persistable<UUID> {
         return isNew;
     }
 
-    /** Saved once as new; the same object saved again is an update. */
     @jakarta.persistence.PostPersist
     void markNotNew() {
         this.isNew = false;

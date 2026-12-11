@@ -51,7 +51,6 @@ class FeeTierServiceTest {
                 .hasMessageContaining("more volume than level 1");
         assertThatThrownBy(() -> feeTiers.change(FeeProduct.SPOT, 0, new Rung("VIP 0", ONE, 10, 10)))
                 .hasMessageContaining("volume is 0");
-        // A rebate bigger than the fee on the other side: every trade would cost the exchange.
         assertThatThrownBy(() -> feeTiers.change(FeeProduct.SPOT, 1, new Rung("VIP 1", 2_000_000 * ONE, -11, 10)))
                 .hasMessageContaining("rebate");
         assertThatThrownBy(() -> feeTiers.change(FeeProduct.SPOT, 1, new Rung("VIP 1", 2_000_000 * ONE, 0, -1)))

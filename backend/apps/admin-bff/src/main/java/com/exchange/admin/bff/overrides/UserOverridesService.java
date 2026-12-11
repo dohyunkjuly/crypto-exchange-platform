@@ -39,30 +39,15 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * A customer's exceptions to the exchange's defaults, set by staff (docs/reference/admin.md): their
- * own fee rate, their own cap on open orders across every market, and their own cap in one market.
- * Each carries the reason, who granted it and an optional expiry; the order path already honours
- * all three from the next order ({@code FeeQueryService}, {@code OrderService.checkOrderLimits}).
- *
- * <p><b>A fee override is set on a master only.</b> A sub-account pays exactly what its master
- * pays -- override or tier -- and has no fee of its own, so there is nothing to set on a sub.
- * Order limits stay per account: they stop one account flooding the book, and a sub is an account.
- *
- * <p>An order keeps the fee it was accepted with, so a new rate applies to new orders.
- */
 @Service
 public class UserOverridesService {
 
-    /** A fee as staff set it: the rates in bps, why, and until when (null for no end). */
     public record Fee(int makerFeeBps, int takerFeeBps, String reason, Instant expiresAt) {
     }
 
-    /** Caps across every market; either may be null, not both. */
     public record OrderLimit(Integer maxNumOrders, Integer maxNumAlgoOrders, String reason, Instant expiresAt) {
     }
 
-    /** Caps in one market; either may be null, not both. */
     public record MarketLimit(String symbol, Integer maxOpenOrders, Integer maxOpenConditionalOrders, String reason,
                               Instant expiresAt) {
     }
@@ -93,16 +78,11 @@ public class UserOverridesService {
         this.audit = audit;
     }
 
-    /**
-     * What the customer pays and may hold, and where each comes from. A sub pays its master's fee,
-     * so the fee override shown for a sub is the master's; order limits are the account's own.
-     */
     @Transactional(readOnly = true)
     public Overrides view(Long id) {
         User user = users.customer(id);
         Instant now = Instant.now();
         Long masterId = user.getParentUserId();
-        // A sub pays its master's fee: the override shown is the master's.
         UserFeeOverride override = fees.findByUserIdAndProduct(masterId != null ? masterId : id, FeeProduct.SPOT)
                 .orElse(null);
         SpotUserOrderLimitOverride orderLimit = orderLimits.findByUserId(id).orElse(null);
@@ -140,8 +120,6 @@ public class UserOverridesService {
         return new Overrides(fee, account, marketViews);
     }
 
-
-    /** The same rule as the schedule's: never a negative taker fee, never a rebate above it. */
     @Transactional
     public UserFeeOverride setFee(Long by, Long userId, Fee fee, String ip) {
         User user = users.customer(userId);
@@ -252,7 +230,6 @@ public class UserOverridesService {
                 .orElseThrow(() -> new ApiException(AdminErrorCode.MARKET_NOT_FOUND));
     }
 
-    /** What the table's checks demand, answered as a code rather than a constraint violation. */
     private static void caps(Integer orders, Integer stops) {
         if (orders == null && stops == null) {
             throw invalid("set at least one of the two caps");

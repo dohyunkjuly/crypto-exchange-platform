@@ -23,12 +23,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The compliance queue (docs/reference/admin.md): read a submission, approve or reject it, each
- * decision with its audit row in one transaction. What a customer typed is shown; documents are
- * not here and never will be -- the verification provider holds those under its own regime
- * ({@link KycService}).
- */
 @Service
 public class KycReviewService {
 
@@ -47,7 +41,6 @@ public class KycReviewService {
         this.audit = audit;
     }
 
-    /** PENDING oldest first -- a queue is worked from the back; anything else newest decision first. */
     public Queue list(KycStatus status, int page, int size) {
         PageRequest paging = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE));
         Page<UserKycProfile> found = status == KycStatus.PENDING
@@ -90,7 +83,6 @@ public class KycReviewService {
         return Submission.of(kyc.statusOf(userId), user);
     }
 
-    /** A primary account: a sub has no KYC of its own, and the house has none at all. */
     private User customer(Long userId) {
         return users.findById(userId)
                 .filter(u -> u.getType() == UserType.PRIMARY)

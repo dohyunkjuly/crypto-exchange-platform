@@ -41,35 +41,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
-/**
- * Places a closed lead order's copies, and keeps each copy's outcome
- * (docs/reference/copy-trading.md).
- *
- * <p><b>Once per follower.</b> The copy's row is written in the transaction that places its
- * order ({@code OrderService.placeCopyOrder}), and the table refuses a second row for the same
- * lead order and follow. A copy that could not be placed gets its row too, so an event
- * delivered twice finds one either way and does nothing.
- *
- * <p><b>Not retried.</b> A copy that fails is recorded and counted; at the limit the account is
- * closed. A sell with nothing to sell is neither a failure nor a success.
- *
- * <p><b>In a new random order every time, several at once.</b> Copies go in one after another,
- * and each buy moves the price for the next, so whoever comes last finds the least inside the
- * cap. Shuffling spreads that over every follower instead of the same ones each time, and
- * placing {@link #PARALLELISM} at once shortens the time the price has to move. Each copy is
- * its own transaction on its own follower's rows, so nothing is shared between them.
- *
- * <p><b>It reads balances settlement writes.</b> A leader who buys and sells within the moment
- * settlement takes to apply the buy is copied against a balance that has not caught up: the
- * sell finds nothing, and is skipped. Known, and accepted for now.
- */
+/** Once per follower: the copy's row is written with its order and the table refuses a second. Not retried. */
 @Service
 public class CopyService {
 
     private static final Logger log = LoggerFactory.getLogger(CopyService.class);
 
-    /** Below the database pool (Hikari's default of ten), so the listener keeps a connection
-     *  for its own reads while copies are being placed. */
     static final int PARALLELISM = 8;
 
     private final CopyFollowRepository follows;
@@ -99,7 +76,6 @@ public class CopyService {
         this.quoteAsset = quoteAsset;
     }
 
-    /** Every active follower of the lead order's leader gets its copy, unless it already has one. */
     public void copy(CopyLeadOrder lead) {
         Optional<SpotSymbol> market = markets.findById(lead.getSymbolId());
         if (market.isEmpty()) {
@@ -131,11 +107,6 @@ public class CopyService {
         rethrowFirstFailure(placing);
     }
 
-    /**
-     * Every copy has finished by now (closing the executor waits). One that broke for a reason
-     * other than the order path refusing it goes up, so the batch is read again; the copies that
-     * were placed have their rows and are skipped then.
-     */
     private static void rethrowFirstFailure(List<Future<?>> placing) {
         for (Future<?> copy : placing) {
             try {
@@ -175,14 +146,10 @@ public class CopyService {
                     made -> copyOrders.save(new CopyOrder(Ulid.randomUuid(), follow.getId(), lead.getOrderId(),
                             made.order().getId(), market.getId(), order.side(), CopyOrderStatus.PLACED, null)));
         } catch (DataIntegrityViolationException e) {
-            // The row was there after all: this event came twice, and the first one won. Nothing was placed.
             log.info("lead order {} is already copied for follow {}", lead.getOrderId(), follow.getId());
         } catch (RuntimeException e) {
-            // Anything that is not the order path refusing the order is not a failed copy:
-            // it goes up, the batch is handed back, and the copy is tried again.
             CopyOrderReason reason = CopyOrderReason.ofRefusal(e).orElseThrow(() -> e);
             if (reason == CopyOrderReason.MARKET_PAUSED) {
-                // Nobody's fault and nothing to learn from: not counted against the follow.
                 record(follow, lead, market, CopyOrderStatus.SKIPPED, reason);
                 return;
             }
@@ -191,14 +158,12 @@ public class CopyService {
         }
     }
 
-    /** A copy with no order behind it: skipped, or refused before it could be placed. */
     private void record(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, CopyOrderStatus status,
                         CopyOrderReason reason) {
         copyOrders.save(new CopyOrder(Ulid.randomUuid(), follow.getId(), lead.getOrderId(), null, market.getId(),
                 lead.getSide(), status, reason));
     }
 
-    /** A copy's order traded: it worked, and the follow's count of failures starts again. */
     public void filled(CopyOrder copy) {
         if (copy.getStatus() != CopyOrderStatus.PLACED) {
             return;
@@ -210,11 +175,6 @@ public class CopyService {
         }
     }
 
-    /**
-     * A copy's order closed with nothing filled. Only a copy still waiting on its outcome
-     * changes, so the same event twice counts one failure. A closing sale that does not fill
-     * is recorded and not counted: the account is closing already.
-     */
     public void notFilled(CopyOrder copy, CopyOrderReason reason) {
         if (copy.getStatus() != CopyOrderStatus.PLACED) {
             return;
@@ -229,7 +189,7 @@ public class CopyService {
 
     private void countFailure(UUID followId, int limit) {
         if (follows.countFailure(followId) == 0) {
-            return; // not active any more
+            return;
         }
         int inRow = follows.findById(followId).map(CopyFollow::getFailuresInRow).orElse(0);
         if (inRow >= limit && closes.begin(followId, CloseReason.FAILURES)) {

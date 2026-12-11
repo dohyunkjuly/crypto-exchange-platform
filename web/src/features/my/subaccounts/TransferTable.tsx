@@ -16,11 +16,6 @@ type Direction = "" | "in" | "out";
 type Filter = { sub: string; asset: string; direction: Direction };
 const NO_FILTER: Filter = { sub: "", asset: "", direction: "" };
 
-/**
- * Which rows the filters leave. A transfer names two accounts and no direction, so direction
- * here is relative to the account the sub filter names -- and to the master when it names
- * none, since that is whose page this is.
- */
 export function matchesTransfer(x: Transfer, f: Filter, masterId: number): boolean {
   const about = f.sub ? Number(f.sub) : masterId;
   return (!f.sub || x.fromUserId === about || x.toUserId === about)
@@ -28,7 +23,6 @@ export function matchesTransfer(x: Transfer, f: Filter, masterId: number): boole
     && (!f.direction || (f.direction === "in" ? x.toUserId === about : x.fromUserId === about));
 }
 
-/** The last transfers in the family, newest first, each side named rather than numbered. */
 export function Transfers({ subs }: { subs: SubAccount[] }) {
   const t = useT();
   const locale = useLocale();
@@ -40,7 +34,6 @@ export function Transfers({ subs }: { subs: SubAccount[] }) {
   const name = (id: number) => (id === me?.id ? t("subAccounts.master") : subs.find((s) => s.id === id)?.label ?? `#${id}`);
   const when = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   const all = transfers.data ?? [];
-  // Only assets that have actually moved: a list of every listed coin is a list of empty answers.
   const assets = [...new Set(all.map((x) => x.asset))].sort();
   const page = usePage(all.filter((x) => matchesTransfer(x, applied, me?.id ?? 0)), PER_PAGE);
 
@@ -79,7 +72,6 @@ export function Transfers({ subs }: { subs: SubAccount[] }) {
                 </tbody>
               </table>
             </div>
-            {/* Below the columns, not instead of them: the header says what a transfer records. */}
             {page.rows.length === 0 && (
               <Empty className="-mt-3 rounded-b-lg border border-t-0 border-border">
                 {t(all.length === 0 ? "subAccounts.noTransfers" : "subAccounts.noTransferMatch")}

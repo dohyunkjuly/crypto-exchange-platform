@@ -15,17 +15,7 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * Where a user sends funds to deposit, for one asset on one chain.
- *
- * <p>Derived from a master seed rather than stored as a key — {@code derivationPath} is
- * enough to re-derive it, and the seed never touches this database.
- *
- * <p>{@code memo} is {@code ""} rather than null on chains that do not use one. XRP, XLM
- * and EOS share a single platform address across every user and route by memo, so
- * uniqueness is over (address, memo) — and MySQL permits duplicate rows when part of a
- * unique key is NULL, which would let the same address be issued twice.
- */
+/** {@code memo} is {@code ""}, not null: MySQL allows duplicates when part of a unique key is NULL. */
 @Entity
 @Table(name = "wallet_deposit_addresses")
 @Getter
@@ -54,7 +44,6 @@ public class DepositAddress {
     @Setter(AccessLevel.NONE)
     private String memo = "";
 
-    /** BIP-44, e.g. {@code m/44'/60'/0'/0/12345}. */
     @Column(length = 64)
     @Setter(AccessLevel.NONE)
     private String derivationPath;

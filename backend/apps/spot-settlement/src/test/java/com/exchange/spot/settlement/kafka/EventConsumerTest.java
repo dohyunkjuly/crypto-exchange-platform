@@ -40,13 +40,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.kafka.support.Acknowledgment;
 
-/**
- * {@link OrderEffectService}/{@link BalanceEffectService} are mocked -- what's under
- * test is {@link EventConsumer}'s own orchestration: dispatch by payload type, grouping
- * mutations across a whole batch by {@code (userId, assetId)} before applying them, the
- * no-ack-on-any-failure rule, and skipping a malformed record rather than failing the
- * whole batch over it.
- */
 @ExtendWith(MockitoExtension.class)
 class EventConsumerTest {
 
@@ -84,11 +77,6 @@ class EventConsumerTest {
 
         consumer.onEvents(records(rejectEvent, cancelEvent), ack);
 
-        // Groups are dispatched across virtual threads (see EventConsumer's own
-        // javadoc for why that's safe -- disjoint keys, by construction), so which
-        // group's applyGroup call lands first is no longer meaningful to assert --
-        // only that each group's mutations stayed together, correctly formed, and both
-        // groups were applied.
         verify(balanceEffects).applyGroup(List.of(fromReject, fromCancelSameKey));
         verify(balanceEffects).applyGroup(List.of(fromCancelDifferentKey));
         verify(ack).acknowledge();
@@ -96,10 +84,6 @@ class EventConsumerTest {
 
     @Test
     void onEvents_appliesBothARejectAndACancelInTheSameBatch() {
-        // Reject/cancel are now dispatched together across virtual threads (see
-        // EventConsumer's own javadoc for why a sequential loop here turned out to
-        // matter at volume), so which of the two lands first is no longer meaningful
-        // to assert -- only that both are applied, to the right event each.
         Event reject = rejectEvent();
         Event cancel = cancelEvent();
         when(orderEffects.applyReject(any(), any())).thenReturn(List.of());
@@ -114,10 +98,6 @@ class EventConsumerTest {
 
     @Test
     void onEvents_forTwoTradesAgainstTheSameOrder_appliesOneAggregateFillNotTwo() {
-        // The exact shape of the whale scenario: two trades in one batch both touch
-        // the SAME buyer order (a repeated taker) but two DIFFERENT seller orders --
-        // applyFillsForOrder must be called once per DISTINCT order, with that order's
-        // contributions from BOTH trades combined, not once per trade.
         UUID buyerOrderId = UUID.randomUUID();
         UUID sellerOrderId1 = UUID.randomUUID();
         UUID sellerOrderId2 = UUID.randomUUID();
@@ -140,8 +120,6 @@ class EventConsumerTest {
         verify(orderEffects).applyFillsForOrder(eq(buyerOrderId), argThat(list -> list.size() == 2));
         verify(orderEffects).applyFillsForOrder(eq(sellerOrderId1), argThat(list -> list.size() == 1));
         verify(orderEffects).applyFillsForOrder(eq(sellerOrderId2), argThat(list -> list.size() == 1));
-        // Both trades share the same symbol -- one aggregate recordTrades call for
-        // both, not one call per trade.
         verify(orderEffects, times(1)).recordTrades(any(), argThat(list -> list.size() == 2));
         verify(ack).acknowledge();
     }
@@ -154,18 +132,12 @@ class EventConsumerTest {
 
         consumer.onEvents(records(rejectEvent()), ack);
 
-        // Not acknowledging alone would not bring the batch back: the consumer polls on
-        // regardless, and the next acknowledge would commit past it.
         verify(ack).nack(0, EventConsumer.RETRY_AFTER);
         verify(ack, never()).acknowledge();
     }
 
     @Test
     void onEvents_retriesATaskThatFailsOnATransientDeadlockThenAcknowledges() {
-        // The real, observed failure this exists for: many independent trades landing
-        // together means many different users touching wallet_balances for the first
-        // time at once, which can genuinely deadlock two unrelated INSERTs. The
-        // deadlocked group's own retry must succeed without the batch ever aborting.
         when(orderEffects.applyReject(any(), any())).thenReturn(List.of(mutation(1L, 10L, "k")));
         doThrow(new CannotAcquireLockException("deadlock"))
                 .doThrow(new CannotAcquireLockException("deadlock"))
@@ -185,7 +157,7 @@ class EventConsumerTest {
 
         consumer.onEvents(records(rejectEvent()), ack);
 
-        verify(balanceEffects, times(4)).applyGroup(any()); // 1 initial + 3 retries
+        verify(balanceEffects, times(4)).applyGroup(any());
         verify(ack).nack(0, EventConsumer.RETRY_AFTER);
         verify(ack, never()).acknowledge();
     }
@@ -222,7 +194,6 @@ class EventConsumerTest {
                 ReferenceType.ORDER, "ref", key);
     }
 
-    /** A market MySQL does not know can never be settled; skipping it keeps the rest of the partition moving. */
     @Test
     void onEvents_skipsEventsForAnUnknownSymbolAndStillAcknowledges() {
         Event orphan = rejectEvent().toBuilder().setSymbol("GONEUSDT").build();
@@ -235,7 +206,6 @@ class EventConsumerTest {
         verify(ack).acknowledge();
     }
 
-    /** No mode allows one; a self-trade on the stream is skipped, not retried forever. */
     @Test
     void onEvents_skipsASelfTradeAndStillAcknowledges() {
         UUID a = UUID.randomUUID(); UUID b = UUID.randomUUID();
@@ -244,13 +214,11 @@ class EventConsumerTest {
                 trade.getTradeExecuted().toBuilder().setTakerUserId(7).setMakerUserId(7)).build();
         consumer.onEvents(records(selfTrade), ack);
 
-        // Nothing left to settle in the batch, and it is still done with.
         verify(orderEffects, never()).recordTrades(any(), any());
         verify(orderEffects, never()).deriveFillContributions(any());
         verify(ack).acknowledge();
     }
 
-    /** A fill that follows an amend to a larger size would be an overfill against the old one. */
     @Test
     void onEvents_appliesAnAmendBeforeAnyFillOfTheBatch_evenOneThatPrecedesIt() {
         UUID buyer = UUID.randomUUID();

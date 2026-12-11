@@ -22,9 +22,6 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(auth).addPathPatterns("/admin/**")
-                // Login mints the session, so it cannot need one. Logout must succeed on a
-                // dead cookie too. Everything else under /admin/auth runs on the PENDING
-                // session the interceptor lets through by prefix.
                 .excludePathPatterns("/admin/auth/login", "/admin/auth/logout");
     }
 

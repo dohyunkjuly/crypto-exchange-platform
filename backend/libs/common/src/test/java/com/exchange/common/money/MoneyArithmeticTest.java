@@ -18,9 +18,6 @@ class MoneyArithmeticTest {
         long price = 63_250 * ONE;
         long quantity = ONE;
 
-        // What price * quantity / 1e8 does by hand. Overflow wraps modulo 2^64, so the
-        // result is not even reliably negative -- it is simply, quietly, a different
-        // number. Here it lands on 53,107,014,938 instead of 63,250.
         long naive = price * quantity / ONE;
         assertTrue(naive != 63_250 * ONE, "the naive expression should be visibly broken");
         assertEquals(53_107_014_938L, naive);
@@ -30,17 +27,14 @@ class MoneyArithmeticTest {
 
     @Test
     void fractional_operands_take_the_slow_path_and_stay_exact() {
-        long price = 6_325_050_000_000L;      // 63,250.50
-        long quantity = 150_000_000L;         // 1.5
+        long price = 6_325_050_000_000L;
+        long quantity = 150_000_000L;
 
-        // 63250.50 * 1.5 = 94875.75
         assertEquals(9_487_575_000_000L, Money.multiply(price, quantity));
     }
 
     @Test
     void multiply_matches_bigInteger_across_a_wide_range() {
-        // Combinations whose result is actually representable. A scaled long tops out
-        // around 92 billion units, so price x quantity has to stay under that.
         long[] prices = {1, ONE, 63_250 * ONE, 6_325_050_000_000L, 1_000_000 * ONE};
         long[] quantities = {1, 12_345_678L, ONE, 150_000_000L, 10_000 * ONE};
 
@@ -77,8 +71,7 @@ class MoneyArithmeticTest {
     void bps_of_a_large_notional_stays_exact() {
         long tenMillion = 10_000_000 * ONE;
 
-        // The naive form overflows past roughly $9.2M.
-        assertEquals(10_000 * ONE, Money.applyBps(tenMillion, 10));   // 10 bps = 0.1%
+        assertEquals(10_000 * ONE, Money.applyBps(tenMillion, 10));
     }
 
     @Test
@@ -89,6 +82,6 @@ class MoneyArithmeticTest {
 
     @Test
     void bps_truncates_toward_zero_so_the_platform_never_rounds_up_against_the_user() {
-        assertEquals(0, Money.applyBps(999, 1));   // 0.0999... → 0
+        assertEquals(0, Money.applyBps(999, 1));
     }
 }

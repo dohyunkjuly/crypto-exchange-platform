@@ -18,11 +18,6 @@ import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.ResponseEntity;
 
-/**
- * The public market endpoints against the running stack: the listing with its bounds and limits,
- * candles paging by {@code endTime}, the grouped book, and this app's own error codes for a
- * bad symbol, interval or grouping. Skipped, not failed, without {@code docker compose up -d}.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
@@ -53,7 +48,7 @@ class MarketsIT {
         assertThat(symbols).contains("BTCUSDT", "ETHUSDT");
         JsonNode btc = data.get("symbols").get(symbols.indexOf("BTCUSDT"));
         assertThat(btc.get("priceTick").asText()).isEqualTo("0.01");
-        assertThat(btc.get("marketMaxQty").asText()).isEqualTo("100"); // db/seed
+        assertThat(btc.get("marketMaxQty").asText()).isEqualTo("100");
         assertThat(btc.get("depthGroupings").isArray()).isTrue();
         assertThat(data.get("rateLimits")).hasSize(3);
         assertThat(data.get("rateLimits").get(0).get("type").asText()).isEqualTo("REQUEST_WEIGHT");

@@ -11,47 +11,23 @@ import com.exchange.spot.order.TimeInForce;
 import com.exchange.spot.symbol.SpotSymbol;
 import java.math.BigInteger;
 
-/**
- * What one follower's copy of one closed lead order is (docs/reference/copy-trading.md). Pure
- * arithmetic: everything it needs is passed in, so every rule here has a plain test.
- *
- * <p><b>A buy</b> is a limit order that fills at once or not at all, priced at the leader's
- * average fill plus the slippage cap, on the tick: the follower gets the best prices up to the
- * cap and never beyond it. Its cost is the leader's share of their available quote applied to
- * the follower's, or the follower's fixed amount.
- *
- * <p><b>A sell</b> is a market order for the share of the holding the leader sold, applied to
- * what the copy account holds. It has no cap: a follower must not be left holding what the
- * leader has left.
- *
- * <p>A lead order that filled in part is copied in that part.
- */
 public final class CopySizing {
 
     private CopySizing() {
     }
 
-    /** What to do for this follower. */
     public sealed interface Plan permits Place, Skip, Fail {
     }
 
-    /** @param price null for a market order */
     public record Place(Side side, OrderType type, TimeInForce timeInForce, Long price, long quantity) implements Plan {
     }
 
-    /** Nothing to do, and nothing went wrong. */
     public record Skip(CopyOrderReason reason) implements Plan {
     }
 
-    /** Cannot be copied: counts towards closing the account. */
     public record Fail(CopyOrderReason reason) implements Plan {
     }
 
-    /**
-     * @param quoteAvailable the copy account's available quote asset
-     * @param baseHeld       what it holds of the market's base asset, available to sell
-     * @param capBps         how far above the leader's price a buy may fill
-     */
     public static Plan plan(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, long quoteAvailable,
                             long baseHeld, int capBps) {
         long share = share(lead);
@@ -60,7 +36,6 @@ public final class CopySizing {
                 : sell(market, baseHeld, share);
     }
 
-    /** The lead order's fraction, scaled by how much of the order filled. Never above all of it. */
     static long share(CopyLeadOrder lead) {
         return BigInteger.valueOf(lead.getFraction()).multiply(BigInteger.valueOf(lead.filledAmount()))
                 .divide(BigInteger.valueOf(lead.getAmount())).min(BigInteger.valueOf(CopyLeadOrder.WHOLE))
@@ -104,7 +79,6 @@ public final class CopySizing {
         return new Place(Side.SELL, OrderType.MARKET, null, null, quantity);
     }
 
-    /** {@code share} of {@code amount}, rounded down; all of it is exactly all of it. */
     private static long portion(long amount, long share) {
         if (share >= CopyLeadOrder.WHOLE) {
             return amount;

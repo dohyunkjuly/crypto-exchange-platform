@@ -2,13 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-/**
- * The frame every dialog in the console shares: a title, the body, and the buttons along the
- * bottom. Escape and a click outside both close it -- neither ever confirms anything.
- */
 export function Dialog({ title, onClose, children, footer, onSubmit }: {
   title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode;
-  /** Makes the dialog a form, so Enter submits it the way a person expects. */
   onSubmit?: () => void;
 }) {
   useEffect(() => {
@@ -37,7 +32,6 @@ export function Dialog({ title, onClose, children, footer, onSubmit }: {
   );
 }
 
-/** A labelled field inside a dialog or a form: the label above, the control under it. */
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1.5">
@@ -47,7 +41,6 @@ export function Field({ label, children }: { label: string; children: React.Reac
   );
 }
 
-/** Six digits from the authenticator, for a write that needs a fresh one. */
 export function CodeInput({ value, onChange, label = "Your authenticator code" }: {
   value: string; onChange: (code: string) => void; label?: string;
 }) {
@@ -59,7 +52,6 @@ export function CodeInput({ value, onChange, label = "Your authenticator code" }
   );
 }
 
-/** A submit that holds itself down while its request is in flight: a mutation is never retried. */
 export function useBusy() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

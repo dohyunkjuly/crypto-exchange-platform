@@ -6,7 +6,6 @@ import { LocaleLink } from "@/lib/i18n/LocaleLink";
 import { fetchSubAccounts } from "../shared/api";
 import { Transfers } from "./TransferTable";
 
-/** Every transfer in the family, and the button to make one. */
 export function SubTransfers() {
   const t = useT();
   const subs = useQuery({ queryKey: ["sub-accounts"], queryFn: ({ signal }) => fetchSubAccounts(signal) });

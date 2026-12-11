@@ -31,11 +31,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * A SUPERADMIN makes a colleague from the console, and the log reads it all back. What must
- * hold: minting a login and resetting an authenticator take a fresh code, nobody acts on their
- * own row, and every one of those writes is a row the log can be filtered down to.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
                 "EXCHANGE_NAME=Example Exchange"})
@@ -86,13 +81,11 @@ class AuditAndAdminsIT {
     void theStaffLifecycle() {
         String session = signIn(tag + "@x.dev");
 
-        // Without the code: refused, and no row.
         assertThat(call(session, HttpMethod.POST, "/admin/admins",
                 Map.of("email", tag + "-new@x.dev", "password", "another-long-password", "role", "OPERATOR"), null)
                 .getBody().get("code").asInt()).isEqualTo(2021);
         assertThat(admins.findByEmail(tag + "-new@x.dev")).isEmpty();
 
-        // A short password is refused before anything is made.
         assertThat(call(session, HttpMethod.POST, "/admin/admins",
                 Map.of("email", tag + "-new@x.dev", "password", "short", "role", "OPERATOR"),
                 Totp.codeAt(secret, Instant.now())).getBody().get("code").asInt()).isEqualTo(2029);
@@ -105,18 +98,14 @@ class AuditAndAdminsIT {
         made.add(newId);
         assertThat(created.getBody().get("data").get("totpEnrolled").asBoolean()).isFalse();
 
-        // The colleague can log in and is asked to enrol, as the CLI-made first admin is.
         ResponseEntity<JsonNode> login = call(null, HttpMethod.POST, "/admin/auth/login",
                 Map.of("email", tag + "-new@x.dev", "password", "another-long-password"), null);
         assertThat(login.getBody().get("data").get("next").asText()).isEqualTo("ENROL");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM admin_sessions WHERE admin_id = ?", Integer.class, newId)).isEqualTo(1);
 
-        // Nobody acts on their own row.
         assertThat(call(session, HttpMethod.PATCH, "/admin/admins/" + superId + "/disable", Map.of(), null)
                 .getBody().get("code").asInt()).isEqualTo(2028);
 
-        // The log: everything this admin did, newest first -- the login and enrolment included,
-        // since those are admin writes too -- and narrowed by action to the one that made a colleague.
         JsonNode all = call(session, HttpMethod.GET, "/admin/audit?adminId=" + superId, null, null).getBody().get("data");
         List<String> actions = new ArrayList<>();
         all.get("items").forEach(i -> actions.add(i.get("action").asText()));
@@ -129,7 +118,6 @@ class AuditAndAdminsIT {
         assertThat(log.get("items").get(0).get("targetId").asText()).isEqualTo(String.valueOf(newId));
         assertThat(log.get("items").get(0).get("after").asText()).contains("OPERATOR");
 
-        // A filter on an action that never happened is an empty page, not an error.
         assertThat(call(session, HttpMethod.GET, "/admin/audit?adminId=" + superId + "&action=USER_FROZEN", null, null)
                 .getBody().get("data").get("total").asLong()).isZero();
     }
@@ -139,7 +127,6 @@ class AuditAndAdminsIT {
         String cookie = login.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
         String uri = call(cookie, HttpMethod.POST, "/admin/auth/totp/enrol", Map.of(), null).getBody().get("data").get("provisioningUri").asText();
         secret = uri.replaceAll(".*secret=([A-Z2-7]+).*", "$1");
-        // One step back for the login, leaving the current step and the next for two writes.
         call(cookie, HttpMethod.POST, "/admin/auth/totp/verify", Map.of("code", Totp.codeAt(secret, Instant.now().minusSeconds(30))), null);
         return cookie;
     }

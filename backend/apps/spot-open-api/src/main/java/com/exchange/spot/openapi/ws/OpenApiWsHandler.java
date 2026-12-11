@@ -30,24 +30,6 @@ import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
-/**
- * The public API's socket at {@code /v1/ws}: the shared market handler plus the private half and
- * the connection rules the design doc tables (docs/reference/sockets.md).
- *
- * <p><b>The private half.</b> An {@code auth} message carries the key, a timestamp and a signature
- * over {@code timestamp + "GET" + "/v1/ws"} -- the same scheme as REST, checked by the same
- * {@link SignedRequestAuthenticator}. From then on every private frame for the account flows on
- * the connection with no subscribe step: the shared consumers hand frames to {@link #sendTo} and
- * this class delivers them to the account's authenticated connections. The user stream
- * works this way; a bot that wants orders wants fills and balances too.
- *
- * <p><b>Rules.</b> Ten inbound messages a second per connection (7009, closed after ten seconds
- * over). Twenty connections per IP and five authenticated per key, counted on this instance.
- * A 24-hour lifetime, closed with reason {@code reconnect}, so a rolling deploy never leaves a
- * socket pinned to an instance that is gone. A key revoked while its sockets are open is dropped
- * within a sweep: the cache re-reads the key every 30 s, so revocation bites in about a minute
- * rather than lasting until the client next reconnects.
- */
 public class OpenApiWsHandler extends MarketWsHandler implements UserFanout {
 
     private static final Logger log = LoggerFactory.getLogger(OpenApiWsHandler.class);
@@ -68,7 +50,6 @@ public class OpenApiWsHandler extends MarketWsHandler implements UserFanout {
     private final int connectionsPerIp;
     private final Map<String, AtomicInteger> perIp = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> perKey = new ConcurrentHashMap<>();
-    /** User id -> that user's authenticated connections: the lookup a private frame needs. */
     private final Map<Long, Set<ApiConnection>> byUser = new ConcurrentHashMap<>();
 
     public OpenApiWsHandler(ObjectMapper json, ProtocolErrors errors, SocketLimits limits, List<WsChannel> channels,
@@ -82,12 +63,10 @@ public class OpenApiWsHandler extends MarketWsHandler implements UserFanout {
         this.connectionsPerIp = connectionsPerIp;
     }
 
-    /** The shared connection plus this app's bookkeeping. */
     protected class ApiConnection extends Connection {
         final InboundBudget budget = new InboundBudget(MESSAGES_PER_SECOND, OVER_LIMIT_GRACE_SECONDS);
         final Instant openedAt = clock.instant();
         final String ip;
-        /** Set by a successful {@code auth}; null while the connection is public only. */
         volatile UserApiKey key;
 
         ApiConnection(WebSocketSession session) {
@@ -95,7 +74,6 @@ public class OpenApiWsHandler extends MarketWsHandler implements UserFanout {
             this.ip = ipOf(session);
         }
 
-        /** In the subclass because {@code session} is protected in the shared class. */
         void deliver(TextMessage message) throws IOException {
             session.sendMessage(message);
         }
@@ -118,7 +96,6 @@ public class OpenApiWsHandler extends MarketWsHandler implements UserFanout {
             try {
                 session.close(new CloseStatus(CloseStatus.POLICY_VIOLATION.getCode(), "too many connections"));
             } catch (Exception ignored) {
-                // Refused before it was registered; nothing to clean up.
             }
             return;
         }
@@ -141,7 +118,6 @@ public class OpenApiWsHandler extends MarketWsHandler implements UserFanout {
         }
     }
 
-    /** Drops the connection from the private index and the per-key count, if it had authenticated. */
     private void forget(String sessionId) {
         byUser.forEach((userId, connections) -> {
             connections.removeIf(c -> {
@@ -177,9 +153,6 @@ public class OpenApiWsHandler extends MarketWsHandler implements UserFanout {
         };
     }
 
-    /** {@code auth}: the signed-request checks, then the connection joins its account's set. A
-     *  failure is thrown as the {@code ApiException} the authenticator raises, so it leaves with
-     *  the same 2101-2105 code REST would give. */
     @Override
     protected boolean handleAction(Connection connection, WsRequest request) {
         if (!"auth".equals(request.action())) {
@@ -205,8 +178,6 @@ public class OpenApiWsHandler extends MarketWsHandler implements UserFanout {
         return true;
     }
 
-    /** The private consumers' door: one frame to every connection this account has authenticated
-     *  here. Serialised once per user; a user with nothing open on this instance costs a map probe. */
     @Override
     public void sendTo(Long userId, WsMessage<?> payload) {
         Set<ApiConnection> connections = byUser.get(userId);
@@ -229,8 +200,6 @@ public class OpenApiWsHandler extends MarketWsHandler implements UserFanout {
         }
     }
 
-    /** Sweeps for connections past their lifetime, and for authenticated ones whose key has since
-     *  been revoked or expired. Once a minute is precision enough for both. */
     @Scheduled(fixedDelayString = "${exchange.open-api.ws.lifetime-sweep-ms:60000}")
     public void sweep() {
         Instant now = clock.instant();
@@ -247,7 +216,6 @@ public class OpenApiWsHandler extends MarketWsHandler implements UserFanout {
         }
     }
 
-    /** Test seam: how many authenticated connections this user has here. */
     public int authenticatedCount(Long userId) {
         Set<ApiConnection> connections = byUser.get(userId);
         return connections == null ? 0 : connections.size();

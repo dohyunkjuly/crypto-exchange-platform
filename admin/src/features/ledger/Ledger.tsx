@@ -18,10 +18,6 @@ function load(key: string) {
                      Math.max(0, Number(q.get("page")) || 0), SIZE);
 }
 
-/**
- * Every balance movement, newest first. The exchange's own accounts are found like anyone's, by
- * their email.
- */
 export function Ledger() {
   const { query, page, go, key, filtered, clear } = useSearch(KEYS);
   const [draft, setDraft] = useState({ customer: query.customer, asset: query.asset });

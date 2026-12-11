@@ -20,13 +20,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/**
- * What three brokers buy. Commands flow at a steady pace to the running engine while one
- * broker is killed and, twenty seconds later, brought back. Two numbers: the longest gap
- * between consecutive events (the stall) and commands sent minus events seen (what was lost,
- * which with replication 3, min ISR 2 and acks=all must be zero). Runs only on the cluster
- * topology, against the compose stack's own engine.
- */
 @Tag("performance")
 class BrokerLossBenchmark {
 

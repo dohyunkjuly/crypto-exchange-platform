@@ -14,7 +14,6 @@ export function matches(s: SubAccount, f: SubFilter): boolean {
   return (!f.sub || String(s.id) === f.sub) && (!f.status || (f.status === "frozen") === s.frozen);
 }
 
-/** Which sub a row belongs to; "" is every one of them. Shared by every sub-account list. */
 export function SubSelect({ subs, value, onChange }: {
   subs: SubAccount[]; value: string; onChange: (sub: string) => void;
 }) {
@@ -25,7 +24,6 @@ export function SubSelect({ subs, value, onChange }: {
   );
 }
 
-/** Sub and status, for the account and asset lists. `children` is the row's right-hand end. */
 export function SubAccountFilters({ subs, onApply, children }: {
   subs: SubAccount[]; onApply: (f: SubFilter) => void; children?: React.ReactNode;
 }) {

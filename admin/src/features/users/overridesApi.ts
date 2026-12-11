@@ -1,6 +1,5 @@
 import { api } from "@/lib/api";
 
-/** A fee override in bps; {@code effective} is false once it has expired. */
 export type FeeGrant = {
   makerFeeBps: number; takerFeeBps: number; reason: string | null; expiresAt: string | null; effective: boolean;
   grantedBy: string | null; updatedAt: string;
@@ -9,12 +8,10 @@ export type LimitGrant = {
   maxOrders: number | null; maxStops: number | null; reason: string | null; expiresAt: string | null; effective: boolean;
   grantedBy: string | null; updatedAt: string;
 };
-/** What the customer pays now and why. A sub-account pays its master's fee, so for a sub it is all the master's. */
 export type FeeView = {
   makerFeeBps: number; takerFeeBps: number; source: "OVERRIDE" | "TIER";
   tierLevel: number | null; tierName: string | null; subAccount: boolean; override: FeeGrant | null;
 };
-/** A cap and the default it replaces; `symbol` is null for the account-wide one. */
 export type LimitView = { symbol: string | null; defaultOrders: number; defaultStops: number; own: LimitGrant | null };
 export type Overrides = { fee: FeeView; orderLimit: LimitView; marketLimits: LimitView[] };
 

@@ -17,27 +17,7 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Component;
 
-/**
- * Builds the history of an interval added after a market started trading.
- *
- * <p>{@link CandleWriter} materialises every {@link CandleInterval} as trades arrive, so a value
- * added to the enum has candles from that deploy on and nothing before -- a chart on it shows
- * "no trades" for a market with a year of history. The 1m candles are a complete record of every
- * trade, and every other interval is a whole number of them (a month is whole days), so the
- * missing history is a rollup, done here once at startup for each market and interval that has
- * 1m candles and none of its own.
- *
- * <p>Runs as a lifecycle phase <b>before the Kafka listener container</b>, whose phase is {@code
- * AbstractMessageListenerContainer.DEFAULT_PHASE}. That ordering is what makes the rollup exact
- * rather than approximately right: while it runs nothing else writes candles, so the bucket it
- * writes from the 1m record is the whole bucket, and a trade arriving afterwards lands on top of
- * it through the writer's normal guarded update. Interleaving the two would let a live update be
- * overwritten by a rollup that had not seen its trade.
- *
- * <p>Only an interval with <b>no</b> candles for the symbol is rolled up. One that has some is
- * being written live and is left alone; a gap in the middle of a live interval is not this
- * class's problem and it does not try to guess at one.
- */
+/** Runs before the Kafka listener container: a live update must not be overwritten by a rollup that never saw its trade. */
 @Component
 public class CandleBackfill implements SmartLifecycle {
 
@@ -97,14 +77,10 @@ public class CandleBackfill implements SmartLifecycle {
         return Criteria.where("symbol").is(symbol).and("interval").is(interval);
     }
 
-    /** One rolled-up bucket. {@code lastSequence} is the newest trade folded in, so the writer's
-     *  guard treats a later trade as new and an already-counted one as the redelivery it is. */
     public record Bucket(Instant openTime, long open, long high, long low, long close,
                          long volume, long quoteVolume, int tradeCount, long lastSequence) {
     }
 
-    /** Folds 1m candles, oldest first, into {@code interval}'s buckets. Quiet buckets are simply
-     *  absent, as they are when written live; the read side fills them flat. */
     static List<Bucket> rollup(Stream<Candle> oneMinuteOldestFirst, CandleInterval interval) {
         List<Bucket> out = new ArrayList<>();
         Bucket current = null;
@@ -140,7 +116,6 @@ public class CandleBackfill implements SmartLifecycle {
         return running;
     }
 
-    /** Before the listener container (its DEFAULT_PHASE is near Integer.MAX_VALUE): see the class doc. */
     @Override
     public int getPhase() {
         return 0;

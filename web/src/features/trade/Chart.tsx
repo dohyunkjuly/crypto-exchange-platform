@@ -14,7 +14,6 @@ import { useMarketChannel, useMarketSocket } from "./MarketStream";
 
 const LIMIT = 500;
 type Range = "1D" | "5D" | "1M" | "3M" | "6M" | "1Y";
-/** Remembered per browser, like the layout: the interval a viewer picked, and whether volume shows. */
 const PREFS = "trade-chart";
 type Prefs = { interval: CandleInterval; volume: boolean };
 function loadPrefs(): Prefs {
@@ -25,32 +24,17 @@ function loadPrefs(): Prefs {
 }
 function savePrefs(p: Prefs) { try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch { /* a private window */ } }
 const RANGE_MS: Record<Range, number> = { "1D": 864e5, "5D": 5 * 864e5, "1M": 30 * 864e5, "3M": 90 * 864e5, "6M": 180 * 864e5, "1Y": 365 * 864e5 };
-/** A range shortcut also picks the interval that draws it at a sensible bar count (TradingView's own
- *  behaviour); 500 loaded bars must cover the range, or the shortcut can only fit what is loaded. */
 const RANGE_INTERVAL: Record<Range, CandleInterval> = { "1D": "5m", "5D": "15m", "1M": "4h", "3M": "4h", "6M": "1d", "1Y": "1d" };
 const sec = (c: Candle) => (Date.parse(c.openTime) / 1000) as UTCTimestamp;
 const candleKey = (symbol: string, interval: CandleInterval) => ["candles", symbol, interval] as const;
-/** One stable empty series, so effects keyed on it do not re-run every render before data arrives. */
 const EMPTY: Candle[] = [];
 
-/** The chart's colours come from the theme tokens, re-read when the theme changes. */
 function tokens() {
   const s = getComputedStyle(document.documentElement);
   const v = (n: string) => s.getPropertyValue(n).trim();
   return { text: v("--text-muted"), up: v("--up"), down: v("--down"), upSoft: v("--up-soft"), downSoft: v("--down-soft"), border: v("--border-strong") };
 }
 
-/**
- * Candles and volume with lightweight-charts.
- *
- * The bars live in the query cache, one entry per interval, and stay current there: every loaded
- * interval keeps a kline subscription that folds frames into its entry ({@link KlineFeed}), the
- * shown one is advanced to the current bucket by a clock tick, and pages scrolled into are
- * prepended. So an interval fetches once, switching between intervals is a cache read with no
- * request, and a burst of clicks cannot trip the rate limit or leave a series belonging to the
- * wrong interval -- each entry is keyed by its own. A socket reconnect invalidates them all, since
- * frames may have been missed meanwhile.
- */
 export function Chart({ market }: { market: MarketSymbol }) {
   const t = useT();
   const locale = useLocale();
@@ -74,9 +58,7 @@ export function Chart({ market }: { market: MarketSymbol }) {
   const history = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => fetchCandles(market.symbol, interval, LIMIT, signal),
-    // Never stale on its own: the feed and the tick keep it current. A reconnect invalidates.
     staleTime: Infinity,
-    // The previous interval's bars stay up while the next one loads, as every exchange's chart does.
     placeholderData: keepPreviousData,
   });
   const series = history.data ?? EMPTY;
@@ -98,20 +80,16 @@ export function Chart({ market }: { market: MarketSymbol }) {
     return socket.onReconnect(() => { void queryClient.invalidateQueries({ queryKey: ["candles", market.symbol] }); });
   }, [socket, queryClient, market.symbol]);
 
-  // Create once; theme changes restyle it in place.
   useEffect(() => {
     const el = box.current;
     if (!el) return;
     const c = createChart(el, { autoSize: true, layout: { background: { type: ColorType.Solid, color: "transparent" }, attributionLogo: false }, crosshair: { mode: CrosshairMode.Normal }, timeScale: { timeVisible: true, secondsVisible: false, borderVisible: false }, rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.05, bottom: 0.25 } } });
-    // No dotted last-price line: it would sit exactly on the flat bars of a quiet market and hide
-    // them, leaving the real candles floating. The axis label still shows the last price.
     const cs = c.addSeries(CandlestickSeries, { priceFormat: { type: "price", precision: digits, minMove: Number(market.priceTick) }, priceLineVisible: false, lastValueVisible: true });
     const vs = c.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol" });
     c.priceScale("vol").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 }, visible: false });
     const restyle = () => {
       const k = tokens();
       c.applyOptions({ layout: { textColor: k.text }, grid: { vertLines: { visible: false }, horzLines: { visible: false } }, crosshair: { vertLine: { color: k.border, labelBackgroundColor: k.border }, horzLine: { color: k.border, labelBackgroundColor: k.border } } });
-      // Borders on, so a flat bar (open == close) still draws as a visible line of the candle's width.
       cs.applyOptions({ upColor: k.up, downColor: k.down, wickUpColor: k.up, wickDownColor: k.down, borderVisible: true, borderUpColor: k.up, borderDownColor: k.down });
     };
     restyle();
@@ -122,9 +100,6 @@ export function Chart({ market }: { market: MarketSymbol }) {
     return () => { mo.disconnect(); c.remove(); chart.current = null; };
   }, [digits, market.priceTick]);
 
-  // Paging back: within 30 bars of the left edge, fetch the page ending just before the oldest bar
-  // and prepend it to this interval's cache entry. One page in flight per interval, and none once a
-  // short page has shown where history starts -- remembered per interval, like the bars themselves.
   const paging = useRef(new Map<string, { exhausted: boolean; inFlight: boolean }>());
   useEffect(() => {
     const c = chart.current;
@@ -135,7 +110,6 @@ export function Chart({ market }: { market: MarketSymbol }) {
     const load = async () => {
       const oldest = seriesRef.current[0];
       if (!oldest || state.exhausted || state.inFlight) return;
-      // A first page shorter than LIMIT is the whole history: nothing to ask for.
       if (seriesRef.current.length < LIMIT) { state.exhausted = true; return; }
       state.inFlight = true;
       try {
@@ -143,29 +117,24 @@ export function Chart({ market }: { market: MarketSymbol }) {
         if (page.length < LIMIT) state.exhausted = true;
         if (page.length > 0) queryClient.setQueryData<Candle[]>(key, (old) => (old ? prependPage(old, page) : undefined));
       } catch {
-        state.exhausted = true; // stop asking rather than hammer a failing endpoint; a reload starts over
+        state.exhausted = true;
       } finally {
         state.inFlight = false;
       }
     };
     const onRange = (r: { from: number } | null) => { if (r && r.from < 30) void load(); };
     c.timeScale().subscribeVisibleLogicalRangeChange(onRange);
-    // The chart effect above is cleaned up first on unmount, and a removed chart refuses calls.
     return () => { try { c.timeScale().unsubscribeVisibleLogicalRangeChange(onRange); } catch { /* already removed */ } };
     // key is derived from symbol and interval, both listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryClient, market.symbol, interval]);
 
-  // Full setData on every change: lightweight-charts diffs internally, and it keeps flat-fill and live updates on one path.
   useEffect(() => {
     if (!candles.current || !volume.current) return;
     const k = tokens();
     bySec.current = new Map(series.map((c) => [sec(c) as number, c]));
     candles.current.setData(series.map((c) => ({ time: sec(c), open: +c.open, high: +c.high, low: +c.low, close: +c.close })));
-    // A young market has only a few bars; spread them across the pane rather than crushing them against the right edge.
     if (series.length > 0 && series.length < 60 && chart.current) {
-      // Not fitContent: on two bars it makes each a slab a third of the pane wide (and it applies
-      // lazily, so its spacing cannot be read back here). Spread the bars to at most 12px each.
       const ts = chart.current.timeScale();
       ts.applyOptions({ barSpacing: Math.min(12, Math.max(6, Math.floor(ts.width() / (series.length + 6)))), rightOffset: 4 });
       ts.scrollToRealTime();
@@ -178,10 +147,7 @@ export function Chart({ market }: { market: MarketSymbol }) {
     chart.current?.priceScale("right").applyOptions({ scaleMargins: { top: 0.05, bottom: prefs.volume ? 0.25 : 0.05 } });
   }, [prefs.volume]);
 
-  // A range shortcut switches the interval, then applies the window once that interval's bars are in.
-  // A ref, not state: the window is applied to the chart, nothing renders from it.
   const pendingRange = useRef<Range | null>(null);
-  // The range last chosen stays lit until an interval is picked by hand, so the row answers "what am I looking at".
   const [activeRange, setActiveRange] = useState<Range | null>(null);
   const showRange = (r: Range) => { pendingRange.current = r; setActiveRange(r); setPref({ interval: RANGE_INTERVAL[r] }); };
   const pickInterval = (i: CandleInterval) => { setActiveRange(null); setPref({ interval: i }); };
@@ -192,7 +158,6 @@ export function Chart({ market }: { market: MarketSymbol }) {
     if (!first || !last) return;
     pendingRange.current = null;
     const to = sec(last) as number; const from = to - RANGE_MS[r] / 1000;
-    // A range reaching before the first bar would show a mostly empty pane; fit what exists instead.
     if (from <= (sec(first) as number)) chart.current.timeScale().fitContent();
     else chart.current.timeScale().setVisibleRange({ from: from as UTCTimestamp, to: to as UTCTimestamp });
   }, [settled, series]);
@@ -215,7 +180,6 @@ export function Chart({ market }: { market: MarketSymbol }) {
       <LoadedKlineFeeds symbol={market.symbol} />
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border px-2">
         {PINNED.map((i) => intervalButton(i))}
-        {/* A chosen interval from behind the picker sits at the end of the row while it is in use. */}
         {!PINNED.includes(interval) && intervalButton(interval)}
         <Menu label={t("trade.moreIntervals")} align="left" trigger={(open) => (
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={open ? "rotate-180" : ""}><path d="m6 9 6 6 6-6" /></svg>
@@ -252,15 +216,12 @@ export function Chart({ market }: { market: MarketSymbol }) {
   );
 }
 
-/** Which intervals of this symbol hold bars in the cache right now -- read straight off the query cache. */
 function useLoadedIntervals(queryClient: QueryClient, symbol: string): CandleInterval[] {
   const snapshot = () => INTERVALS.filter((i) => queryClient.getQueryData(candleKey(symbol, i)) !== undefined).join(",");
   const joined = useSyncExternalStore((cb) => queryClient.getQueryCache().subscribe(cb), snapshot, () => "");
   return joined ? (joined.split(",") as CandleInterval[]) : [];
 }
 
-/** One kline subscription per interval that has bars in the cache, folding each frame into that entry. Not one
- *  per interval that exists: a feed for bars nobody has loaded would be fan-out for nothing. */
 function LoadedKlineFeeds({ symbol }: { symbol: string }) {
   const queryClient = useQueryClient();
   const loaded = useLoadedIntervals(queryClient, symbol);
@@ -274,7 +235,6 @@ function KlineFeed({ symbol, interval }: { symbol: string; interval: CandleInter
   return null;
 }
 
-/** Percent change for display only -- parseFloat is allowed at render (AGENTS.md). */
 function pct(change: string, open: string): string {
   const o = parseFloat(open);
   return o ? ((parseFloat(change) / o) * 100).toFixed(2) : "0.00";

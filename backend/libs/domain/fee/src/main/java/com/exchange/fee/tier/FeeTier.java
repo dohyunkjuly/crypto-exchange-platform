@@ -19,7 +19,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/** One rung of the published schedule for one product. */
 @Entity
 @Table(name = "fee_tiers")
 @Getter
@@ -44,7 +43,6 @@ public class FeeTier {
     @Column(nullable = false, length = 32)
     private String name;
 
-    /** Trailing 30-day volume required, in the quote asset, scaled by 1e8. */
     @Column(name = "min_30d_volume", nullable = false)
     private long min30dVolume;
 

@@ -28,11 +28,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Markets, for staff: list one, open it, move it between trading and cancel-only, and edit its
- * limits. The rules are {@link MarketListingService}'s; this translates its refusals into this
- * app's codes and writes each change's audit row in the same transaction.
- */
 @Service
 public class MarketsService {
 
@@ -51,7 +46,6 @@ public class MarketsService {
         this.partitionCount = partitionCount;
     }
 
-    /** What the page needs: the markets, and what a new one may be made of. */
     public Listing list() {
         List<Asset> all = assets.findAll();
         Map<Long, Asset> byId = all.stream().collect(Collectors.toMap(Asset::getId, Function.identity()));
@@ -67,7 +61,6 @@ public class MarketsService {
         return row(refused(() -> listing.market(id)));
     }
 
-    /** Listed closed: it opens with the status call, so a mistake here never trades. */
     @Transactional
     public Row create(Long by, CreateBody body, String ip) {
         SpotSymbol market = refused(() -> listing.list(new NewMarket(body.baseAssetId(), body.quoteAssetId(),
@@ -99,7 +92,6 @@ public class MarketsService {
         return row;
     }
 
-    /** The domain's plain refusals, as this app's codes. */
     private static <T> T refused(Supplier<T> call) {
         try {
             return call.get();

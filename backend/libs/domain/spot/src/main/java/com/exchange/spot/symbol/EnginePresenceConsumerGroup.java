@@ -4,13 +4,6 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/**
- * One group per instance, like {@code SettlementConsumerGroup}: every process must hear every
- * heartbeat to make its own decision.
- *
- * <p>Named, because the listener finds it by name in SpEL and an {@code @Import}ed class (how
- * spot-copy brings it in) is otherwise registered under its full class name.
- */
 @Component("enginePresenceConsumerGroup")
 public class EnginePresenceConsumerGroup {
 

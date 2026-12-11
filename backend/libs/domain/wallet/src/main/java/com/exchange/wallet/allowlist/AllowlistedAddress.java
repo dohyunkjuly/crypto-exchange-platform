@@ -18,14 +18,7 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * A saved withdrawal destination.
- *
- * <p>{@code activatesAt} is the point of the whole table. A newly added address is unusable
- * for a cooling period, so an attacker who gets into an account cannot add their own
- * address and withdraw in the same session — the delay gives the notification time to
- * reach a human who did not add it.
- */
+/** A new address is unusable until {@code activatesAt}, so an attacker cannot add one and withdraw at once. */
 @Entity
 @Table(name = "wallet_address_allowlist")
 @Getter
@@ -33,7 +26,6 @@ import org.hibernate.generator.EventType;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AllowlistedAddress {
 
-    /** How long a new destination stays unusable. */
     public static final Duration COOLING_PERIOD = Duration.ofHours(24);
 
     @Id

@@ -46,29 +46,6 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 
-/**
- * The end-to-end proof, against a REAL Kafka broker and a REAL MongoDB: order events
- * published to {@code exchange.spot.events.v1} become an L2 book.
- *
- * <p>Three things are worth proving here that a mocked unit test cannot.
- *
- * <ol>
- *   <li><b>The ladder is right</b> after a realistic mix of resting, filling and
- *       cancelling -- the arithmetic and the side routing together, through the real
- *       serialisation, not through a hand-built {@code LevelDelta}.
- *   <li><b>A redelivery changes nothing.</b> Depth is built from signed deltas, so applying
- *       a batch twice leaves levels permanently wrong with no exception and no log line.
- *       Publishing the identical events again and asserting the book did not move is the
- *       only way to know the watermark works end to end.
- *   <li><b>A restart resumes the stored book.</b> This is the claim the whole design rests
- *       on -- that no snapshot machinery is needed because the projection is durable and
- *       advances with the offset. Asserting it against a real Mongo is the difference
- *       between believing it and knowing it.
- * </ol>
- *
- * <p>Skipped, not failed, when the infrastructure is not running -- same convention as
- * {@code CandleBuildingIT}.
- */
 class DepthBuildingIT {
 
     private static final String BOOTSTRAP = "localhost:9092";
@@ -83,8 +60,6 @@ class DepthBuildingIT {
         EventsTopic.ensureExists(BOOTSTRAP);
     }
 
-    /** Each test invents its own symbol, so its book is its own document. Removing them
-     *  keeps the dev database free of accumulated test debris. */
     @AfterEach
     void removeTestBooks() {
         if (usedSymbols.isEmpty()) {
@@ -107,10 +82,8 @@ class DepthBuildingIT {
                     accepted(1, Side.SIDE_BUY, 100 * ONE, 5 * ONE),
                     accepted(2, Side.SIDE_BUY, 99 * ONE, 3 * ONE),
                     accepted(3, Side.SIDE_SELL, 101 * ONE, 4 * ONE),
-                    // A buying taker consumes the resting ASK, not the bid.
                     trade(4, Side.SIDE_BUY, 101 * ONE, ONE),
                     cancel(5, Side.SIDE_BUY, 100 * ONE, 2 * ONE),
-                    // Takes the whole level, which must disappear rather than sit at zero.
                     cancel(6, Side.SIDE_BUY, 99 * ONE, 3 * ONE)));
 
             await(() -> sequenceReached(depth, symbol, 6));
@@ -120,8 +93,6 @@ class DepthBuildingIT {
             assertThat(book.asks()).containsExactly(new DepthLevel(101 * ONE, 3 * ONE));
             assertThat(book.lastSequence()).isEqualTo(6L);
 
-            // The stored ladder agrees with the precomputed arrays, and the emptied level
-            // is gone from it rather than stored as a zero nothing would ever remove.
             DepthBook stored = ctx.getBean(DepthRepository.class)
                     .findFull(Market.SPOT, symbol).orElseThrow();
             assertThat(stored.getBids()).containsExactly(
@@ -147,9 +118,8 @@ class DepthBuildingIT {
             await(() -> sequenceReached(depth, symbol, 3));
             Depth first = depth.of(Market.SPOT, symbol, 20).orElseThrow();
 
-            // Exactly what a Kafka redelivery looks like: the same events, again.
             publish(symbol, batch);
-            Thread.sleep(3_000); // long enough to genuinely process, and wrongly apply
+            Thread.sleep(3_000);
 
             Depth after = depth.of(Market.SPOT, symbol, 20).orElseThrow();
             assertThat(after.bids()).isEqualTo(first.bids());
@@ -170,8 +140,6 @@ class DepthBuildingIT {
             await(() -> sequenceReached(first.getBean(DepthService.class), symbol, 2));
         }
 
-        // A second process, with no memory of anything: everything it knows about this
-        // book has to come back out of MongoDB.
         try (ConfigurableApplicationContext restarted = start()) {
             DepthService depth = restarted.getBean(DepthService.class);
             EventsTopic.awaitAssignment(restarted, Duration.ofMinutes(1));
@@ -180,15 +148,10 @@ class DepthBuildingIT {
             await(() -> sequenceReached(depth, symbol, 3));
 
             Depth book = depth.of(Market.SPOT, symbol, 20).orElseThrow();
-            // 5 - 2, so the restored level was there to subtract from. A writer that
-            // started empty would have written -2, dropped the level, and lost the ask
-            // entirely -- both of which this asserts against.
             assertThat(book.bids()).containsExactly(new DepthLevel(100 * ONE, 3 * ONE));
             assertThat(book.asks()).containsExactly(new DepthLevel(101 * ONE, 4 * ONE));
         }
     }
-
-    // --- helpers ---
 
     private String symbol(String prefix) {
         String symbol = prefix + (System.nanoTime() % 1_000_000);
@@ -270,7 +233,7 @@ class DepthBuildingIT {
 
     private static Event.Builder event(long sequence) {
         return Event.newBuilder()
-                .setSymbol("")   // replaced by publish(), so a batch can be reused
+                .setSymbol("")
                 .setSequence(sequence)
                 .setTimestampUs(System.currentTimeMillis() * 1_000);
     }

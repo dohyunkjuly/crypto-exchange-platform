@@ -23,7 +23,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** The copy domain's code-less exceptions, as this app's codes (docs/reference/error-codes.md). */
 @RestControllerAdvice
 public class CopyExceptionAdvice {
 

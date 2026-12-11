@@ -24,10 +24,6 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-/**
- * The public socket end to end: the shared protocol on this app's path with this app's codes,
- * state channels opening with their state, and the inbound budget refusing a flood.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
@@ -79,8 +75,6 @@ class OpenApiWsIT {
         assertThat(depth.get("data").get("symbol").asText()).isEqualTo("BTCUSDT");
         assertThat(depth.get("data").get("bids").isArray()).isTrue();
 
-        // A never-traded market (CI's empty Mongo) has no summary and no bar to open with; that
-        // absence is the contract, so only a traded market is asked for the opening frames.
         boolean traded = !rest.getForEntity("http://localhost:" + port + "/v1/markets/BTCUSDT/candles?interval=1m&limit=1", JsonNode.class)
                 .getBody().get("data").isEmpty();
         send(Map.of("id", 2, "action", "subscribe", "channel", "ticker", "symbol", "BTCUSDT"));
@@ -106,9 +100,6 @@ class OpenApiWsIT {
     @Test
     @DisplayName("more than ten messages in a second are refused with 7009, and the connection stays open")
     void inboundBudget() throws Exception {
-        // The budget is a fixed window on the clock's second (InboundBudget). A burst that
-        // straddles a boundary -- nine in one second, six in the next -- is never over ten, so
-        // start it at the top of a second: fifteen small frames take milliseconds.
         Thread.sleep(1_000 - System.currentTimeMillis() % 1_000 + 20);
         for (int i = 0; i < 15; i++) {
             send(Map.of("id", 100 + i, "action", "unsubscribe", "channel", "trade", "symbol", "BTCUSDT"));
@@ -128,8 +119,6 @@ class OpenApiWsIT {
         session.sendMessage(new TextMessage(json.writeValueAsString(request)));
     }
 
-    /** Frames of other types are kept, not dropped: opening frames of two channels arrive in
-     *  whichever order their sources answer, and a wait for one must not eat the other. */
     private final java.util.List<JsonNode> unmatched = new java.util.ArrayList<>();
 
     private JsonNode await(String type) throws Exception {

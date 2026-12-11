@@ -17,11 +17,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 
-/**
- * Every balance movement, as the ledger recorded it: the answer to "where did my money go", and
- * to whether a movement was recorded as what it was. The exchange's own accounts are listed like
- * anyone's, by their email. Read only; the ledger is append-only everywhere.
- */
 @Service
 public class LedgerService {
 
@@ -33,14 +28,9 @@ public class LedgerService {
         this.lookups = lookups;
     }
 
-    /**
-     * @param customer an email or a customer id
-     * @param from inclusive; {@code to} is exclusive
-     */
     public Chunk<Row> list(String customer, String asset, LedgerEntryType type, Instant from, Instant to, int page,
                            int size) {
         PageRequest request = Chunk.request(page, size);
-        // Named but unknown: an empty page, never the whole ledger.
         Optional<Long> userId = blank(customer) ? Optional.empty() : lookups.customer(customer);
         Optional<Long> assetId = blank(asset) ? Optional.empty() : lookups.asset(asset);
         if ((!blank(customer) && userId.isEmpty()) || (!blank(asset) && assetId.isEmpty())) {

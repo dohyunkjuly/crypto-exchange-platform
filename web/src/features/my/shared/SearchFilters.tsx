@@ -5,15 +5,6 @@ import { Button } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n";
 import { FunnelIcon } from "./filters";
 
-/**
- * Filters applied on Search rather than as they change, for the sub-account lists. A filter
- * that applies itself makes Search a lie, and these lists are read with a key in hand.
- *
- * `children` are the controls; `actions` is the row's right-hand end -- the count, and whatever
- * that screen acts with. A sheet over the page on a phone, the row above the table on a
- * desktop: one element either way, so the controls are never two inputs with the same label in
- * one document.
- */
 export function SearchFilters({ onSearch, onReset, children, actions }: {
   onSearch: () => void; onReset: () => void; children: React.ReactNode; actions?: React.ReactNode;
 }) {

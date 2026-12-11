@@ -8,11 +8,6 @@ import { FormError } from "@/components/ui/FormError";
 import { BffCode, BffError } from "@/lib/bff/errors";
 import { useT } from "@/lib/i18n";
 
-/**
- * One input for both a TOTP code and a recovery code; the server tells them apart by shape.
- * `inputMode="numeric"` but not `type="number"` -- a recovery code is not numeric, and
- * `type="number"` strips a TOTP code's leading zeros.
- */
 export function MfaStep({
   pending, error, onSubmit, onRestart,
 }: {
@@ -21,10 +16,8 @@ export function MfaStep({
   onSubmit: (code: string) => void;
   onRestart: () => void;
 }) {
-  // A challenge is single-use and expires; another code cannot help, so say that instead.
   const t = useT();
   const expired = error instanceof BffError && error.code === BffCode.MFA_CHALLENGE_EXPIRED;
-  // A TOTP code is six digits; a recovery code is not, so it gets a plain field on request.
   const [recovery, setRecovery] = useState(false);
 
   return (

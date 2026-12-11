@@ -1,5 +1,3 @@
-/** The few icons the console uses, drawn inline so they take the text colour. No icon font, no
- *  package: a dozen paths are cheaper than either, and nothing here needs more. */
 const PATHS = {
   home: "M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
   wallet: "M5 6h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM16 12.5h5M3 10h18",

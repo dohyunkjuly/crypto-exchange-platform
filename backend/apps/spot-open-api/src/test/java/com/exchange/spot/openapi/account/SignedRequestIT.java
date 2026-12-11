@@ -32,11 +32,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
-/**
- * Real signed requests against the running app, MySQL and Redis: a key minted straight into the
- * table with a secret encrypted under the test key, then the three step-1 endpoints called the
- * way a bot would. Skipped, not failed, without {@code docker compose up -d}.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=" + SignedRequestIT.ENCRYPTION_KEY,
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
@@ -101,7 +96,6 @@ class SignedRequestIT {
         assertThat(data.get("key").get("label").asText()).isEqualTo("it");
         assertThat(data.get("key").get("canTrade").asBoolean()).isTrue();
         assertThat(data.get("fees").get("makerPercent").asText()).matches("-?\\d+\\.\\d{4}");
-        // The audit stamp is written on the way through.
         assertThat(keys.findById(key.getId()).orElseThrow().getLastUsedAt()).isNotNull();
     }
 
@@ -109,7 +103,7 @@ class SignedRequestIT {
     void balancesAreAnArrayOfDecimalStrings() {
         ResponseEntity<JsonNode> r = signed(HttpMethod.GET, "/v1/wallet/balances", "");
         assertThat(r.getStatusCode().value()).isEqualTo(200);
-        assertThat(r.getBody().get("data").isArray()).isTrue(); // a fresh user holds nothing
+        assertThat(r.getBody().get("data").isArray()).isTrue();
     }
 
     @Test

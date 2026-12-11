@@ -49,13 +49,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * A leader's nightly figures against the real tables (docs/reference/copy-trading.md): a
- * holding is valued at its market's last trade, money moved in is not a gain, a night run
- * twice counts once, and the success rate is the copies that had an outcome.
- */
 @SpringBootTest(properties = {
-        // Nothing here is driven by the topic or the clock: each night is run by hand.
         "spring.kafka.listener.auto-startup=false",
         "exchange.copy.close-sweep-ms=3600000",
         "exchange.copy.share-cron=-",
@@ -137,7 +131,6 @@ class LeaderStatsIT {
     @DisplayName("three nights: the first has nothing to compare, the second values the coin it bought and takes off "
             + "the money added, the third chains on; and a night run twice is one night")
     void returnsOverTheChain() {
-        // Real time, because a transfer is stamped by the database: two nights ago, tonight, tomorrow.
         Instant night1 = Instant.now().minus(Duration.ofDays(2));
         credit(lead, usdt, 1_000 * ONE, "start");
         night(night1);
@@ -147,7 +140,6 @@ class LeaderStatsIT {
         assertThat(first.getCopySuccessBps()).isNull();
         assertThat(first.getFollowers()).isZero();
 
-        // The next day: 500 USDT becomes 5 coins that last traded at 120, and 500 more is added.
         balanceService.debit(lead, usdt, 500 * ONE, ReferenceType.WITHDRAWAL, "stats-it", "stats-it:spent:" + suffix);
         credit(lead, market.getBaseAssetId(), 5 * ONE, "coins");
         tradeAt(120 * ONE, night1.plus(Duration.ofHours(5)), 1);
@@ -156,18 +148,15 @@ class LeaderStatsIT {
         Instant night2 = Instant.now().plusSeconds(5);
         night(night2);
 
-        // 500 + 5 x 120 = 1,100 earned from 1,000, with the 500 added taken off: a tenth.
         assertThat(mine().getReturn7dBps()).isEqualTo(1_000);
         assertThat(snapshots.findByLeaderIdAndDayBetweenOrderByDayAsc(leaderId, day(night1), day(night2)))
                 .extracting(s -> s.getEquity() / ONE, s -> s.getNetTransfers() / ONE)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(1_000L, 0L), org.assertj.core.groups.Tuple.tuple(1_600L, 500L));
 
-        // The same night again, after the price has moved: the snapshot is the night's, not rewritten.
         tradeAt(200 * ONE, night2.plus(Duration.ofMinutes(1)), 2);
         night(night2.plus(Duration.ofMinutes(5)));
         assertThat(mine().getReturn7dBps()).isEqualTo(1_000);
 
-        // The third night, at 200 a coin: 1,000 + 5 x 200 = 2,000 from 1,600. Chained: 1.1 x 1.25.
         Instant night3 = night2.plus(Duration.ofDays(1));
         night(night3);
         assertThat(mine().getReturn7dBps()).isEqualTo(3_750);
@@ -203,7 +192,6 @@ class LeaderStatsIT {
         assertThat(row.getCopySuccessBps()).isEqualTo(7_500);
     }
 
-    /** One night for this test's leader alone: the job would write every leader in the database. */
     private void night(Instant now) {
         service.refresh(leaders.findById(leaderId).orElseThrow(), day(now), now, valuation.at(now));
     }
@@ -220,7 +208,6 @@ class LeaderStatsIT {
         balanceService.credit(userId, assetId, amount, ReferenceType.DEPOSIT, "stats-it", "stats-it:" + what + ":" + suffix);
     }
 
-    /** The market's last trade, between two accounts of the test's own. */
     private void tradeAt(long price, Instant when, long sequence) {
         trades.save(new SpotTrade(Ulid.randomUuid(), market.getId(), price, ONE, Ulid.randomUuid(), Ulid.randomUuid(),
                 master, lead, true, sequence, when));

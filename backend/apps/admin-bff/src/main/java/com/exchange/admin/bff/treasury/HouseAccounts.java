@@ -5,10 +5,6 @@ import com.exchange.user.identity.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/**
- * Where the exchange's own money sits. The rows are created by a migration and never change,
- * so each id is resolved once and kept (docs/reference/treasury.md).
- */
 @Component
 public class HouseAccounts {
 

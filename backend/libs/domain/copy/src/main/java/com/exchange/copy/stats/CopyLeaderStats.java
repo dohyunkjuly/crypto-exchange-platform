@@ -11,11 +11,6 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/**
- * What a leader's profile shows, as of the last nightly run (V20). Returns and the success
- * rate are basis points and null until there is something to measure: a leader approved
- * today has no return, which is not the same as a return of zero.
- */
 @Entity
 @Table(name = "copy_leader_stats")
 @Getter
@@ -25,7 +20,6 @@ public class CopyLeaderStats {
     @Id
     private UUID leaderId;
 
-    /** One window's figures: the return, what was earned in the copy asset, the deepest fall from a high. */
     public record Window(Integer returnBps, Long pnl, Integer maxDrawdownBps) {
     }
 
@@ -74,7 +68,6 @@ public class CopyLeaderStats {
         this.leaderId = leaderId;
     }
 
-    /** One night's figures, whole: nothing here is added to what was there. */
     public void record(Window week, Window month, Window quarter, int followers, long fundsCopying,
                        Integer copySuccessBps, int copiesCounted, Instant computedAt) {
         this.return7dBps = week.returnBps();

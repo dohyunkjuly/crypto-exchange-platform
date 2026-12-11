@@ -9,8 +9,6 @@ import { FormError } from "@/components/ui/FormError";
 import { useT } from "@/lib/i18n";
 import { createSubAccount } from "../shared/api";
 
-/** One field, so a dialog rather than a page: the email is assigned and there is no password,
- *  and the list behind it is where the new sub is wanted. */
 export function CreateSubAccount({ onClose }: { onClose: () => void }) {
   const t = useT();
   const queryClient = useQueryClient();

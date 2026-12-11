@@ -23,31 +23,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
-/**
- * Reads {@code exchange.spot.events.v1} and pushes each user their own order updates.
- *
- * <p>The fourth independent consumer of this topic, and the second read-only one.
- * {@code spot-settlement} moves money from it, {@code market-data} builds projections,
- * {@code MarketWsConsumer} feeds public charts; this one writes nothing and sends only to
- * the person an event belongs to.
- *
- * <p><b>Every instance reads every event and most of them are somebody else's.</b> That is
- * not waste to be optimised away -- a user's connection is on one instance while their
- * orders hash to whichever partition the engine chose, so any instance may need to deliver
- * any event. {@link UserFanout#sendTo} returns on a single map probe when nobody here is
- * that user, which is the common case.
- *
- * <p><b>Never blocks and never retries.</b> Delivery happens on this listener thread, so
- * anything slow here delays every other user on this instance; the handler buffers per
- * connection and drops stragglers rather than making this thread wait. There is no
- * unacknowledged-batch redelivery either: replaying an order update from a minute ago would
- * put a stale status on a live panel, and the panel is refetched over REST on reconnect
- * anyway. The socket is a freshness layer, not a record -- {@code /bff/orders} is the record.
- *
- * <p><b>A trade goes to two people.</b> Both sides of a fill get their own frame, each
- * describing their own order and nothing about the other's. That the two are never crossed
- * is the one failure here that is a breach rather than a glitch.
- */
 @Component
 public class UserWsConsumer {
 
@@ -61,15 +36,6 @@ public class UserWsConsumer {
         this.sockets = sockets;
     }
 
-    /**
-     * {@code groupId} is a SpEL reference so it resolves exactly once, to the per-instance
-     * id -- see {@link UserWsConsumerGroup}.
-     *
-     * <p>{@code auto.offset.reset=latest} on the listener rather than in application.yml
-     * because it contradicts the app-wide default deliberately: a brand-new group starting
-     * at {@code earliest} would replay every order this exchange has ever processed into
-     * whoever happened to be connected at startup.
-     */
     @KafkaListener(topics = Topics.SPOT_EVENTS,
             groupId = "#{@userWsConsumerGroup.id}",
             properties = {"auto.offset.reset=latest"})
@@ -134,8 +100,7 @@ public class UserWsConsumer {
                         rejected.hasClientOrderId() ? rejected.getClientOrderId() : null, at, null,
                         OrderAmendData.of(rejected)));
             }
-            // Two frames, one each, built independently. Reusing one for both sides is the
-            // mistake that would show a user the counterparty's order.
+            // Two frames built independently: reusing one would show a user the counterparty's order.
             case TRADE_EXECUTED -> {
                 TradeExecuted trade = event.getTradeExecuted();
                 send(trade.getTakerUserId(), fill(event, trade, true, at));
@@ -145,14 +110,6 @@ public class UserWsConsumer {
         }
     }
 
-    /**
-     * One side's view of a fill.
-     *
-     * <p>Everything comes from that side's own fields -- its order id, its status, its
-     * remaining quantity. The price and quantity of the fill itself are shared and public
-     * (they are on the tape a moment later), but the counterparty's id, status and fee rate
-     * are on this same message and none of them appear here.
-     */
     private static OrderUpdateData fill(Event event, TradeExecuted trade, boolean taker,
                                         Instant at) {
         return new OrderUpdateData(
@@ -169,11 +126,6 @@ public class UserWsConsumer {
                 null, null, null, at, null);
     }
 
-    /**
-     * Whether the event alone is the whole row. A parked order and an untouched resting limit
-     * are. An order that filled on arrival is not (no average price here), nor a stop that
-     * just fired and rested (the resting order no longer carries its stop price).
-     */
     static boolean describesWholeOrder(OrderAccepted accepted) {
         if (accepted.getPendingTrigger()) {
             return true;

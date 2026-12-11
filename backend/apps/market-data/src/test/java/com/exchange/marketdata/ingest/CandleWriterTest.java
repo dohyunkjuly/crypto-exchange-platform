@@ -25,12 +25,6 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
-/**
- * {@link MongoTemplate} is mocked -- what is under test is {@link CandleWriter}'s own
- * decisions: which trades get folded into which bucket, which get dropped as already
- * applied, and what the resulting update actually says. Whether Mongo honours a
- * {@code $max} is Mongo's problem, not this class's.
- */
 @ExtendWith(MockitoExtension.class)
 class CandleWriterTest {
 
@@ -55,7 +49,6 @@ class CandleWriterTest {
                 tick(1, AT, 100_00000000L, 2_00000000L, 200_00000000L),
                 tick(2, AT.plusSeconds(5), 110_00000000L, 1_00000000L, 110_00000000L)));
 
-        // Two trades, six intervals -- six writes, not twelve.
         verify(mongo, org.mockito.Mockito.times(CandleInterval.values().length))
                 .upsert(any(Query.class), any(Update.class), eq(Candle.class), anyString());
     }
@@ -76,21 +69,18 @@ class CandleWriterTest {
         Document inc = update.get("$inc", Document.class);
         Document set = update.get("$set", Document.class);
 
-        assertThat(setOnInsert.get("open")).isEqualTo(100_00000000L);   // first trade
+        assertThat(setOnInsert.get("open")).isEqualTo(100_00000000L);
         assertThat(max.get("high")).isEqualTo(130_00000000L);
         assertThat(min.get("low")).isEqualTo(90_00000000L);
-        assertThat(set.get("close")).isEqualTo(90_00000000L);           // last trade
-        assertThat(inc.get("volume")).isEqualTo(6_00000000L);           // 2 + 1 + 3
+        assertThat(set.get("close")).isEqualTo(90_00000000L);
+        assertThat(inc.get("volume")).isEqualTo(6_00000000L);
         assertThat(inc.get("quoteVolume")).isEqualTo(600_00000000L);
         assertThat(inc.get("tradeCount")).isEqualTo(3);
-        assertThat(set.get("lastSequence")).isEqualTo(3L);              // highest applied
+        assertThat(set.get("lastSequence")).isEqualTo(3L);
     }
 
     @Test
     void skipsTradesAtOrBelowABucketsWatermark() {
-        // The redelivery case: sequences 1 and 2 already landed in every bucket. Only 3
-        // is new, so only its volume may be added -- adding 1 and 2 again would inflate
-        // the chart with no error anywhere.
         when(mongo.find(any(Query.class), eq(Candle.class), anyString()))
                 .thenReturn(everyBucketAt(2L));
 
@@ -125,9 +115,6 @@ class CandleWriterTest {
 
     @Test
     void guardsEveryUpsertWithTheWatermarkCondition() {
-        // Belt and braces for the rebalance window, where two consumers can briefly own
-        // the same partition: even if the read above raced, the update itself must refuse
-        // to apply twice.
         when(mongo.find(any(Query.class), eq(Candle.class), anyString())).thenReturn(List.of());
 
         writer.apply(List.of(tick(7, AT, 100_00000000L, 2_00000000L, 200_00000000L)));
@@ -142,11 +129,6 @@ class CandleWriterTest {
 
     @Test
     void keepsSpotAndFuturesApartForTheSameSymbolAndMinute() {
-        // BTCUSDT is both a spot market and a perpetual, at different prices. Without the
-        // product in the id these two ticks would share a document, and the upsert would
-        // sum their volume and take high/low across two unrelated price series -- silently,
-        // with no error to notice. So: two ticks, same symbol, same minute, different
-        // products must produce writes to two different bucket ids.
         when(mongo.find(any(Query.class), eq(Candle.class), anyString())).thenReturn(List.of());
 
         writer.apply(List.of(
@@ -170,12 +152,10 @@ class CandleWriterTest {
         assertThat(spotMinute).isNotEqualTo(futuresMinute);
         assertThat(ids).anyMatch(id -> id.contains(spotMinute));
         assertThat(ids).anyMatch(id -> id.contains(futuresMinute));
-        // Six intervals per product, so twelve writes -- not six shared ones.
         verify(mongo, org.mockito.Mockito.times(CandleInterval.values().length * 2))
                 .upsert(any(Query.class), any(Update.class), eq(Candle.class), anyString());
     }
 
-    /** Every interval's bucket for {@link #AT}, already advanced to {@code sequence}. */
     private static List<Candle> everyBucketAt(long sequence) {
         return java.util.Arrays.stream(CandleInterval.values())
                 .map(interval -> stored(Candle.idOf(Market.SPOT, SYMBOL, interval, interval.bucketStart(AT)),
@@ -183,9 +163,6 @@ class CandleWriterTest {
                 .toList();
     }
 
-    /** Candle has no public constructor (it is written only through upserts), so a stored
-     *  document is stood up reflectively rather than by widening the entity's API purely
-     *  for a test. */
     private static Candle stored(String id, long lastSequence) {
         try {
             var constructor = Candle.class.getDeclaredConstructor();

@@ -17,14 +17,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/**
- * What a trader feels: the time from clicking Buy to seeing the fill. Ten accounts rest sells
- * at the last price, so the market does not move; another, logged in like a browser with its
- * private socket open, buys at that price and the clock stops when the socket says FILLED.
- * The path is the real one: web-bff, outbox, Kafka, engine, Kafka, web-bff, socket. web-bff's
- * per-address request guard is lifted for the run (PERF_BFF_RATE_LIMIT), or one address could
- * not send a thousand orders in a minute.
- */
 @Tag("performance")
 class OrderToFillBenchmark {
 
@@ -43,9 +35,6 @@ class OrderToFillBenchmark {
         String takerCookie = login(taker);
         String price = price(lastPrice());
 
-        // The resting side, placed ahead of time over the API so the taker's clock measures only
-        // the taker. A tenth more than needed: a sell at the last price can meet a bid already
-        // there and fill at once, and every taker order must still find one.
         placeMany(makers, "SELL", price, "0.001", FILLS + FILLS / 10);
         Thread.sleep(2_000);
 
@@ -63,7 +52,6 @@ class OrderToFillBenchmark {
                     filled.countDown();
                 }
             } catch (Exception ignored) {
-                // Not a frame this benchmark reads.
             }
         });
         ws.request(1);
@@ -73,10 +61,8 @@ class OrderToFillBenchmark {
             HttpResponse<String> r = send(json("POST", BFF + "/bff/orders", limit("BUY", price, "0.001"), takerCookie));
             String orderId = JSON.readTree(r.body()).get("data").get("orderId").asText();
             sentAt.put(orderId, t0);
-            Thread.sleep(5); // a human-paced stream, not a flood: this measures the path, not the queue
+            Thread.sleep(5);
         }
-        // Nearly all is enough: a buy that lands between two makers' sells can rest, and one
-        // missing sample does not move a percentile. Under 95% is a broken run.
         filled.await(120, TimeUnit.SECONDS);
         if (latencies.size() < FILLS * 95 / 100) {
             throw new IllegalStateException("only " + latencies.size() + " of " + FILLS + " fills arrived");

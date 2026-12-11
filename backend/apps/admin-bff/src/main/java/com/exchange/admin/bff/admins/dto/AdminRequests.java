@@ -5,7 +5,6 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
-/** What a SUPERADMIN sends to manage staff. */
 public final class AdminRequests {
 
     private AdminRequests() {

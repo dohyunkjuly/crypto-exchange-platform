@@ -6,9 +6,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 
-/** The body of a {@code ticker} frame: a market's rolling 24-hour summary. Money is a decimal
- *  string; the change percent has two decimals, as a ticker shows it. The same shape both apps'
- *  REST ticker views take, so a client renders a frame and a response with one function. */
 public record TickerData(String symbol, String lastPrice, String openPrice, String highPrice, String lowPrice,
                          String priceChange, String priceChangePercent, String volume, String quoteVolume,
                          int tradeCount, Instant windowStart, Instant windowEnd) {

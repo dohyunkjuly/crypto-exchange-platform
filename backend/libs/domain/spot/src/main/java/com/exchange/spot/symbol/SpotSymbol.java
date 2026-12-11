@@ -18,14 +18,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * A tradable market — BTC against USDT. Base is what you buy and sell; quote is what you
- * price and pay in.
- *
- * <p>Most of this class is the rule set every order is checked against. Those rules are
- * load-bearing: without a tick size the book fragments into meaningless price levels, and
- * without a minimum notional it fills with dust that costs more to match than it is worth.
- */
 @Entity
 @Table(name = "spot_symbols")
 @Getter
@@ -42,7 +34,6 @@ public class SpotSymbol {
     @Setter(AccessLevel.NONE)
     private String symbol;
 
-    /** Plain columns — these point into the wallet domain, which takes no foreign key. */
     @Column(nullable = false)
     @Setter(AccessLevel.NONE)
     private Long baseAssetId;
@@ -51,9 +42,7 @@ public class SpotSymbol {
     @Setter(AccessLevel.NONE)
     private Long quoteAssetId;
 
-    /** Where this market's commands go on the commands topic. Chosen at listing and never
-     *  written again: the engine's book and event sequence live under it, so a move would
-     *  strand the book and make settlement skip new trades as duplicates. */
+    /** Fixed at listing: a move strands the book (docs/reference/command-partition.md). */
     @Column(nullable = false, updatable = false)
     @Setter(AccessLevel.NONE)
     private int commandPartition;
@@ -62,23 +51,12 @@ public class SpotSymbol {
     @Column(nullable = false, length = 16)
     private SymbolStatus status = SymbolStatus.PRE_TRADING;
 
-    /** All scaled by 1e8. The tick and the step below are fixed at listing, like the partition:
-     *  resting orders and every client's rounding were made to them. */
+    /** All scaled by 1e8. Tick and step are fixed at listing: resting orders and client rounding rely on them. */
     @Column(nullable = false, updatable = false)
     @Setter(AccessLevel.NONE)
     private long priceTick;
 
-    /**
-     * The order-book grouping options a client may choose from: ascending 1e8-scaled
-     * values, comma separated, or null to derive them from {@link #priceTick}.
-     *
-     * <p>Text rather than a JSON array so the only way to read a value is
-     * {@code Long.parseLong} -- JSON would store these as JSON numbers, and every layer
-     * that then touched them would have a path where money became a double. See V4__spot.sql.
-     *
-     * <p>Null is "not configured", never "none available". A market listed without this
-     * still gets a working selector; see {@code PriceGrouping.derivedFrom}.
-     */
+    /** Comma-separated 1e8 values. Null: derived from {@link #priceTick}. */
     @Column(length = 255)
     private String depthGroupings;
 
@@ -92,13 +70,6 @@ public class SpotSymbol {
     @Column(nullable = false)
     private long maxQty;
 
-    /**
-     * Separate bounds for market orders, because a market order sweeps. A limit order at a
-     * bad price simply never fills; an oversized market order walks down through worse and
-     * worse levels and fills at an average the user never intended.
-     *
-     * <p>Null means "no separate rule" — fall back to the limit-order bounds.
-     */
     private Long marketMinQty;
 
     private Long marketMaxQty;
@@ -110,24 +81,15 @@ public class SpotSymbol {
 
     private Long maxNotional;
 
-    /** For a market buy sized in the quote asset, where the base quantity is unknown. */
     private Long minQuoteQty;
 
     private Long maxQuoteQty;
 
-    /** The fat-finger guard: how far from the last price an order may sit, in bps. */
     private Integer priceBandBps;
 
-    /** Per user, per market. Stops one account filling the book with resting orders.
-     *  A user with a {@code SpotSymbolUserOrderLimitOverride} row for this symbol is bound
-     *  by that instead. */
     @Column(nullable = false)
     private int maxOpenOrders = 200;
 
-    /** Per user, per market. A pile of conditional orders parked at the same stop price
-     *  all fire together in one synchronous burst the instant it prints -- a tighter cap
-     *  than {@link #maxOpenOrders} because that burst, not just memory, is the risk.
-     *  Also overridable per user, see {@link #maxOpenOrders}. */
     @Column(nullable = false)
     private int maxOpenConditionalOrders = 50;
 
@@ -167,15 +129,10 @@ public class SpotSymbol {
         return price > 0 && price % priceTick == 0;
     }
 
-    /** Limit-order bounds. For a market order use {@link #isValidQuantity}. */
     public boolean isQuantityOnStep(long quantity) {
         return quantity >= minQty && quantity <= maxQty && quantity % qtyStep == 0;
     }
 
-    /**
-     * Bounds for the given order type, falling back to the limit-order rule where no
-     * market-specific one is configured.
-     */
     public boolean isValidQuantity(boolean isMarketOrder, long quantity) {
         if (!isMarketOrder) {
             return isQuantityOnStep(quantity);
@@ -186,7 +143,6 @@ public class SpotSymbol {
         return quantity >= min && quantity <= max && quantity % step == 0;
     }
 
-    /** For a market buy sized in the quote asset. No bounds configured means no limit. */
     public boolean isValidQuoteQuantity(long quoteQuantity) {
         if (quoteQuantity <= 0) {
             return false;
@@ -197,7 +153,6 @@ public class SpotSymbol {
         return maxQuoteQty == null || quoteQuantity <= maxQuoteQty;
     }
 
-    /** price * quantity, unscaling once so the result is still 1e8-scaled. */
     public long notionalOf(long price, long quantity) {
         return Money.multiply(price, quantity);
     }

@@ -1,12 +1,4 @@
-"""Replays the reference feed's trades onto our markets: one controller per market.
-
-    bots-trade-replay
-    bots-trade-replay --symbols BTCUSDT,ETHUSDT --seconds 60
-
-With no --symbols it runs every market under [trade_replay] in config/bots.toml. Each
-market has two accounts of its own, one keeping the bids and one the asks, and one feed stream.
-A market's own `[trade_replay.BTCUSDT]` table overrides the sizes for that market.
-"""
+"""Replays the reference feed's trades onto our markets: one controller per market."""
 
 import asyncio
 import sys
@@ -53,7 +45,6 @@ def main() -> int:
     try:
         return asyncio.run(main_async())
     except (ValueError, FileNotFoundError) as e:
-        # A mistake in the config or the accounts file: say what, without a traceback.
         raise SystemExit(f"{CONTROLLER}: {e}") from None
 
 

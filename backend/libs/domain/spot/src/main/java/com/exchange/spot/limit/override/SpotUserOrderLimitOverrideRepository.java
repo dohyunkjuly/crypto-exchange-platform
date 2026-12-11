@@ -10,6 +10,5 @@ public interface SpotUserOrderLimitOverrideRepository
 
     Optional<SpotUserOrderLimitOverride> findByUserId(Long userId);
 
-    /** Overrides due to lapse, so somebody renegotiates rather than forgetting. */
     List<SpotUserOrderLimitOverride> findByExpiresAtBefore(Instant before);
 }

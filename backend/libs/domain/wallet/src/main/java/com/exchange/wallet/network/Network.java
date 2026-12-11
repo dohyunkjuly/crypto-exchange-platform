@@ -15,7 +15,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/** A chain: Ethereum, Tron, Bitcoin, Solana. */
 @Entity
 @Table(name = "wallet_networks")
 @Getter
@@ -35,7 +34,6 @@ public class Network {
     @Column(nullable = false, length = 64)
     private String name;
 
-    /** 1 Ethereum, 56 BSC, 137 Polygon. Null for anything not EVM. */
     private Long evmChainId;
 
     @Column(length = 255)

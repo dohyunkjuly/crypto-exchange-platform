@@ -10,10 +10,6 @@ KEY, SECRET = "ak_test", "secret-under-test"
 TS = 1_700_000_000_000
 API, DEV = "http://open-api:8080", "http://web-bff:8081"
 
-# Produced by openssl, not by this module, so the test compares the implementation against
-# something independent rather than against itself:
-#   printf '%s' '1700000000000GET/v1/wallet/balances' \
-#     | openssl dgst -sha256 -hmac 'secret-under-test' -hex
 GET_BALANCES = "a3cff072747331ee67ac53a39959e41d4b71f5c463a206092dc1f2e521cc52d5"
 POST_ORDER = "29e2c80096572f2d22c9099da21f99e4821ced7c1f3b45eb85f0f8f03741b86e"
 
@@ -29,7 +25,6 @@ def client_for(handler, *, keyed: bool = True) -> tuple[SpotAsyncClient, list[ht
 
     key, secret = (KEY, SECRET) if keyed else (None, None)
     client = SpotAsyncClient(key, secret, api_url=API, dev_url=DEV)
-    # The client opens its own session; a test hands it one that answers from `handler`.
     client._session = httpx.AsyncClient(transport=httpx.MockTransport(record))
     return client, seen
 
@@ -52,12 +47,10 @@ class TestSigning:
         assert sign(SECRET, str(TS), "get", "/v1/wallet/balances") == GET_BALANCES
 
     def test_the_query_is_part_of_what_is_signed(self):
-        """Signing the bare path would let anyone edit the query of a captured request."""
         assert sign(SECRET, str(TS), "GET", "/v1/orders/open") != sign(
             SECRET, str(TS), "GET", "/v1/orders/open?symbol=BTCUSDT")
 
     def test_the_body_is_part_of_what_is_signed(self):
-        """The whole reason the signed body is part of the signature: orders travel in the body."""
         assert sign(SECRET, str(TS), "POST", "/v1/orders", '{"quantity":"1"}') != sign(
             SECRET, str(TS), "POST", "/v1/orders", '{"quantity":"1000"}')
 
@@ -77,7 +70,6 @@ class TestSigning:
 
 class TestSignedRequests:
     async def test_the_signature_covers_the_path_that_is_actually_sent(self):
-        """The bug this guards: signing one string and sending another once a value is escaped."""
         client, seen = client_for(lambda r: ok([]))
         await client.get_open_orders("BTCUSDT")
 
@@ -97,7 +89,6 @@ class TestSignedRequests:
             SECRET, request.headers["X-ACCESS-TIMESTAMP"], "POST", "/v1/orders", request.content.decode())
 
     async def test_decimals_go_out_as_plain_strings(self):
-        """A float in the JSON would be a float on the wire, which is the one thing forbidden."""
         client, seen = client_for(lambda r: ok({}))
         await client.create_order("BTCUSDT", "BUY", "LIMIT", quantity=D("0.00000001"), price=D("1E+2"))
 
@@ -116,7 +107,6 @@ class TestSignedRequests:
             "clientOrderId": "c-1", "selfTradePreventionMode": "EXPIRE_MAKER"}
 
     async def test_public_endpoints_are_not_signed(self):
-        """A market data call carries no key: signing it would leak which account is watching."""
         client, seen = client_for(lambda r: ok({"symbols": []}))
         await client.get_markets_info()
 
@@ -145,7 +135,6 @@ class TestSignedRequests:
 
 class TestDevHost:
     async def test_dev_calls_go_to_the_other_host_unsigned(self):
-        """/dev lives on web-bff, and whoever asks for a first account has no key to sign with."""
         client, seen = client_for(lambda r: ok({"password": "p", "accounts": []}), keyed=False)
         await client.create_dev_accounts(3, "bot", "1000")
 
@@ -154,7 +143,6 @@ class TestDevHost:
         assert "X-ACCESS-SIGN" not in seen[0].headers
 
     async def test_a_missing_dev_endpoint_says_why(self):
-        """Outside the dev profile these are a 404, which by itself reads like a typo in the path."""
         client, _ = client_for(lambda r: refused(404, 1004, "not found"), keyed=False)
         with pytest.raises(SpotApiError, match="dev profile"):
             await client.create_dev_accounts(1, "bot", "1")
@@ -181,7 +169,6 @@ class TestErrors:
         assert caught.value.code == 6002
 
     async def test_a_body_that_is_not_json_still_raises_something_useful(self):
-        """A proxy's HTML error page must not surface as a JSON decode traceback."""
         client, _ = client_for(lambda r: httpx.Response(502, text="<html>bad gateway</html>"))
         with pytest.raises(SpotApiError) as caught:
             await client.get_balances()

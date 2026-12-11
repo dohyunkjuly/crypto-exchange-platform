@@ -8,12 +8,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Money between two accounts, instantly. Who may move money to whom is not this service's
- * question -- the user domain answers that (sub-accounts) before calling. This moves it: one
- * transaction, debit then credit, both ledgered {@code TRANSFER} with the transfer's id, so a
- * failure anywhere leaves both balances as they were.
- */
 @Service
 public class TransferService {
 
@@ -25,10 +19,7 @@ public class TransferService {
         this.balances = balances;
     }
 
-    /**
-     * @param id the transfer's id, chosen by the caller so a retry is the same transfer
-     * @throws com.exchange.wallet.balance.exception.BalanceExceptions.InsufficientBalanceException the sender's available is short
-     */
+    /** The caller chooses {@code id}, so a retry is the same transfer. */
     @Transactional
     public WalletTransfer transfer(UUID id, Long fromUserId, Long toUserId, Long assetId, long amount,
                                    Long requestedBy) {

@@ -18,17 +18,8 @@ const DECISIONS: Record<Decision, { label: string; done: string; danger: boolean
   suspend: { label: "Suspend", done: "suspended", danger: true, reason: true },
   reinstate: { label: "Reinstate", done: "reinstated", danger: false, reason: false },
 };
-/** What each state can become. A closed leader comes back only by leading again. */
 const OPEN: Record<LeaderStatus, Decision[]> = { ACTIVE: ["suspend"], SUSPENDED: ["reinstate"], CLOSED: [] };
 
-/**
- * Who trades for others. A customer leads the moment they fund; a leader is suspended and
- * reinstated here, each with a fresh authenticator code, because followers' money moves on what a leader does.
- * Suspending closes every follower's copy account (docs/reference/copy-trading.md).
- *
- * <p>A leader may also be given a profit share of their own, or put back on the exchange's;
- * staff only, never the leader. It applies to whoever follows from then on.
- */
 export function Leaders() {
   const admin = useAdmin();
   const router = useRouter();
@@ -58,7 +49,6 @@ export function Leaders() {
   const canAct = admin?.role !== "VIEWER";
   const pages = data ? Math.max(1, Math.ceil(data.total / SIZE)) : 1;
   const decided = status === "SUSPENDED";
-  // A rate matters while the leader can still be followed, or may be again.
   const rated = status !== "CLOSED";
 
   return (
@@ -121,7 +111,6 @@ export function Leaders() {
 
 const when = (iso: string | null) => (iso ?? "").slice(0, 16).replace("T", " ") || "—";
 
-/** One decision. The reason is for the audit row and the next admin; the customer is never told why. */
 function Decide({ leader, decision, onClose, onDone }: {
   leader: Leader; decision: Decision; onClose: () => void; onDone: (message: string) => void;
 }) {
@@ -165,7 +154,6 @@ function Decide({ leader, decision, onClose, onDone }: {
   );
 }
 
-/** This leader's own rate, or empty for the exchange's. A whole or decimal percentage, 0 to 100. */
 function ProfitShare({ leader, onClose, onDone }: { leader: Leader; onClose: () => void; onDone: (message: string) => void }) {
   const [percent, setPercent] = useState(leader.profitShareBps === null ? "" : String(leader.profitShareBps / 100));
   const [code, setCode] = useState("");

@@ -6,7 +6,6 @@ import en from "./messages/en.json";
 import { DEFAULT_LOCALE, type Locale } from "./locales";
 
 export type Messages = typeof en;
-/** "login.title" -- every leaf key, typed, so a typo is a compile error rather than a blank. */
 export type MessageKey = Leaves<Messages>;
 type Leaves<T, P extends string = ""> = {
   [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`>;
@@ -16,7 +15,6 @@ export type T = (key: MessageKey, vars?: Vars) => string;
 
 const Ctx = createContext<{ locale: Locale; messages: Messages }>({ locale: DEFAULT_LOCALE, messages: en });
 
-/** Mounted by the [lang] layout with that segment's dictionary. Absent (in tests), English. */
 export function I18nProvider({ locale, messages, children }: { locale: Locale; messages: Messages; children: React.ReactNode }) {
   return <Ctx.Provider value={{ locale, messages }}>{children}</Ctx.Provider>;
 }
@@ -30,7 +28,6 @@ export function useT(): T {
   return (key, vars) => format(lookup(messages, key) ?? lookup(en, key) ?? key, vars);
 }
 
-/** For strings keyed by a runtime value -- an error code -- where the key may not exist. */
 export function useTOptional(): (key: string, vars?: Vars) => string | null {
   const { messages } = useContext(Ctx);
   return (key, vars) => {

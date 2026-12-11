@@ -6,13 +6,11 @@ import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.List;
 
-/** The Markets page's shapes. Amounts are decimal strings, as everywhere. */
 public final class MarketViews {
 
     private MarketViews() {
     }
 
-    /** The limits as the form edits them: decimal strings, null for "no limit". */
     public record LimitsBody(@NotNull String minQty, @NotNull String maxQty, @NotNull String minNotional,
                              String maxNotional, String marketMinQty, String marketMaxQty, String minQuoteQty,
                              String maxQuoteQty, Integer priceBandBps, int maxOpenOrders,
@@ -26,7 +24,6 @@ public final class MarketViews {
     public record AssetOption(Long id, String symbol, String name) {
     }
 
-    /** What the page needs: the markets, and what a new one may be made of. */
     public record Listing(List<Row> markets, List<AssetOption> assets, int partitionCount) {
     }
 

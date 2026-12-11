@@ -36,20 +36,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
-/**
- * The rules that make a second factor worth having.
- *
- * <p>These are all "the write did or did not happen" assertions rather than "the call
- * returned". That is deliberate: three bugs in this codebase were writes Spring silently
- * discarded -- a transaction rolled back by the exception meant to report a failure, an
- * {@code AFTER_COMMIT} listener joining a transaction that had already committed -- and
- * every one of them looked fine from the response.
- *
- * <p>{@code disable} gets the most attention because it had no test at all, and it is the
- * one operation that takes the factor away. If its code check were broken, a stolen
- * session could strip 2FA and leave nothing behind it -- and the login challenge and the
- * API-key step-up both rest on that factor existing.
- */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class MfaServiceTest {
@@ -57,7 +43,6 @@ class MfaServiceTest {
     private static final long USER_ID = 42L;
     private static final Instant NOW = Instant.parse("2026-09-07T12:00:00Z");
 
-    /** Any 32 bytes; nothing here depends on the value, only on encrypt/decrypt agreeing. */
     private static final String KEY = Base64.getEncoder()
             .encodeToString(new byte[32]);
 
@@ -80,8 +65,6 @@ class MfaServiceTest {
         when(users.findById(USER_ID)).thenReturn(Optional.of(user));
     }
 
-    // ------------------------------------------------------------------ enrolment
-
     @Test
     @DisplayName("enrolment activates nothing until a code proves the authenticator works")
     void enrolmentIsInactiveUntilConfirmed() {
@@ -90,8 +73,6 @@ class MfaServiceTest {
 
         mfa.startTotpEnrolment(USER_ID, "trader@example.com", "Exchange");
 
-        // Saved, but with no verifiedAt -- a mistyped or mis-scanned secret must not be
-        // able to lock someone out of their own account.
         verify(methods).save(argThat(m -> m.getVerifiedAt() == null));
         verify(users, never()).save(any());
     }
@@ -105,8 +86,6 @@ class MfaServiceTest {
 
         mfa.startTotpEnrolment(USER_ID, "trader@example.com", "Exchange");
 
-        // Two live secrets would mean a code from an abandoned attempt -- possibly on a
-        // device the user no longer has -- still opens the account.
         assertThat(pending.getRevokedAt()).isNotNull();
     }
 
@@ -116,7 +95,6 @@ class MfaServiceTest {
         when(methods.existsByUserIdAndVerifiedAtIsNotNullAndRevokedAtIsNull(USER_ID))
                 .thenReturn(true);
 
-        // Otherwise a stolen session could quietly swap the second factor for its own.
         assertThatThrownBy(() -> mfa.startTotpEnrolment(USER_ID, "a@b.c", "Exchange"))
                 .isInstanceOf(MfaAlreadyEnabledException.class);
     }
@@ -148,8 +126,6 @@ class MfaServiceTest {
                 Totp.codeAt(secret, Instant.now()), "127.0.0.1");
 
         assertThat(pending.getVerifiedAt()).isNotNull();
-        // The gate reads user_users.mfa_enabled, not this table -- if the two disagree,
-        // someone trades without a factor the system believes they have.
         assertThat(user.isMfaEnabled()).isTrue();
         assertThat(codes).hasSize(10).doesNotHaveDuplicates();
     }
@@ -164,8 +140,6 @@ class MfaServiceTest {
                 .isInstanceOf(MfaEnrolmentNotStartedException.class);
     }
 
-    // ------------------------------------------------------------------ challenge
-
     @Test
     @DisplayName("a TOTP code cannot be used twice")
     void totpCodeIsSingleUse() {
@@ -177,8 +151,6 @@ class MfaServiceTest {
 
         mfa.challenge(USER_ID, code, "127.0.0.1");
 
-        // Without the spent-step guard, a code read off someone's screen stays a working
-        // second factor for the rest of its window plus the drift either side.
         assertThatThrownBy(() -> mfa.challenge(USER_ID, code, "127.0.0.1"))
                 .isInstanceOf(InvalidMfaCodeException.class);
     }
@@ -203,7 +175,6 @@ class MfaServiceTest {
     void recoveryCodeIsScopedToItsOwner() {
         when(methods.findByUserIdAndVerifiedAtIsNotNullAndRevokedAtIsNull(USER_ID))
                 .thenReturn(List.of(activeTotp(Totp.generateSecret())));
-        // Found by hash, but issued to another account.
         when(recoveryCodes.findByCodeHash(any()))
                 .thenReturn(Optional.of(recoveryCode("ABCD-EFGH-IJKL-MNOP", 999L)));
 
@@ -221,9 +192,6 @@ class MfaServiceTest {
                 .isInstanceOf(MfaNotEnabledException.class);
     }
 
-    // ------------------------------------------------------------------ disable
-
-    /** The test this class was written for: disable had no coverage at all. */
     @Test
     @DisplayName("a wrong code leaves the factor and the recovery codes untouched")
     void disableRefusesAWrongCode() {
@@ -235,9 +203,8 @@ class MfaServiceTest {
         assertThatThrownBy(() -> mfa.disable(USER_ID, "000000", "127.0.0.1"))
                 .isInstanceOf(InvalidMfaCodeException.class);
 
-        // The whole point: a stolen session must not be able to strip 2FA.
         assertThat(active.getRevokedAt()).isNull();
-        assertThat(user.isMfaEnabled()).isFalse(); // never turned on in this test
+        assertThat(user.isMfaEnabled()).isFalse();
         verify(recoveryCodes, never()).deleteByUserId(anyLong());
     }
 
@@ -255,11 +222,8 @@ class MfaServiceTest {
 
         assertThat(active.getRevokedAt()).isNotNull();
         assertThat(user.isMfaEnabled()).isFalse();
-        // Unused recovery codes are credentials for an account that no longer has 2FA.
         verify(recoveryCodes).deleteByUserId(USER_ID);
     }
-
-    // -------------------------------------------------- recovery-code regeneration
 
     @Test
     @DisplayName("a wrong code leaves the existing recovery codes in place")
@@ -271,8 +235,6 @@ class MfaServiceTest {
         assertThatThrownBy(() -> mfa.regenerateRecoveryCodes(USER_ID, "000000", "127.0.0.1"))
                 .isInstanceOf(InvalidMfaCodeException.class);
 
-        // Failing must not cost the user the codes they still have -- that would turn a
-        // mistyped digit into the exact lockout this operation exists to prevent.
         verify(recoveryCodes, never()).deleteByUserId(anyLong());
         verify(recoveryCodes, never()).save(any());
     }
@@ -289,19 +251,14 @@ class MfaServiceTest {
                 USER_ID, Totp.codeAt(secret, Instant.now()), "127.0.0.1");
 
         assertThat(codes).hasSize(10).doesNotHaveDuplicates();
-        // Deleted before the new rows are written: leaving the old set alive would double
-        // the number of credentials that open the account.
         verify(recoveryCodes).deleteByUserId(USER_ID);
         verify(recoveryCodes, times(10)).save(any());
-        // The factor itself is untouched -- this rotates one credential, it does not
-        // re-enrol, so mfa_enabled must not move in either direction.
         assertThat(user.isMfaEnabled()).isTrue();
         verify(authEvents).save(anEventWhere(
                 e -> e.getEventType() == AuthEventType.MFA_RECOVERY_CODES_REISSUED
                         && e.getOutcome() == AuthOutcome.SUCCESS));
     }
 
-    /** The scenario this endpoint was built for: authenticator gone, one code left. */
     @Test
     @DisplayName("the last recovery code can be spent to buy a fresh set")
     void aLastRecoveryCodeBuysTenMore() {
@@ -314,7 +271,6 @@ class MfaServiceTest {
                 mfa.regenerateRecoveryCodes(USER_ID, "ABCD-EFGH-IJKL-MNOP", "127.0.0.1");
 
         assertThat(codes).hasSize(10);
-        // Spent on the way in, and then deleted with the rest of the old set anyway.
         assertThat(last.getUsedAt()).isNotNull();
         verify(recoveryCodes).deleteByUserId(USER_ID);
     }
@@ -330,8 +286,6 @@ class MfaServiceTest {
 
         verify(recoveryCodes, never()).deleteByUserId(anyLong());
     }
-
-    // ------------------------------------------------------------------ helpers
 
     private static UserMfaMethod argThat(java.util.function.Predicate<UserMfaMethod> p) {
         return org.mockito.ArgumentMatchers.argThat(p::test);

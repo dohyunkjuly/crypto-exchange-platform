@@ -4,25 +4,7 @@ import com.exchange.core.api.error.HttpErrorCode;
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
-/**
- * Every code web-bff's own services/controllers can attach to an {@code ApiException}.
- * This app's own contract, not shared with open-api -- see {@code ErrorCode}'s javadoc for
- * why.
- *
- * <p>{@code AuthService} lives in this app (its only caller -- open-api has no login flow)
- * and throws these directly. {@code ApiKeyService} lives in {@code libs/domain/user}
- * instead (open-api needs it too) and throws its own plain, code-less exceptions;
- * {@code ApiKeyExceptionAdvice} is what maps those to the codes below.
- *
- * <p>2000s (auth), 3000s (rate limiting), 4000s (wallet), 5000s (orders) and 6000s
- * (market data), per the ranges reserved in {@code ErrorCode}'s own javadoc.
- *
- * <p>{@code Http} in the name is load-bearing: every entry here carries an
- * {@code HttpStatus}, which is exactly what a WebSocket frame has no room for. The
- * socket's codes live in {@link BffWsErrorCode} beside this, implementing the
- * transport-agnostic {@code ErrorCode} instead. Keep the two enums' numbers disjoint --
- * they are one app's contract split by transport, not two independent numbering spaces.
- */
+/** Keep these numbers disjoint from {@link BffWsErrorCode}: one contract split by transport. */
 @Getter
 public enum BffHttpErrorCode implements HttpErrorCode {
 
@@ -34,9 +16,6 @@ public enum BffHttpErrorCode implements HttpErrorCode {
     WITHDRAWAL_REQUIRES_ALLOWLIST(2005, HttpStatus.BAD_REQUEST,
             "A withdrawal-capable key needs an IP allowlist"),
     API_KEY_NOT_FOUND(2006, HttpStatus.NOT_FOUND, "No such API key"),
-    // 403, not 401: the caller is authenticated perfectly well, the account simply is not
-    // permitted to do this yet. A 401 would tell a client to log in again, which fixes
-    // nothing and sends the user in a circle.
     KYC_REQUIRED(2007, HttpStatus.FORBIDDEN,
             "Identity verification is required for this action"),
     MFA_REQUIRED(2008, HttpStatus.FORBIDDEN,
@@ -48,9 +27,6 @@ public enum BffHttpErrorCode implements HttpErrorCode {
             "Two-factor authentication is not enabled on this account"),
     MFA_ENROLMENT_NOT_STARTED(2012, HttpStatus.BAD_REQUEST,
             "No two-factor enrolment is in progress"),
-    // Distinct from INVALID_MFA_CODE: the code may well be right, but the half-finished
-    // login it belonged to is gone. The client must start again from the password rather
-    // than prompt for another code.
     MFA_CHALLENGE_EXPIRED(2013, HttpStatus.UNAUTHORIZED,
             "This login attempt has expired -- sign in again"),
     INVALID_VERIFICATION_CODE(2014, HttpStatus.BAD_REQUEST,
@@ -65,18 +41,12 @@ public enum BffHttpErrorCode implements HttpErrorCode {
     INVALID_GOOGLE_TOKEN(2017, HttpStatus.UNAUTHORIZED, "Google sign-in failed"),
     GOOGLE_SIGN_IN_UNAVAILABLE(2018, HttpStatus.SERVICE_UNAVAILABLE,
             "Google sign-in is not configured"),
-    // 409 and a specific instruction, because the user CAN resolve this: sign in with the
-    // password, then link Google from settings. A generic failure would leave them
-    // retrying the button that cannot work.
     ACCOUNT_EXISTS_USE_PASSWORD(2019, HttpStatus.CONFLICT,
             "An account with this email already exists -- sign in with your password, "
                     + "then link Google from your profile"),
 
     GOOGLE_NOT_LINKED(2022, HttpStatus.NOT_FOUND,
             "No Google account is linked to this account"),
-    // 409 rather than 403: the request is well-formed and the caller is allowed to do
-    // this -- they just cannot do it yet, and there is one specific step that fixes it.
-    // Unlinking the only way in would lock the account, so a password has to exist first.
     PASSWORD_REQUIRED_BEFORE_UNLINK(2023, HttpStatus.CONFLICT,
             "Set a password before unlinking Google, or it becomes the only way to sign in"),
     INVALID_CURRENT_PASSWORD(2024, HttpStatus.BAD_REQUEST, "That is not the current password"),
@@ -136,7 +106,6 @@ public enum BffHttpErrorCode implements HttpErrorCode {
     FIELD_NOT_AMENDABLE(5028, HttpStatus.BAD_REQUEST, "That field cannot be amended on this order"),
     COPY_ACCOUNT_NOT_TRADABLE(5029, HttpStatus.FORBIDDEN, "A copy account is traded by copying, not by hand"),
     MARKET_NOT_ALLOWED(5030, HttpStatus.BAD_REQUEST, "This account cannot trade this market"),
-    // 503, not 400: nothing is wrong with the order, and the same one is welcome in a moment.
     MARKET_PAUSED(5031, HttpStatus.SERVICE_UNAVAILABLE, "Trading on this market is paused"),
     INVALID_CANDLE_INTERVAL(6001, HttpStatus.BAD_REQUEST,
             "Unknown candle interval -- use one of 1m, 5m, 15m, 1h, 4h, 1d"),

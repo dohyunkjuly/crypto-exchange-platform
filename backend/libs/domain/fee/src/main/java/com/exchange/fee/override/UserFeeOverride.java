@@ -19,12 +19,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * A negotiated rate that beats whatever tier the user's volume earned. No row means they
- * pay the published schedule, which is what almost everyone does.
- *
- * <p>Per product, so a futures rebate does not silently apply to spot.
- */
 @Entity
 @Table(name = "fee_user_overrides")
 @Getter
@@ -55,10 +49,8 @@ public class UserFeeOverride {
     @Column(length = 255)
     private String reason;
 
-    /** The admin who approved it. Overrides are what an auditor asks about first. */
     private Long grantedBy;
 
-    /** Negotiated rates expire so they get renegotiated rather than forgotten. */
     private Instant expiresAt;
 
     @Generated(event = EventType.INSERT)

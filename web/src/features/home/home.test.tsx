@@ -21,13 +21,11 @@ const withClient = (ui: React.ReactNode) => {
 beforeEach(() => {
   session.status = "signedOut";
   markets.fetchSymbols.mockResolvedValue([market("BTC"), market("ETH"), market("NEW")]);
-  // Busiest first, as the API orders them; NEW has never traded.
   markets.fetchTickers.mockResolvedValue([ticker("BTC", "60000", "1.5"), ticker("ETH", "3000", "-2.25"), ticker("NEW", "0", "0")]);
 });
 afterEach(() => vi.clearAllMocks());
 
 describe("Home", () => {
-  // First: the favorites store reads the browser once and keeps it, so the starred pair must be set before any test has read.
   it("a signed-in customer is sent to trade the busiest market; the card's Favorites tab reads the starred pairs", async () => {
     const user = userEvent.setup();
     session.status = "signedIn";
@@ -49,7 +47,6 @@ describe("Home", () => {
     expect(rows.map((r) => r.textContent?.slice(0, 3))).toEqual(["BTC", "ETH"]);
     expect(within(rows[0]).getByText("+1.5%")).toHaveClass("text-up");
     expect(within(rows[1]).getByText("-2.25%")).toHaveClass("text-down");
-    // The portfolio grid counts the same two, and says so.
     expect(screen.getByText("2 markets quoted in USDT, each a click from a chart, a book and an order form.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Trade BTC/USDT" })).toHaveAttribute("href", "/en/trade/BTCUSDT");
     expect(screen.queryByRole("link", { name: "Trade NEW/USDT" })).toBeNull();

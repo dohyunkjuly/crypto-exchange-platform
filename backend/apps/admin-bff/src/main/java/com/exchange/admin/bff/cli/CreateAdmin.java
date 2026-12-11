@@ -17,19 +17,6 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * The first admin, and any later one made from a terminal rather than by a SUPERADMIN.
- *
- * <pre>docker compose --profile full run --rm admin-bff create-admin --email ops@example.com --role SUPERADMIN</pre>
- *
- * or, on bare metal, {@code java -jar admin-bff.jar create-admin ...}: a command built into the
- * app's own jar, run wherever the app runs.
- *
- * The password is typed, never passed: an argument is in the shell history, a migration is in
- * git forever. Boots the app without its web server against the same database and
- * {@code .env} the app reads, so it works wherever the app does. Prints nothing on success:
- * the admin enrols their authenticator at first login. docs/reference/admin.md.
- */
 public final class CreateAdmin {
 
     private CreateAdmin() {
@@ -73,9 +60,6 @@ public final class CreateAdmin {
         return options;
     }
 
-    /** A real console hides what is typed. Under Gradle there is none -- stdin is a pipe from
-     *  the daemon -- so the line is read as typed, and the prompt says so. Either way the
-     *  prompt goes to stderr, which Gradle passes through where stdout is buffered. */
     private static String readPassword() throws IOException {
         Console console = System.console();
         if (console != null) {

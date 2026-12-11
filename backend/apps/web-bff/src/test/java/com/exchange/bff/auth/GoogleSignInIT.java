@@ -37,18 +37,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * Google sign-in, with the token verification stubbed.
- *
- * <p>The stub is the point, not a shortcut: a test that reached Google would need network
- * access and a real signed token, and would then be testing Google rather than the
- * decisions made here -- which account a token maps to, and when we are willing to attach
- * one to an account that already exists.
- *
- * <p>{@code NimbusGoogleTokenVerifier} itself is not exercised by this. What it does --
- * signature, issuer and audience -- is Nimbus's job plus three lines of configuration, and
- * proving it would mean minting tokens with a key Google does not have.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -66,7 +54,6 @@ class GoogleSignInIT {
         }
     }
 
-    /** Maps a fake token string to the identity it stands for. */
     static class StubVerifier implements GoogleTokenVerifier {
 
         private final Map<String, GoogleIdentity> identities = new ConcurrentHashMap<>();
@@ -141,23 +128,13 @@ class GoogleSignInIT {
 
         User created = users.findByEmail(email).orElseThrow();
         createdUserIds.add(created.getId());
-        // Google confirmed the address, so our own code flow would be asking them to
-        // prove something already proven.
         assertThat(created.isEmailVerified()).isTrue();
         assertThat(created.getPasswordHash()).isNull();
-        // And NO code was sent. Asking someone to confirm an address Google has already
-        // confirmed proves nothing and is friction on the common path -- Google's
-        // assertion is the proof. Pinned so it stays that way.
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM user_email_verification_tokens WHERE user_id = ?",
                 Integer.class, created.getId())).isZero();
     }
 
-    /**
-     * Rare in practice -- consumer Gmail is always verified -- but Google's own guidance
-     * is to check the claim rather than assume it, and some Workspace configurations do
-     * return false.
-     */
     @Test
     @DisplayName("an unverified Google address makes an unverified account, and gets a code")
     void unverifiedGoogleAddressStillNeedsOurOwnVerification() {
@@ -168,10 +145,7 @@ class GoogleSignInIT {
         assertThat(sessionCookie(response)).isNotNull();
         User created = users.findByEmail(email).orElseThrow();
         createdUserIds.add(created.getId());
-        // We do not inherit a verification Google itself would not assert.
         assertThat(created.isEmailVerified()).isFalse();
-        // And a code was issued, so the account is not stranded being told to confirm an
-        // address with nothing in the inbox.
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM user_email_verification_tokens WHERE user_id = ?",
                 Integer.class, created.getId())).isEqualTo(1);
@@ -185,8 +159,6 @@ class GoogleSignInIT {
         long userId = users.findByEmail(email).orElseThrow().getId();
         createdUserIds.add(userId);
 
-        // A different token, and a DIFFERENT email -- people change their Gmail address.
-        // The subject is what identifies them.
         signIn(google.issue("google-sub-2", "changed-" + email, true));
 
         assertThat(users.findByEmail("changed-" + email)).isEmpty();
@@ -195,11 +167,6 @@ class GoogleSignInIT {
                 Integer.class, userId)).isEqualTo(1);
     }
 
-    /**
-     * The account-takeover this rule exists to stop: an attacker registers the victim's
-     * address with a password and never verifies it, then waits for the victim to click
-     * "Sign in with Google".
-     */
     @Test
     @DisplayName("refuses to link to an existing account whose email was never verified")
     void refusesToLinkToAnUnverifiedAccount() {
@@ -210,7 +177,6 @@ class GoogleSignInIT {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody().get("code")).isEqualTo(2019);
-        // And nothing was linked.
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM user_external_identities", Integer.class)).isZero();
     }
@@ -245,11 +211,6 @@ class GoogleSignInIT {
         assertThat(response.getBody().get("code")).isEqualTo(2019);
     }
 
-    /**
-     * Google proving who someone is does not prove they hold the second factor. Skipping
-     * the challenge here would make 2FA bypassable through their Google account, which is
-     * exactly what a second factor is meant to survive.
-     */
     @Test
     @DisplayName("an account with 2FA is still challenged")
     void mfaIsStillRequired() {
@@ -274,12 +235,6 @@ class GoogleSignInIT {
         assertThat(response.getBody().get("code")).isEqualTo(2017);
     }
 
-    // ------------------------------------------------------------------ unlinking
-
-    /**
-     * The lockout this guard exists for. Google created the account, so there is no
-     * password; unlinking would leave the user holding nothing at all.
-     */
     @Test
     @DisplayName("an account Google created cannot unlink it -- there is nothing else to sign in with")
     void cannotUnlinkWhenGoogleIsTheOnlyWayIn() {
@@ -316,7 +271,6 @@ class GoogleSignInIT {
         assertThat(unlinked.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(linkCount(userId)).isZero();
         assertThat(dataList(get("/bff/auth/identities", session))).isEmpty();
-        // The whole justification for allowing it: the other credential still works.
         assertThat(sessionCookie(post("/bff/auth/login",
                 Map.of("email", email, "password", PASSWORD), null))).isNotNull();
     }
@@ -335,9 +289,6 @@ class GoogleSignInIT {
 
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(refused.getBody().get("code")).isEqualTo(2001);
-        // A password that exists is not proof the user remembers it. Someone who set one
-        // years ago and has used Google ever since must not be able to unlink on the
-        // strength of the column being populated.
         assertThat(linkCount(userId)).isEqualTo(1);
     }
 
@@ -357,8 +308,6 @@ class GoogleSignInIT {
         assertThat(response.getBody().get("code")).isEqualTo(2022);
     }
 
-    /** Unlinking is not a ban. Pinned because it reads like a bug otherwise: the button
-     *  that attached Google in the first place still works, and has to. */
     @Test
     @DisplayName("signing in with Google again after unlinking re-links it")
     void googleCanBeLinkedAgainAfterUnlinking() {
@@ -374,8 +323,6 @@ class GoogleSignInIT {
                 .isNotNull();
         assertThat(linkCount(userId)).isEqualTo(1);
     }
-
-    // ------------------------------------------------------------------ helpers
 
     private String email() {
         return "google-it-" + UUID.randomUUID() + "@example.com";
@@ -420,7 +367,6 @@ class GoogleSignInIT {
                 new HttpEntity<>(headers), Map.class);
     }
 
-    /** The envelope's {@code data} when it holds a list rather than an object. */
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> dataList(ResponseEntity<Map> response) {
         assertThat(response.getStatusCode().is2xxSuccessful())

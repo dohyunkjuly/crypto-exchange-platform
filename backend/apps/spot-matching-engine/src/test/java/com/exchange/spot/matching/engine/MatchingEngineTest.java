@@ -43,7 +43,7 @@ class MatchingEngineTest {
     private static final String SYMBOL = "BTCUSDT";
 
     private final MatchingEngine engine = new MatchingEngine();
-    private long clock = 1_700_000_000_000_000L;   // fixed; the engine never reads a real one
+    private long clock = 1_700_000_000_000_000L;
 
     private Command place(UUID orderId, long userId, Side side, long price, long qty) {
         return place(orderId, userId, side, ORDER_TYPE_LIMIT, TIME_IN_FORCE_GTC, price, qty);
@@ -108,8 +108,6 @@ class MatchingEngineTest {
                 .build();
     }
 
-    // ------------------------------------------------------------------ tests
-
     @Test
     void a_resting_order_produces_one_accepted_event() {
         List<Event> events = engine.handle(place(UUID.randomUUID(), 1, SIDE_BUY, P_63250, ONE));
@@ -126,7 +124,6 @@ class MatchingEngineTest {
     @Test
     @DisplayName("each side is charged its OWN stamped rate, not the taker's")
     void maker_and_taker_rates_come_from_their_own_orders() {
-        // The maker rests on a rebate tier; the taker crosses on a worse one.
         engine.handle(placeWithFees(UUID.randomUUID(), 1, SIDE_SELL, P_63250, ONE, -5, 3));
         List<Event> events = engine.handle(
                 placeWithFees(UUID.randomUUID(), 2, SIDE_BUY, P_63250, ONE, -1, 9));
@@ -159,9 +156,9 @@ class MatchingEngineTest {
 
         assertEquals(1, events.size());
         var trade = events.get(0).getTradeExecuted();
-        assertEquals(P_63250, trade.getPrice());               // maker's price
+        assertEquals(P_63250, trade.getPrice());
         assertEquals(SIDE_BUY, trade.getTakerSide());
-        assertEquals(7, trade.getTakerFeeBps());               // stamped, not looked up
+        assertEquals(7, trade.getTakerFeeBps());
         assertEquals(-2, trade.getMakerFeeBps());
         assertEquals(0, trade.getTakerRemainingQuantity());
     }
@@ -193,7 +190,7 @@ class MatchingEngineTest {
                 .build();
 
         List<Event> events = engine.handle(other);
-        assertEquals(1, events.get(0).getSequence());   // ETHUSDT starts at 1, not 2
+        assertEquals(1, events.get(0).getSequence());
         assertEquals(2, engine.symbolCount());
     }
 
@@ -256,7 +253,7 @@ class MatchingEngineTest {
         assertEquals(2, events.size());
         var canceled = events.get(0).getOrderCanceled();
         assertEquals(CancelReason.CANCEL_REASON_SELF_TRADE_PREVENTION, canceled.getReason());
-        assertEquals(P_63250, canceled.getPrice());          // which level to subtract from
+        assertEquals(P_63250, canceled.getPrice());
         assertEquals(SIDE_SELL, canceled.getSide());
         assertEquals(ONE, canceled.getCanceledQuantity());
 
@@ -302,8 +299,6 @@ class MatchingEngineTest {
         assertTrue(engine.handle(cancel(id, 1)).isEmpty());
     }
 
-    /** A market order is the case the resting-order id guard cannot catch: it never
-     *  rests, so nothing in the book remembers it. Only the command id does. */
     @Test
     @DisplayName("the same command a second time does nothing: no trades, no events, no sequence")
     void a_repeated_command_is_skipped() {
@@ -317,7 +312,6 @@ class MatchingEngineTest {
         List<Event> second = engine.handle(marketBuy);
 
         assertTrue(second.isEmpty(), "the repeat produced events");
-        // The maker still has 4.0 left: the repeat did not trade a second time.
         List<Event> probe = engine.handle(place(UUID.randomUUID(), 3, SIDE_BUY, P_63250, 4 * ONE));
         assertEquals(4 * ONE, probe.stream()
                 .filter(e -> e.getPayloadCase() == Event.PayloadCase.TRADE_EXECUTED)
@@ -331,9 +325,8 @@ class MatchingEngineTest {
         UUID orderId = UUID.randomUUID();
         Command original = place(orderId, 1, SIDE_BUY, P_63250, ONE);
         engine.handle(original);
-        engine.handle(original);   // the repeat, skipped
+        engine.handle(original);
 
-        // A genuinely new command about that order still goes through.
         assertEquals(1, engine.handle(cancel(orderId, 1)).size());
     }
 
@@ -353,15 +346,12 @@ class MatchingEngineTest {
         assertEquals(2, engine.handle(cancelAll).size());
     }
 
-    /** The filters are the whole point of sending one command instead of a cancel each, so
-     *  each one has to narrow what the engine touches -- not just what the API counted. */
     @Test
     void a_filtered_cancel_all_takes_only_what_matches() {
         seedOneOfEachForUserOne();
         assertEquals(1, engine.handle(cancelAll(1, SIDE_BUY, null,
                 CancelScope.CANCEL_SCOPE_UNSPECIFIED)).size());
 
-        // The sell and the parked stop are still there.
         assertEquals(2, engine.handle(cancelAll(1, null, null,
                 CancelScope.CANCEL_SCOPE_UNSPECIFIED)).size());
     }
@@ -386,9 +376,7 @@ class MatchingEngineTest {
                 CancelScope.CANCEL_SCOPE_BOOK)).size());
     }
 
-    /** User 1 left with a resting buy, a resting sell and a stop parked below the market. */
     private void seedOneOfEachForUserOne() {
-        // A trade first: a conditional order needs a last price to be measured against.
         engine.handle(place(UUID.randomUUID(), 2, SIDE_SELL, P_63250, ONE));
         engine.handle(place(UUID.randomUUID(), 3, SIDE_BUY, P_63250, ONE));
 
@@ -426,10 +414,10 @@ class MatchingEngineTest {
     @Test
     @DisplayName("a stop already on the wrong side of the market is refused")
     void a_stop_that_would_fire_at_once_is_refused() {
-        trade();   // establishes a last price of P_63250
+        trade();
 
         List<Event> events = engine.handle(stop(UUID.randomUUID(), 3, SIDE_SELL,
-                P_63300, ONE));   // sell-stop ABOVE the market fires instantly
+                P_63300, ONE));
 
         assertEquals(RejectReason.REJECT_REASON_WOULD_TRIGGER_IMMEDIATELY,
                 events.get(0).getOrderRejected().getReason());
@@ -447,7 +435,6 @@ class MatchingEngineTest {
         assertEquals(Event.PayloadCase.ORDER_ACCEPTED, events.get(0).getPayloadCase());
         var accepted = events.get(0).getOrderAccepted();
         assertEquals(0, accepted.getRestingQuantity());
-        // What it waits on travels with it, so a consumer can show it without a lookup.
         org.junit.jupiter.api.Assertions.assertTrue(accepted.getPendingTrigger());
         assertEquals(P_63250 - ONE, accepted.getStopPrice());
         org.junit.jupiter.api.Assertions.assertFalse(accepted.hasTrailingDeltaBps());
@@ -468,24 +455,21 @@ class MatchingEngineTest {
                 .get(0).getOrderAccepted();
         org.junit.jupiter.api.Assertions.assertTrue(trailing.getPendingTrigger());
         assertEquals(150, trailing.getTrailingDeltaBps());
-        // Tracking from acceptance: there is no fixed price to report.
         org.junit.jupiter.api.Assertions.assertFalse(trailing.hasStopPrice());
     }
 
     @Test
     @DisplayName("a stop fires when a fill reaches it, and matches in the same command")
     void a_stop_fires_on_a_fill_that_reaches_it() {
-        trade();                                    // last price P_63250
+        trade();
 
         UUID stopId = UUID.randomUUID();
-        engine.handle(stop(stopId, 3, SIDE_SELL, P_63250 - ONE, ONE));   // waiting below
+        engine.handle(stop(stopId, 3, SIDE_SELL, P_63250 - ONE, ONE));
         engine.handle(place(UUID.randomUUID(), 4, SIDE_BUY, P_63250 - 2 * ONE, 5 * ONE));
 
-        // A sell at the bid drops the price to where the stop is waiting.
         List<Event> events = engine.handle(
                 place(UUID.randomUUID(), 5, SIDE_SELL, P_63250 - 2 * ONE, ONE));
 
-        // The seller's own trade, then the triggered stop's trade — one command.
         long trades = events.stream()
                 .filter(e -> e.getPayloadCase() == Event.PayloadCase.TRADE_EXECUTED).count();
         assertEquals(2, trades);
@@ -504,7 +488,6 @@ class MatchingEngineTest {
                 events.get(0).getOrderCanceled().getReason());
     }
 
-    /** Two orders that cross, leaving a last trade price of P_63250. */
     private void trade() {
         engine.handle(place(UUID.randomUUID(), 1, SIDE_SELL, P_63250, ONE));
         engine.handle(place(UUID.randomUUID(), 2, SIDE_BUY, P_63250, ONE));
@@ -550,9 +533,8 @@ class MatchingEngineTest {
     @Test
     @DisplayName("a quote-quantity stop-loss fires as a quote-quantity market order")
     void quote_quantity_stop_loss_fires_correctly() {
-        trade();   // last price P_63250
+        trade();
 
-        // RISE (STOP_LOSS + BUY): budget = exactly $63,300, one unit's worth at 63300.
         engine.handle(stopQuoteQty(UUID.randomUUID(), 3, SIDE_BUY, P_63300, P_63300));
 
         engine.handle(place(UUID.randomUUID(), 4, SIDE_SELL, P_63300, 2 * ONE));
@@ -653,7 +635,6 @@ class MatchingEngineTest {
         assertEquals(Event.PayloadCase.ORDER_REJECTED, events.get(0).getPayloadCase());
     }
 
-    /** {@code stopPrice <= 0} means no activation price -- trailing starts immediately. */
     private Command trailingStop(UUID orderId, long userId, Side side, long stopPrice,
                                  long qty, int trailingDeltaBps) {
         PlaceOrder.Builder order = PlaceOrder.newBuilder()
@@ -718,20 +699,16 @@ class MatchingEngineTest {
     @Test
     @DisplayName("a trailing stop ratchets with the market and fires on a reversal")
     void a_trailing_stop_ratchets_and_fires_on_reversal() {
-        trade();   // last price P_63250 -- the trailing stop activates here, immediately
+        trade();
 
-        engine.handle(trailingStop(UUID.randomUUID(), 3, SIDE_SELL, 0, ONE, 100));   // 1%
+        engine.handle(trailingStop(UUID.randomUUID(), 3, SIDE_SELL, 0, ONE, 100));
 
-        // Push the price up -- ratchets the trailing stop's extreme, does not fire it.
         engine.handle(place(UUID.randomUUID(), 4, SIDE_SELL, P_63300, ONE));
         engine.handle(place(UUID.randomUUID(), 5, SIDE_BUY, P_63300, ONE));
 
-        // A reversal of more than 1% off the new P_63300 peak -- extra size left resting
-        // so the fired stop (a market order) has something to match against too.
         engine.handle(place(UUID.randomUUID(), 6, SIDE_BUY, P_62000, 2 * ONE));
         List<Event> events = engine.handle(place(UUID.randomUUID(), 7, SIDE_SELL, P_62000, ONE));
 
-        // The seller's own trade, then the fired trailing stop's trade -- one command.
         long trades = events.stream()
                 .filter(e -> e.getPayloadCase() == Event.PayloadCase.TRADE_EXECUTED).count();
         assertEquals(2, trades);
@@ -746,7 +723,7 @@ class MatchingEngineTest {
                 .setPlaceOrder(PlaceOrder.newBuilder()
                         .setOrderId(MatchingEngine.toBytes(UUID.randomUUID()))
                         .setUserId(1)
-                        .setQuantity(ONE))          // no side, type or TIF set
+                        .setQuantity(ONE))
                 .build();
 
         List<Event> events = engine.handle(bad);
@@ -756,9 +733,6 @@ class MatchingEngineTest {
 
     @Test
     void a_market_order_against_an_empty_book_cancels_entirely() {
-        // SELL, not BUY: a bare-quantity BUY on MARKET is rejected (see the
-        // quote_order_qty tests below) -- SELL is unaffected, since quantity is
-        // always the right field for the asset it's giving up.
         List<Event> events = engine.handle(place(UUID.randomUUID(), 1, SIDE_SELL,
                 ORDER_TYPE_MARKET, TIME_IN_FORCE_UNSPECIFIED, 0, ONE));
 
@@ -825,8 +799,6 @@ class MatchingEngineTest {
         }
     }
 
-    // --------------------------------------------------------- quote quantity
-
     @Test
     @DisplayName("a market order carrying an explicit time in force is rejected")
     void market_order_with_time_in_force_is_rejected() {
@@ -892,7 +864,6 @@ class MatchingEngineTest {
                         .setOrderType(ORDER_TYPE_LIMIT)
                         .setTimeInForce(TIME_IN_FORCE_GTC)
                         .setPrice(P_63250))
-                // no quantity, and not quote-quantity either
                 .build();
 
         List<Event> events = engine.handle(command);
@@ -942,8 +913,6 @@ class MatchingEngineTest {
         assertTrue(events.get(0).getOrderCanceled().getRested(), "the maker");
         assertFalse(events.get(1).getOrderCanceled().getRested(), "the taker");
     }
-
-    // ------------------------------------------------------------------ amend
 
     private Command amend(UUID orderId, long userId, Long price, Long stopPrice, Long qty,
                           long additionalLocked) {

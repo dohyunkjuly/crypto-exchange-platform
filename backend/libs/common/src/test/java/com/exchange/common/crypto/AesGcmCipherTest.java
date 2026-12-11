@@ -33,7 +33,6 @@ class AesGcmCipherTest {
         byte[] ciphertext = new AesGcmCipher(randomKey())
                 .encrypt("secret".getBytes(StandardCharsets.UTF_8));
 
-        // GCM's authentication tag fails closed rather than returning garbage plaintext.
         assertThrows(IllegalStateException.class,
                 () -> new AesGcmCipher(randomKey()).decrypt(ciphertext));
     }

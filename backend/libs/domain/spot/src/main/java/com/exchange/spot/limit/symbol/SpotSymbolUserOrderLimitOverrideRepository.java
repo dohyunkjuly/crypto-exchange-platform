@@ -13,6 +13,5 @@ public interface SpotSymbolUserOrderLimitOverrideRepository
 
     List<SpotSymbolUserOrderLimitOverride> findByUserId(Long userId);
 
-    /** Overrides due to lapse, so somebody renegotiates rather than forgetting. */
     List<SpotSymbolUserOrderLimitOverride> findByExpiresAtBefore(Instant before);
 }

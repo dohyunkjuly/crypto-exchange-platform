@@ -22,17 +22,6 @@ import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 
-/**
- * Cancels every order the engine benchmarks ever rested. They trade on markets of their own
- * (symbols beginning {@code PERF}), straight onto the command log, as user 1; a run that was
- * interrupted, or an older version that did not clean up, leaves those ladders in every engine
- * that restores the next snapshot -- including the stack's own -- and each engine start then
- * carries and snapshots a book of a million dead orders. This reads the command log once for
- * the symbols and sends one {@code CancelAllOrders} per symbol; the running engine does the
- * rest and the next snapshot is clean.
- *
- * <p>{@code ./gradlew perfClean}. Harmless to run twice.
- */
 public final class ClearBenchmarkOrders {
 
     private ClearBenchmarkOrders() {
@@ -78,7 +67,6 @@ public final class ClearBenchmarkOrders {
         System.out.println("sent a cancel-all for each; the running engine clears them and the next snapshot is clean");
     }
 
-    /** The same shape the benchmarks use at the end of every run. */
     public static byte[] cancelAll(String symbol) {
         UUID id = UUID.randomUUID();
         return Command.newBuilder()

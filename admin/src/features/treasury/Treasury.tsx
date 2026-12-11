@@ -14,7 +14,6 @@ import { RevenueChart } from "./RevenueChart";
 import { fetchMoves, fetchTreasury, moveFees, payOut, type AssetLine, type Move, type Period, type Treasury as Data } from "./api";
 
 type View = "held" | "earned" | "moves";
-/** One row per asset, so this is the number of assets a screen holds before it pages. */
 const PER_PAGE = 20;
 
 const PERIODS: { id: Period; label: string }[] = [
@@ -24,17 +23,6 @@ const PERIODS: { id: Period; label: string }[] = [
   { id: "all", label: "All time" },
 ];
 
-/**
- * What the exchange holds and what trading has earned, in coins (docs/reference/treasury.md).
- *
- * <p>Two views rather than two tables down one page: each is a row per asset, and forty assets
- * twice is a page nobody scrolls. They are different kinds of number too -- a reading taken now
- * against a total over a window -- so the period control lives on Earned alone. The view is in
- * the URL, so a refresh keeps it and a link means the one you sent.
- *
- * <p>An OPERATOR can move the exchange's money, in two ways only: fees on to the treasury, and the
- * treasury out to a customer. Never money from nothing (docs/reference/treasury.md).
- */
 export function Treasury() {
   const router = useRouter();
   const pathname = usePathname();
@@ -52,7 +40,6 @@ export function Treasury() {
     fetchTreasury()
       .then((d) => { if (!cancelled) setData(d); })
       .catch((e: unknown) => {
-        // A 401 is the session hook's business; it is already sending them to the login.
         if (!cancelled && e instanceof AdminApiError && !e.notAuthenticated) setError(e.message);
       });
     return () => { cancelled = true; };
@@ -72,7 +59,6 @@ export function Treasury() {
                        note={`${amount(usdt.periods.today.rebates, usdt.displayDecimals)} paid back in rebates`} />}
       </div>
 
-      {/* The action shares the tab bar's line: it belongs to the page, not to one view. */}
       <div className="flex items-center gap-3 shadow-[inset_0_-1px_0_var(--border)]">
         <div role="tablist" aria-label="View" className="tabs flex-1 min-w-0">
           {([["held", "Held now"], ["earned", "Earned"], ["moves", "Moves"]] as [View, string][]).map(([id, label]) => (
@@ -94,7 +80,6 @@ export function Treasury() {
   );
 }
 
-/** Fees on to the treasury. The amount opens at everything the fee account holds of it. */
 function MoveFees({ asset, onClose, onDone }: { asset: AssetLine; onClose: () => void; onDone: (data: Data) => void }) {
   const [id] = useState(() => crypto.randomUUID());
   const [amountText, setAmount] = useState(asset.feeAccount);
@@ -123,7 +108,6 @@ function MoveFees({ asset, onClose, onDone }: { asset: AssetLine; onClose: () =>
   );
 }
 
-/** Treasury to a customer's main account, named by email or id. */
 function PayOut({ assets, onClose, onDone }: { assets: AssetLine[]; onClose: () => void; onDone: (data: Data) => void }) {
   const [id] = useState(() => crypto.randomUUID());
   const funded = assets.filter((a) => !isZero(a.treasuryAccount));
@@ -167,7 +151,6 @@ function PayOut({ assets, onClose, onDone }: { assets: AssetLine[]; onClose: () 
   );
 }
 
-/** The latest moves of both kinds, newest first. The full trail is the audit log. */
 function Moves() {
   const [moves, setMoves] = useState<Move[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -201,11 +184,6 @@ function Moves() {
   );
 }
 
-/**
- * How far the sweep has got. The fee account lags its sweep interval by design, so a sweeper
- * that stopped is invisible without this -- the balances would stop moving and look like a
- * quiet day. Never swept is the one alarm on the page.
- */
 function SweepStat({ sweptAt }: { sweptAt: string | null }) {
   const now = useNow();
   if (!sweptAt) {
@@ -220,10 +198,6 @@ function SweepStat({ sweptAt }: { sweptAt: string | null }) {
   );
 }
 
-/**
- * A text filter and a pager over one list of assets, shared by both views so they page and
- * filter alike. `empty` tells "no assets at all" from "none match".
- */
 function useAssetList(assets: AssetLine[], empty: string) {
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
@@ -242,7 +216,6 @@ function useAssetList(assets: AssetLine[], empty: string) {
   return { filter, footer, rows: page.rows, empty: assets.length === 0 ? empty : "No asset matches." };
 }
 
-/** A reading taken now. The exchange's own accounts are their own columns, never customers'. */
 function Held({ assets, onMove }: { assets: AssetLine[]; onMove?: (asset: AssetLine) => void }) {
   const list = useAssetList(assets, "Nothing is held yet.");
   return (
@@ -272,12 +245,9 @@ function Held({ assets, onMove }: { assets: AssetLine[]; onMove?: (asset: AssetL
   );
 }
 
-/** A total over a window: what customers paid in fees, less what makers were paid back. */
 function Earned({ assets }: { assets: AssetLine[] }) {
   const [period, setPeriod] = useState<Period>("today");
   const list = useAssetList(assets, "Nothing has been earned yet.");
-  // One asset at a time: stacking them would say they add up, and in coins they do not. It opens
-  // on the first asset that has ever earned anything.
   const earning = assets.filter((a) => !isZero(a.periods.all.fees));
   const [charted, setCharted] = useState<string>(() => earning[0]?.symbol ?? assets[0]?.symbol ?? "");
   const chartedAsset = assets.find((a) => a.symbol === charted);
@@ -292,7 +262,6 @@ function Earned({ assets }: { assets: AssetLine[] }) {
               {assets.map((a) => <option key={a.symbol} value={a.symbol}>{a.symbol}</option>)}
             </select>
           </div>
-          {/* Keyed, so a different asset is a fresh chart rather than the old bars under a new title. */}
           <RevenueChart key={chartedAsset.symbol} asset={chartedAsset.symbol} decimals={chartedAsset.displayDecimals} />
         </section>
       )}
@@ -329,7 +298,6 @@ function Symbol({ asset }: { asset: AssetLine }) {
   return <span><span className="font-semibold">{asset.symbol}</span> <span className="text-muted text-[13px]">{asset.name}</span></span>;
 }
 
-/** Zero is dimmed: a balance sheet is read by scanning for what is not zero. */
 function Num({ value, places, muted = false, strong = false }: { value: string; places: number; muted?: boolean; strong?: boolean }) {
   const tone = isZero(value) ? "text-dim" : muted ? "text-muted" : strong ? "font-semibold" : "";
   return <span className={`font-mono ${tone}`}>{amount(value, places)}</span>;

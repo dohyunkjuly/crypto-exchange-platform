@@ -19,10 +19,6 @@ function load(key: string) {
                      Math.max(0, Number(get("page")) || 0), SIZE);
 }
 
-/**
- * Every customer's orders, newest first, searched on the server. Read only: staff never cancel or
- * change a customer's order.
- */
 export function Orders() {
   const { query, page, go, key, filtered, clear } = useSearch(KEYS);
   const [draft, setDraft] = useState({ customer: query.customer, symbol: query.symbol });

@@ -1,6 +1,5 @@
 package com.exchange.spot.limit.symbol;
 
-import com.exchange.spot.limit.override.SpotUserOrderLimitOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -16,15 +15,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * A negotiated cap that beats {@link com.exchange.spot.symbol.SpotSymbol#getMaxOpenOrders()} /
- * {@code getMaxOpenConditionalOrders()} for one user on one symbol. No row means the user is
- * bound by that symbol's default, which is what almost everyone is.
- *
- * <p>The per-symbol counterpart to {@link SpotUserOrderLimitOverride}, which overrides the
- * exchange-wide totals instead. Either field here may be overridden alone -- {@code null}
- * means "inherit the symbol default for this field," not zero.
- */
 @Entity
 @Table(name = "spot_symbol_user_order_limit_overrides")
 @Getter
@@ -52,10 +42,8 @@ public class SpotSymbolUserOrderLimitOverride {
     @Column(length = 255)
     private String reason;
 
-    /** The admin who approved it. Order limit overrides are what an auditor asks about first. */
     private Long grantedBy;
 
-    /** Negotiated caps expire so they get renegotiated rather than forgotten. */
     private Instant expiresAt;
 
     @Generated(event = EventType.INSERT)

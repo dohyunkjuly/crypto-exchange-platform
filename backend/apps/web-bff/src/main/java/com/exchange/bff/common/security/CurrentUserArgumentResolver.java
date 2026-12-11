@@ -11,10 +11,6 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
-/** Resolves a {@code @CurrentUser User} parameter from the request attribute {@link
- *  AuthenticationInterceptor} already populated -- the actual enforcement (and the one
- *  session lookup) happened there, before this ever runs. Registered in
- *  {@code common.config.WebMvcConfig}. */
 @Component
 public class CurrentUserArgumentResolver implements HandlerMethodArgumentResolver {
 
@@ -24,10 +20,6 @@ public class CurrentUserArgumentResolver implements HandlerMethodArgumentResolve
                 && User.class.isAssignableFrom(parameter.getParameterType());
     }
 
-    /** @throws ApiException {@link BffHttpErrorCode#NOT_AUTHENTICATED} the interceptor didn't
-     *          run for this route -- e.g. it was left off {@code WebMvcConfig}'s
-     *          {@code addPathPatterns} by mistake. A controller reaching this with no
-     *          attribute set is a configuration bug, not a normal 401 case. */
     @Override
     public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
                                   NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {

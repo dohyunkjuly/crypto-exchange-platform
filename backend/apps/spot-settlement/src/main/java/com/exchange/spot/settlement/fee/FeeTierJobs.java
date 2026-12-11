@@ -8,18 +8,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/**
- * The nightly fee-tier run (docs/reference/fee-tiers.md): recount the last few closed days
- * from {@code spot_trades}, then place every family on the ladder from the trailing thirty.
- *
- * <p>Here rather than in admin-bff for the same reason as {@link
- * com.exchange.spot.settlement.treasury.TreasuryJobs}: it is derived from what settlement
- * wrote, and it is off the settlement path -- no event waits on it. A missed night costs
- * nothing but freshness: the next run recounts the same days and reaches the same answer.
- *
- * <p>Three days, not one, so a trade that settled after midnight still lands in its own day,
- * and two missed nights are caught up without anyone noticing.
- */
 @Component
 public class FeeTierJobs {
 
@@ -49,7 +37,6 @@ public class FeeTierJobs {
                 int accounts = recount.recount(day);
                 log.info("recounted {}: {} account(s) traded", day, accounts);
             } catch (RuntimeException e) {
-                // Yesterday's tiers are worth more than a clean run: the next night recounts this day again.
                 log.warn("fee volume recount failed for {}", day, e);
             }
         }

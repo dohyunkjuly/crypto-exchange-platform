@@ -16,11 +16,6 @@ import {
 const load = (key: string) => fetchOverrides(Number(key.split(":")[0]));
 const loadMarkets = () => fetchMarkets();
 
-/**
- * One customer's fee and order limits, and where each comes from. A sub-account pays exactly what
- * its master pays, so a fee override is set on the master only; order limits are per account. Every
- * change applies from the next order.
- */
 export function FeesAndLimits({ userId, masterId, canAct }: { userId: number; masterId: number | null; canAct: boolean }) {
   const [reload, setReload] = useState(0);
   const { data, error } = useLoad(load, `${userId}:${reload}`);
@@ -105,7 +100,6 @@ export function FeesAndLimits({ userId, masterId, canAct }: { userId: number; ma
   );
 }
 
-/** A cap: the override's value when it sets one, else the default it leaves alone. */
 function Cap({ value, fallback, grant }: { value: number | null; fallback: number; grant: LimitGrant | null }) {
   if (value === null || !grant?.effective) return <span className="font-mono text-muted">{fallback.toLocaleString()} <span className="text-dim">default</span></span>;
   return <span className="font-mono font-semibold">{value.toLocaleString()}</span>;
@@ -126,7 +120,6 @@ function GrantLine({ grant, what }: { grant: FeeGrant; what: string }) {
   );
 }
 
-/** The last day it applies, inclusive, as the instant it ends; "" for no end. */
 const expiryOf = (day: string) => (day ? dayStart(day, 1) : null);
 const dayOf = (instant: string | null) => (instant ? new Date(new Date(instant).getTime() - 1).toLocaleDateString("sv-SE") : "");
 
@@ -166,7 +159,6 @@ function FeeDialog({ userId, grant, onClose, onDone }: {
   );
 }
 
-/** A cap left blank is not overridden: that one stays at the default. */
 function LimitDialog({ userId, limit, taken, onClose, onDone }: {
   userId: number; limit: LimitView | "new"; taken: string[]; onClose: () => void; onDone: (o: Overrides) => void;
 }) {

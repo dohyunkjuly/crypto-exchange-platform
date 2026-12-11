@@ -44,12 +44,6 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-/**
- * The private half: a signed {@code auth} opens the account's stream, a bad signature is refused
- * with REST's code, a second {@code auth} is 7008, and an acceptance published to the event topic
- * for this user reaches the socket as an {@code orderUpdate} -- published straight to Kafka, so
- * no engine is needed, which is how the stopped-engine CI runs it.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=" + PrivateWsIT.ENCRYPTION_KEY,
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
@@ -172,7 +166,6 @@ class PrivateWsIT {
         throw new AssertionError("no " + type + " frame arrived");
     }
 
-    /** The per-instance group starts at latest, so a record published before assignment is never seen. */
     private void awaitPartitionAssignment() throws Exception {
         for (int i = 0; i < 100; i++) {
             boolean assigned = listeners.getListenerContainers().stream()

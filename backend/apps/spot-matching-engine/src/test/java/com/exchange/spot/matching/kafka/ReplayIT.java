@@ -36,18 +36,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/**
- * The recovery test. Starts an engine, feeds it orders, kills it, starts a second one, and
- * checks two things that pull in opposite directions:
- *
- * <ul>
- *   <li>the rebuilt book still holds the resting order — otherwise a restart silently
- *       deletes every open order on the venue</li>
- *   <li>no event was published twice — otherwise a restart invents trades</li>
- * </ul>
- *
- * <p>Requires {@code docker compose up -d}; skips otherwise.
- */
 class ReplayIT {
 
     private static final String BOOTSTRAP = "localhost:9092";
@@ -56,9 +44,6 @@ class ReplayIT {
 
     @BeforeAll
     static void requireInfrastructure() {
-        // Both: the engine now refuses to start when snapshot storage is unreachable, so a
-        // run with only Kafka up would fail on a context that never started rather than
-        // skip like a missing dependency should.
         requirePort("kafka", 9092);
         requirePort("minio", 9000);
         EngineTestGuards.abortIfEngineAppIsRunning();
@@ -78,7 +63,6 @@ class ReplayIT {
         String symbol = "REPLAY" + System.nanoTime();
         String group = "replay-it-" + UUID.randomUUID();
 
-        // ---- first engine: one resting sell, then a buy that half-fills it
         try (ConfigurableApplicationContext first = startEngine(group)) {
             send(symbol, place(symbol, 1, Side.SIDE_SELL, PRICE, 2 * ONE));
             send(symbol, place(symbol, 2, Side.SIDE_BUY, PRICE, ONE));
@@ -88,17 +72,13 @@ class ReplayIT {
         List<Event> afterFirstRun = awaitEvents(symbol, 2, Duration.ofSeconds(10));
         assertEquals(2, afterFirstRun.size(), "an accept and a trade");
 
-        // ---- second engine, same group: must rebuild silently
         try (ConfigurableApplicationContext second = startEngine(group)) {
-            // Give the replay time to run before asserting nothing new appeared.
             Thread.sleep(5_000);
 
             List<Event> afterRestart = awaitEvents(symbol, 3, Duration.ofSeconds(5));
             assertEquals(2, afterRestart.size(),
                     "the restart must not have re-published anything");
 
-            // The rebuilt book must still hold the 1.0 remaining on that resting sell:
-            // a buy for it should fill, which is only possible if the replay worked.
             send(symbol, place(symbol, 3, Side.SIDE_BUY, PRICE, ONE));
             List<Event> afterProof = awaitEvents(symbol, 3, Duration.ofSeconds(30));
 
@@ -107,7 +87,6 @@ class ReplayIT {
             assertEquals(Event.PayloadCase.TRADE_EXECUTED, trade.getPayloadCase(),
                     "the resting order survived the restart");
             assertEquals(PRICE, trade.getTradeExecuted().getPrice());
-            // Sequences continued from the rebuilt state rather than restarting at 1.
             assertTrue(trade.getSequence() > afterFirstRun.get(1).getSequence(),
                     "sequence continued rather than resetting");
         }

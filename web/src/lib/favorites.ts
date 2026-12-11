@@ -2,7 +2,6 @@
 
 import { useSyncExternalStore } from "react";
 
-/** One list a key: its listeners and its cache, made on first use. */
 type Store = { listeners: Set<() => void>; cache: string | null };
 const stores = new Map<string, Store>();
 const storeOf = (key: string): Store => {
@@ -20,10 +19,6 @@ const write = (key: string, next: Set<string>) => {
   s.listeners.forEach((cb) => cb());
 };
 
-/**
- * A set of ids starred in this browser only (docs/STYLE.md), kept under `key`: pairs on the
- * trading screen, leaders on the copy page. Nothing here is sent to the server.
- */
 export function useFavoritesOf(key: string): [Set<string>, (id: string) => void] {
   const raw = useSyncExternalStore((cb) => subscribe(key, cb), () => snapshot(key), () => "");
   const set = new Set(raw ? raw.split(",") : []);

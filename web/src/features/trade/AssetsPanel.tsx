@@ -10,7 +10,6 @@ import { LocaleLink } from "@/lib/i18n/LocaleLink";
 import { price as fmt } from "@/lib/format";
 import { scaleOf } from "@/lib/money";
 
-/** Under the form: this pair's two balances in the account being traded, available and in orders. Empty when signed out. */
 export function AssetsPanel({ market: m, account }: { market: MarketSymbol; account?: "lead" }) {
   const t = useT();
   const session = useSession();

@@ -13,18 +13,7 @@ import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.stereotype.Component;
 
-/**
- * Whether each market's configured command partition exists on the commands topic.
- *
- * <p>{@code spot_symbols.command_partition} is operator data and the topic's partition count is
- * broker state, and nothing else ties them. A market pointed past the last partition can never
- * take an order, so this catches it twice: at startup, refusing to start with the markets named,
- * and before each order, for a market listed while the app runs.
- *
- * <p>Reads the count through the admin API, never the producer: asking the producer about a
- * topic that does not exist yet makes the broker auto-create it with one partition. Partitions
- * only ever grow, so a remembered count is re-read before refusing a market beyond it.
- */
+/** Reads the count through the admin API, never the producer, which would auto-create a missing topic with one partition. */
 @Component
 public class CommandPartitions {
 
@@ -33,7 +22,6 @@ public class CommandPartitions {
     private final SpotSymbolRepository spotSymbols;
     private final KafkaAdmin kafkaAdmin;
 
-    /** Zero until read; a partition below it needs no broker call. */
     private volatile int knownCount;
 
     public CommandPartitions(SpotSymbolRepository spotSymbols, KafkaAdmin kafkaAdmin) {
@@ -41,8 +29,6 @@ public class CommandPartitions {
         this.kafkaAdmin = kafkaAdmin;
     }
 
-    /** @throws IllegalStateException naming every market past the last partition -- which,
-     *          thrown here, stops the app from starting */
     @EventListener(ApplicationReadyEvent.class)
     public void verifyEveryMarket() {
         Integer count = readCount(true);
@@ -62,7 +48,6 @@ public class CommandPartitions {
                 Topics.SPOT_COMMANDS, count);
     }
 
-    /** @throws MarketUnavailableException the market's partition does not exist, even re-read */
     public void requireExists(SpotSymbol market) {
         int partition = market.getCommandPartition();
         if (partition < knownCount) {
@@ -70,7 +55,7 @@ public class CommandPartitions {
         }
         Integer count = readCount(false);
         if (count == null || partition < count) {
-            return; // Unknown: the publish itself is the last word.
+            return;
         }
         log.error("{} is configured for command partition {}, but {} has only {} -- it takes no "
                         + "orders until spot_symbols.command_partition is fixed",
@@ -78,7 +63,6 @@ public class CommandPartitions {
         throw new MarketUnavailableException(market.getSymbol());
     }
 
-    /** Null when the topic does not exist yet or the broker cannot say. */
     private Integer readCount(boolean atStartup) {
         try {
             TopicDescription topic = kafkaAdmin.describeTopics(Topics.SPOT_COMMANDS)

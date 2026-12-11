@@ -10,7 +10,6 @@ import { price } from "@/lib/format";
 import { balancesKey, fetchAssets, fetchBalances } from "../shared/api";
 import { lastPrices, QUOTE, valueOf } from "../dashboard/estimate";
 
-/** `compact`: no title, denser rows -- the trading screen's Assets tab. */
 export function AssetsTable({ compact = false, account }: { compact?: boolean; account?: "lead" } = {}) {
   const t = useT();
   const describe = useDescribe();
@@ -42,8 +41,6 @@ export function AssetsTable({ compact = false, account }: { compact?: boolean; a
   });
   const table = (
     <table className={`w-full ${compact ? "text-xs" : "text-base"}`}>
-      {/* Sticky, like the dashboard's holdings: the border rides on each th, since a collapsed
-          table border on a sticky element renders under the rows passing beneath it. */}
       <thead className={compact ? "" : "sticky top-0 z-10 bg-bg"}><tr className={`text-left text-muted ${compact ? "border-b border-border text-xs" : "text-sm [&>th]:border-b [&>th]:border-border"}`}>
         <th className="py-2 pl-2 font-medium">{t("assets.asset")}</th>
         <th className="py-2 text-right font-medium">{t("assets.available")}</th>
@@ -63,8 +60,6 @@ export function AssetsTable({ compact = false, account }: { compact?: boolean; a
       </div>
     );
   }
-  // The same box as the dashboard's holdings, taller: this page is the list, so it gets the
-  // screen, and the list scrolls inside it whether it holds one asset or forty -- or none.
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-border p-5">
       <h1 className="text-base font-semibold">{t("assets.title")}</h1>

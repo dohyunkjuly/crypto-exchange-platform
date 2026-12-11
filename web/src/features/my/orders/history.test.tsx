@@ -21,7 +21,6 @@ const withClient = (ui: React.ReactNode) => {
 afterEach(() => vi.resetAllMocks());
 
 describe("TradeHistory paging", () => {
-  // Twenty on the first page, three on the second: the second is the end.
   beforeEach(() => api.fetchMyTrades.mockImplementation(({ page: p }: { page: number }) => Promise.resolve(p === 0 ? page(20) : page(3))));
 
   it("asks for 20 rows a page, offers Next while the page came back full, and a filter change returns to the first page", async () => {
@@ -34,7 +33,6 @@ describe("TradeHistory paging", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("Page 2")).toBeInTheDocument();
     expect(api.fetchMyTrades).toHaveBeenLastCalledWith({ page: 1, size: 20 }, expect.anything(), expect.anything(), undefined);
-    // Three rows: the end, so Next is off.
     expect(await screen.findByRole("button", { name: "Next" })).toBeDisabled();
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Side" }), "BUY");

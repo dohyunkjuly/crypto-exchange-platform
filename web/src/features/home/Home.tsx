@@ -15,11 +15,6 @@ const primary = "inline-flex h-12 items-center justify-center rounded-full bg-te
 const secondary = "inline-flex h-12 items-center justify-center rounded-full border border-border px-7 text-base font-medium hover:border-border-strong";
 const tone = (x: Ticker) => (isZero(x.lastPrice) || isZero(x.priceChangePercent) ? "text-muted" : isNegative(x.priceChangePercent) ? "text-down" : "text-up");
 
-/**
- * The landing page: one idea a screen, a lot of air, and the only numbers on it live ones. The
- * hero's card is the markets as the app shows them, not a picture of them; there is no app to
- * photograph and nothing here is typed in.
- */
 export function Home() {
   const t = useT();
   const session = useSession();
@@ -27,7 +22,6 @@ export function Home() {
   const symbols = useQuery({ queryKey: ["symbols"], queryFn: ({ signal }) => fetchSymbols(signal), staleTime: 5 * 60_000 });
   const tickers = useQuery({ queryKey: ["tickers"], queryFn: ({ signal }) => fetchTickers(signal), refetchInterval: 5_000 });
   const markets = new Map((symbols.data ?? []).map((m) => [m.symbol, m]));
-  // Busiest first is the API's order; a market that has never traded has no price to show.
   const live = (tickers.data ?? []).filter((x) => markets.has(x.symbol) && !isZero(x.lastPrice));
   const first = live[0];
 
@@ -87,7 +81,6 @@ export function Home() {
   );
 }
 
-/** The markets as the trade screen's picker shows them: a tab for the starred, a tab for all, five rows, "View more". */
 function MarketsCard({ tickers, markets }: { tickers: Ticker[]; markets: Map<string, MarketSymbol> }) {
   const t = useT();
   const [favorites] = useFavorites();

@@ -21,12 +21,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Shared by web-bff (the UI settings page) and open-api (programmatic self-service) --
- *  see the module's build file for why this lives here instead of in either app. */
 @Service
 public class ApiKeyService {
 
-    /** Bumped if the encryption key ever rotates -- see {@code secret_key_id} in V1__user.sql. */
     private static final String KEY_ID = "v1";
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -47,15 +44,6 @@ public class ApiKeyService {
         this.cipher = new AesGcmCipher(Base64.getDecoder().decode(base64EncryptionKey));
     }
 
-    /**
-     * HMAC_SHA256 only in this pass -- ED25519 needs client-side keypair generation UX,
-     * deferred.
-     *
-     * @throws WithdrawalRequiresAllowlistException canWithdraw is true with no allowlist
-     * @throws com.exchange.user.mfa.exception.MfaExceptions.InvalidMfaCodeException the step-up code is
-     *         wrong, expired, or already spent -- including reusing the code from a key
-     *         created seconds earlier, since a TOTP step is consumed on use
-     */
     @Transactional
     public CreatedApiKey create(Long userId, String label, boolean canRead, boolean canTrade,
                                 boolean canWithdraw, List<String> ipAllowlist, Instant expiresAt,
@@ -64,12 +52,6 @@ public class ApiKeyService {
                 ipAddress);
     }
 
-    /**
-     * A key for a sub-account, minted by its master: the gate and the step-up are the
-     * master's, since a sub has no verification and no second factor of its own; the key is
-     * the sub's, so a request it signs is the sub's. The caller has already checked the two
-     * belong together ({@code SubAccountService}). Never withdrawal-capable.
-     */
     @Transactional
     public CreatedApiKey createForSubAccount(Long masterId, Long subId, String label, boolean canRead,
                                              boolean canTrade, List<String> ipAllowlist, Instant expiresAt,
@@ -81,18 +63,10 @@ public class ApiKeyService {
     private CreatedApiKey create(Long gatedId, Long userId, String label, boolean canRead, boolean canTrade,
                                  boolean canWithdraw, List<String> ipAllowlist, Instant expiresAt,
                                  String mfaCode, String ipAddress) {
-        // Before anything is minted: an API key trades unattended and outlives the
-        // session that created it, so it sits behind a higher bar than trading by hand.
         eligibility.requireCanCreateApiKey(gatedId);
-        // A read-only key is still allowed: a suspended account may watch its balances.
         if (canTrade) {
             eligibility.requireTradingNotSuspended(userId);
         }
-        // Step-up: having 2FA enabled is not the same as proving you hold it right now.
-        // A stolen session is enough to mint a key that keeps trading long after the
-        // session is revoked and the password changed -- the code is what makes that
-        // require the phone as well. Checked after eligibility so someone who has not
-        // enrolled is told to enrol rather than asked for a code they cannot produce.
         mfa.challenge(gatedId, mfaCode, ipAddress);
         if (canWithdraw && (ipAllowlist == null || ipAllowlist.isEmpty())) {
             throw new WithdrawalRequiresAllowlistException();
@@ -124,14 +98,11 @@ public class ApiKeyService {
         return apiKeys.findByUserIdOrderByCreatedAtDesc(userId);
     }
 
-    /** Several accounts at once; the caller decides whose ids it is allowed to ask for. */
     public List<UserApiKey> list(Collection<Long> userIds) {
         return userIds.isEmpty() ? List.of() : apiKeys.findByUserIdInOrderByCreatedAtDesc(userIds);
     }
 
-    /** The key's secret, recovered to recompute a signature -- the reason it is encrypted rather
-     *  than hashed (AGENTS.md's credentials table). Only a signature check should ever call this;
-     *  the value must never reach a log or a response. */
+    /** Only for recomputing a signature, the reason it is encrypted not hashed. Never log or return it. */
     public String decryptSecret(UserApiKey key) {
         if (key.getKeyType() != ApiKeyType.HMAC_SHA256 || key.getSecretEncrypted() == null) {
             throw new IllegalArgumentException("key " + key.getId() + " has no HMAC secret");
@@ -139,21 +110,12 @@ public class ApiKeyService {
         return new String(cipher.decrypt(key.getSecretEncrypted()), StandardCharsets.UTF_8);
     }
 
-    /** Records that the key was used. The caller throttles -- once a minute per key is plenty for
-     *  an audit column, and once a request would be a write on every signed call. */
     @Transactional
     public void touchLastUsed(UUID keyId, Instant at) {
         apiKeys.touchLastUsed(keyId, at);
     }
 
-    /**
-     * Changes what a key may do, behind the same step-up as making one: widening a key's
-     * permissions is minting a new credential in all but name. The key and secret stay as
-     * they are, so nothing a bot holds has to change.
-     *
-     * @throws ApiKeyNotFoundException no such key, or it belongs to a different user
-     * @throws WithdrawalRequiresAllowlistException withdrawing without an allowlist
-     */
+    /** Same step-up as creating: widening permissions is minting a new credential in all but name. */
     @Transactional
     public UserApiKey update(Long userId, UUID keyId, String label, boolean canRead, boolean canTrade,
                              boolean canWithdraw, List<String> ipAllowlist, Instant expiresAt, String mfaCode,
@@ -161,8 +123,6 @@ public class ApiKeyService {
         UserApiKey key = apiKeys.findById(keyId)
                 .filter(k -> k.getUserId().equals(userId) && k.getRevokedAt() == null)
                 .orElseThrow(ApiKeyNotFoundException::new);
-        // Turning trading on is refused while suspended; a key that already trades may still
-        // be relabelled, since the gate stops it trading either way.
         if (canTrade && !key.isCanTrade()) {
             eligibility.requireTradingNotSuspended(userId);
         }
@@ -185,7 +145,6 @@ public class ApiKeyService {
         return apiKeys.save(key);
     }
 
-    /** @throws ApiKeyNotFoundException no such key, or it belongs to a different user */
     @Transactional
     public void revoke(Long userId, UUID keyId, ApiKeyRevokedReason reason, String ipAddress) {
         new ApiKeyRevocationService(apiKeys, authEvents).revoke(userId, keyId, reason, ipAddress);
@@ -197,8 +156,6 @@ public class ApiKeyService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
     }
 
-    /** No JSON library on this module's classpath, and a list of CIDRs is simple enough
-     *  not to need one. */
     private static String toJsonArray(List<String> values) {
         if (values == null || values.isEmpty()) {
             return null;

@@ -18,7 +18,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-/** A family climbs together, and a family that went quiet comes back down. */
 class UserFeeTierAssignmentServiceTest {
 
     private static final long ONE = 100_000_000L;

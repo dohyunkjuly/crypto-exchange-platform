@@ -9,20 +9,9 @@ import org.springframework.context.event.EventListener;
 import org.springframework.kafka.event.NonResponsiveConsumerEvent;
 import org.springframework.stereotype.Component;
 
-/**
- * Kafka-consumer liveness for {@code /actuator/health}. The third near-duplicate of
- * {@code spot-matching-engine}'s class of the same name, which carries the reasoning for both
- * the duplication and the poll-based signal.
- *
- * <p>MongoDB is covered for free: Actuator auto-configures a {@code MongoHealthIndicator} once
- * a Mongo client bean exists, so this endpoint already reflects a database outage.
- */
 @Component
 public class ConsumerLivenessHealthIndicator implements HealthIndicator {
 
-    /** Longer than one monitor-interval so a single tick does not flap health; short
-     *  enough that a genuinely stuck consumer reports unhealthy well within one
-     *  liveness-probe interval. */
     private static final Duration RECOVERY_WINDOW = Duration.ofSeconds(30);
 
     private final AtomicReference<NonResponsiveConsumerEvent> lastNonResponsive =

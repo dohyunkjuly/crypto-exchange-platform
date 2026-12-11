@@ -57,12 +57,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * A master's sub-accounts, from the master's own session: docs/reference/sub-accounts.md.
- * Every path checks the sub is this master's before touching it. Keys for a sub are made
- * here and only here -- key creation stays on the web, behind the master's TOTP, as for the
- * master's own keys.
- */
+/** Every path checks the sub is this master's. A sub's keys are made only here, behind the master's TOTP. */
 @RestController
 @RequestMapping("/bff/sub-accounts")
 public class SubAccountController {
@@ -107,10 +102,6 @@ public class SubAccountController {
         return subAccounts.list(user.getId()).stream().map(SubAccountView::of).toList();
     }
 
-    /**
-     * Every sub's balances in one call, keyed by sub id: the asset-management screen lists all
-     * of them at once, and one request per sub would be a round trip per row.
-     */
     @GetMapping("/balances")
     public Map<Long, List<BalanceView>> allBalances(@CurrentUser User user) {
         List<Long> subIds = subAccounts.list(user.getId()).stream().map(User::getId).toList();
@@ -137,7 +128,6 @@ public class SubAccountController {
         return SubAccountView.of(subAccounts.setFrozen(user.getId(), id, request.frozen(), http.getRemoteAddr()));
     }
 
-    /** Either side may be the master or one of its subs; a frozen sub is neither. */
     @PostMapping("/transfers")
     @ResponseStatus(HttpStatus.CREATED)
     public TransferView transfer(@Valid @RequestBody TransferRequest request, @CurrentUser User user) {
@@ -167,7 +157,6 @@ public class SubAccountController {
                 r.canTrade(), r.ipAllowlist(), r.expiresAt(), r.mfaCode(), http.getRemoteAddr()));
     }
 
-    /** Every sub's keys in one call, keyed by sub id, for the screen that lists all of them. */
     @GetMapping("/api-keys")
     public Map<Long, List<ApiKeyView>> allKeys(@CurrentUser User user) {
         List<Long> subIds = subAccounts.list(user.getId()).stream().map(User::getId).toList();
@@ -191,10 +180,6 @@ public class SubAccountController {
                 http.getRemoteAddr());
     }
 
-    // ------------------------------------------------------------------ orders and trades
-
-    /** The sub's, read and cancelled by its master: the same shapes as /bff/orders and /bff/trades.
-     *  Placing is not offered here -- a sub trades through its keys. */
     @GetMapping("/{id}/orders")
     public List<OrderView> openOrders(@PathVariable Long id, @CurrentUser User user) {
         return orderQueries.openOrders(subAccounts.get(user.getId(), id).getId()).stream().map(OrderView::of).toList();

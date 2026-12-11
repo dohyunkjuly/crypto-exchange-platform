@@ -83,7 +83,6 @@ describe("Copy leaders", () => {
 
   it("gives a leader a profit share of their own with a code, and an empty field puts them back on the default", async () => {
     const u = userEvent.setup();
-    // First the default, then -- once saved and reloaded -- the leader's own rate.
     api.fetchLeaders.mockResolvedValueOnce(page({ ...leader, status: "ACTIVE", profitShareBps: null }))
       .mockResolvedValue(page({ ...leader, status: "ACTIVE", profitShareBps: 1500 }));
     api.setLeaderProfitShare.mockResolvedValue({ ...leader, status: "ACTIVE", profitShareBps: 1500 });
@@ -93,7 +92,7 @@ describe("Copy leaders", () => {
     await u.click(within(row).getByRole("button", { name: "Profit share" }));
     let dialog = screen.getByRole("dialog");
     await u.type(within(dialog).getByRole("textbox", { name: "Profit share" }), "15");
-    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();   // no code yet
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
     await u.type(within(dialog).getByLabelText("Authenticator code"), "123456");
     await u.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(api.setLeaderProfitShare).toHaveBeenCalledWith(leader.id, 1500, "123456");

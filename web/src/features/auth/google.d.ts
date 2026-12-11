@@ -1,5 +1,3 @@
-/** The slice of Google Identity Services this app touches. The script is loaded at runtime
- *  and has no bundled types. */
 interface GoogleCredentialResponse {
   credential: string;
 }

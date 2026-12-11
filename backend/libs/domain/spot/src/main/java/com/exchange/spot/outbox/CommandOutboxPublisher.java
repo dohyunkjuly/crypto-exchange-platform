@@ -24,36 +24,14 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Sends committed outbox rows to Kafka, off the request thread.
- *
- * <p>A request answers 202 once its row is committed and hands the row here. Waiting for the
- * broker on the request thread cost a thread per order for the length of a Kafka round trip: a
- * hundred orders at once was a hundred threads doing nothing but waiting.
- *
- * <p><b>A lane per partition, a batch at a time.</b> A market's commands all go to one
- * partition, so they all pass through one lane, in the order they were handed in. A lane sends a
- * batch, waits for every acknowledgement, stamps the acknowledged rows in one update, and only
- * then takes the next batch. Nothing in a later batch is sent before the batch ahead of it is
- * settled -- which is what lets the rule below be a single read rather than a wait.
- *
- * <p><b>A command never overtakes an older one for the same order.</b> A cancel that reached
- * the engine before the place it cancels is answered with silence, and the order then rests
- * with its owner believing it gone. Two things keep that from happening. A batch is cut where
- * an order appears a second time, so a place and its cancel are never in flight together. And a
- * row that had an older sibling unpublished when it was written is sent only if that sibling
- * has been stamped since; if not -- it failed, or another instance has it -- both are left to
- * {@link CommandOutboxSweeper}, which sends in {@code created_at} order.
- *
- * <p>Whatever is not acknowledged is simply left: unstamped, so the sweeper sends it. That
- * includes a lane too full to take a row, and everything in memory when the process dies. A
- * row sent twice reaches the engine with one {@code command_id}, and the engine skips the second.
+ * A command never overtakes an older one for the same order: a batch is cut where an order repeats,
+ * and a row with an unstamped older sibling is left to {@link CommandOutboxSweeper}.
  */
 @Component
 public class CommandOutboxPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(CommandOutboxPublisher.class);
 
-    /** How long a batch waits for its acknowledgements. Past this its rows are the sweeper's. */
     static final int ACK_TIMEOUT_SECONDS = 5;
 
     private final SpotCommandOutboxRepository rows;
@@ -63,7 +41,6 @@ public class CommandOutboxPublisher {
     private final List<Thread> threads = new ArrayList<>();
     private volatile boolean running = true;
 
-    /** @param laneCount zero publishes on the calling thread, which is what a unit test wants */
     public CommandOutboxPublisher(SpotCommandOutboxRepository rows, KafkaTemplate<String, byte[]> kafka,
                                   @Value("${exchange.spot.outbox.lanes:8}") int laneCount,
                                   @Value("${exchange.spot.outbox.lane-capacity:50000}") int laneCapacity,
@@ -87,19 +64,12 @@ public class CommandOutboxPublisher {
         }
     }
 
-    /** Whatever is still queued is committed and unstamped, so the sweeper has it. */
     @PreDestroy
     void stop() {
         running = false;
         threads.forEach(Thread::interrupt);
     }
 
-    /**
-     * Takes a committed row to be sent. Never blocks and never throws: the caller has already
-     * answered for the order.
-     *
-     * @return false if the lane is full; the row stays unstamped and the sweeper sends it
-     */
     public boolean submit(SpotCommandOutbox row) {
         if (lanes.isEmpty()) {
             publishBatch(List.of(row));
@@ -121,14 +91,11 @@ public class CommandOutboxPublisher {
                 Thread.currentThread().interrupt();
                 return;
             } catch (RuntimeException e) {
-                // The database, most likely. The rows are unstamped, so nothing is lost.
                 log.error("an outbox lane could not settle a batch; its commands are left for the sweeper", e);
             }
         }
     }
 
-    /** Waits for one row, then takes what else is waiting -- up to the limit, and stopping short
-     *  of a second command for an order already in the batch. */
     List<SpotCommandOutbox> nextBatch(BlockingQueue<SpotCommandOutbox> lane) throws InterruptedException {
         List<SpotCommandOutbox> batch = new ArrayList<>();
         Set<Object> subjects = new HashSet<>();
@@ -144,14 +111,10 @@ public class CommandOutboxPublisher {
         }
     }
 
-    /** What two commands must share to be ordered against each other: the order, or for a
-     *  cancel-all, which names none, the user. */
     private static Object subjectOf(SpotCommandOutbox row) {
         return row.getOrderId() != null ? row.getOrderId() : "user:" + row.getUserId();
     }
 
-    /** Sends the batch, waits for every acknowledgement, stamps what was acknowledged.
-     *  @return how many were acknowledged */
     int publishBatch(List<SpotCommandOutbox> batch) {
         Map<SpotCommandOutbox, CompletableFuture<?>> sent = new LinkedHashMap<>();
         for (SpotCommandOutbox row : batch) {
@@ -181,8 +144,7 @@ public class CommandOutboxPublisher {
                         one.getKey().getId(), one.getKey().getSymbol(), e);
             }
         }
-        // If THIS fails the rows stay unstamped and the sweeper re-sends commands the engine
-        // has already seen, which it skips. Never the other way round.
+        // If this fails the sweeper re-sends and the engine skips the duplicates. Never the other way round.
         if (!acknowledged.isEmpty()) {
             rows.markPublishedAll(acknowledged, Instant.now());
         }

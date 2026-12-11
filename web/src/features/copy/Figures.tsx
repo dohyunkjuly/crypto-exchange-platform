@@ -11,20 +11,13 @@ import { ReturnChart } from "./ReturnChart";
 
 export const card = "flex flex-col gap-4 rounded-xl border border-border p-5";
 
-/** One line of a figures card: a label on the left, its number on the right. */
 export const row = (label: string, value: React.ReactNode) => (
   <div key={label} className="flex items-center justify-between gap-4 text-base"><span className="text-muted">{label}</span><span className="num">{value}</span></div>
 );
 
-/** An amount in the copy asset, grouped; zero when there is none yet. */
 export const amount = (value: string | null | undefined, asset: string) =>
   `${price(value ?? "0", 2)} ${asset}`;
 
-/**
- * The nightly figures as every page shows them -- the public profile and the leader's own
- * console draw the same cards, so a leader sees exactly what a follower sees.
- */
-/** `children`: further rows under the figures, as the public page adds the account's own. */
 export function PerformanceCard({ stats: s, children }: { stats: LeaderStats | null; children?: React.ReactNode }) {
   const t = useT();
   const [period, setPeriod] = useState<Period>("days30");
@@ -49,7 +42,6 @@ export function PerformanceCard({ stats: s, children }: { stats: LeaderStats | n
   );
 }
 
-/** Thirty days at 0%, the chart a leader with no figures yet draws. */
 function flatMonth(): { day: string; value: string }[] {
   const today = new Date();
   const day = (back: number) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - back))
@@ -57,7 +49,6 @@ function flatMonth(): { day: string; value: string }[] {
   return [{ day: day(29), value: "0" }, { day: day(0), value: "0" }];
 }
 
-/** `empty`: what a chart with nothing to draw shows -- a flat line, or, on the public page, words. */
 export function ReturnChartCard({ stats: s, empty = "flat" }: { stats: LeaderStats | null; empty?: "flat" | "words" }) {
   const t = useT();
   return (

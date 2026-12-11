@@ -7,12 +7,6 @@ import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.listener.ContainerProperties.AckMode;
 
-/**
- * The heartbeat listener's own container factory. The default one is shaped by each app's
- * {@code spring.kafka.listener} block -- spot-copy's is a batch listener with manual acks --
- * and {@link EnginePresence} wants one record at a time and no acks to manage, whichever app
- * it runs in.
- */
 @Configuration
 public class EnginePresenceConsumerConfig {
 

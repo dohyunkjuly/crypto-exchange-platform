@@ -14,16 +14,6 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/**
- * Reads {@code exchange.spot.depth.v1} and pushes each watched market's level changes as one
- * frame per 100 ms -- the usual cadence for a diff stream, fast enough that a mirrored book
- * feels live and slow enough that a busy market is not a frame per event.
- *
- * <p>Changes for a market nobody here is watching are folded and then dropped at the flush,
- * so the batcher never holds more than one window of the whole exchange. Starts at
- * {@code latest}: a client seeds from a REST snapshot, and history on this topic is worthless
- * to it.
- */
 @Component
 public class DepthUpdateConsumer {
 

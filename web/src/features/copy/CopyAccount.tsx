@@ -20,11 +20,6 @@ import { resultTone, statusTone } from "./status";
 
 const control = "h-10 rounded-lg border border-border bg-surface-raised px-3 text-base text-text outline-none focus:border-border-strong";
 
-/**
- * One copy account: its profit share first, then what it holds, what it copied and what it paid
- * the leader, a tab each; and what its owner may do -- add funds, take funds out, stop, or once
- * closed, copy the leader again. It never offers an order: only the copier trades it.
- */
 export function CopyAccount({ id }: { id: string }) {
   const t = useT();
   const locale = useLocale();
@@ -32,7 +27,6 @@ export function CopyAccount({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const terms = useQuery({ queryKey: ["copy-leaders"], queryFn: ({ signal }) => fetchLeaders(signal), staleTime: 60_000 }).data?.terms;
   const date = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
-  // Polled: a copy lands, or the account closes, without anything this page did.
   const detail = useQuery({ queryKey: ["copy-follow", id], queryFn: ({ signal }) => fetchFollow(id, signal), refetchInterval: 5_000 });
   const [moving, setMoving] = useState<"in" | "out" | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -70,7 +64,6 @@ export function CopyAccount({ id }: { id: string }) {
             <Button variant="ghost" onClick={() => setStopping(true)}>{t("copy.stop")}</Button>
           </div>
         )}
-        {/* A closed account is never reopened: copying again is a new follow, on the leader's form. */}
         {follow.status === "CLOSED" && (
           <LocaleLink href={`/copy/${follow.leaderId}?copy=1`}><Button>{t("copy.copyAgain")}</Button></LocaleLink>
         )}
@@ -129,7 +122,6 @@ export function CopyAccount({ id }: { id: string }) {
   );
 }
 
-/** What the account has paid the leader, a settlement a row, a page at a time from the server. */
 function Shares({ id, date }: { id: string; date: (iso: string) => string }) {
   const t = useT();
   const [page, setPage] = useState(0);
@@ -163,12 +155,10 @@ function Shares({ id, date }: { id: string; date: (iso: string) => string }) {
   );
 }
 
-/** The account's copies, a page at a time from the server, each with what its order traded. */
 function Copies({ id }: { id: string }) {
   const t = useT();
   const locale = useLocale();
   const [page, setPage] = useState(0);
-  // Polled like the account: a copy lands without anything this page did.
   const rows = useQuery({ queryKey: ["copy-follow-copies", id, page], queryFn: ({ signal }) => fetchCopies(id, page, signal),
     refetchInterval: 5_000, placeholderData: (previous) => previous }).data ?? [];
   const time = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
@@ -211,7 +201,6 @@ function Copies({ id }: { id: string }) {
   );
 }
 
-/** In from the main account, or back out to it. The transfer's id is made once per dialog, so a retry moves the money once. */
 function Funds({ follow, direction, onClose, onDone }: { follow: Follow; direction: "in" | "out"; onClose: () => void; onDone: () => void }) {
   const t = useT();
   const terms = useQuery({ queryKey: ["copy-leaders"], queryFn: ({ signal }) => fetchLeaders(signal), staleTime: 60_000 }).data?.terms;

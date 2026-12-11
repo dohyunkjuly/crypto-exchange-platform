@@ -87,13 +87,13 @@ describe("Customer detail", () => {
 
     await u.click(screen.getByRole("button", { name: "Freeze" }));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByRole("button", { name: "Freeze" })).toBeDisabled(); // no reason yet
+    expect(within(dialog).getByRole("button", { name: "Freeze" })).toBeDisabled();
     await u.type(within(dialog).getByRole("textbox"), "fraud review");
     await u.click(within(dialog).getByRole("button", { name: "Freeze" }));
 
     expect(api.freezeUser).toHaveBeenCalledWith(7, "fraud review");
     expect(await screen.findByRole("status")).toHaveTextContent("1 session(s) ended, 1 sub-account(s) frozen with it");
-    expect(api.fetchUser).toHaveBeenCalledTimes(2); // refetched, not assumed
+    expect(api.fetchUser).toHaveBeenCalledTimes(2);
   });
 
   it("revokes a sub's key against the sub that owns it", async () => {

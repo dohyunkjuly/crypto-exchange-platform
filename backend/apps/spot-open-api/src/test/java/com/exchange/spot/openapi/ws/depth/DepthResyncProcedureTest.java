@@ -7,15 +7,8 @@ import java.util.TreeMap;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * The client procedure from the design doc, run against frames as this app builds them: seed
- * from a snapshot, drop frames at or before it, apply in order, and on a gap re-seed. Drops a
- * frame on purpose and shows the book recovers. Lives here because the procedure is part of the
- * contract; a client library is what this test would be ported to.
- */
 class DepthResyncProcedureTest {
 
-    /** A minimal client book: bids keyed by price, quantity as a string as it arrives. */
     static final class ClientBook {
         final TreeMap<String, String> bids = new TreeMap<>();
         long sequence;
@@ -28,13 +21,12 @@ class DepthResyncProcedureTest {
             resyncs++;
         }
 
-        /** @return false when the frame cannot follow what is held, and a resync is needed */
         boolean apply(DepthUpdateData frame) {
             if (frame.lastSequence() <= sequence) {
-                return true; // older than the snapshot: drop
+                return true;
             }
             if (frame.firstSequence() > sequence + 1) {
-                return false; // a gap
+                return false;
             }
             for (List<String> level : frame.bids()) {
                 if (level.get(1).equals("0")) {
@@ -58,16 +50,14 @@ class DepthResyncProcedureTest {
         ClientBook book = new ClientBook();
         book.seed(10, List.of(List.of("100", "1"), List.of("99", "5")));
 
-        assertThat(book.apply(frame(9, 10, List.of(List.of("100", "9"))))).isTrue(); // stale: dropped
+        assertThat(book.apply(frame(9, 10, List.of(List.of("100", "9"))))).isTrue();
         assertThat(book.bids.get("100")).isEqualTo("1");
         assertThat(book.apply(frame(11, 12, List.of(List.of("100", "2"))))).isTrue();
         assertThat(book.bids.get("100")).isEqualTo("2");
 
-        // Frame 13-14 is lost on the wire. The next one cannot follow.
         assertThat(book.apply(frame(15, 15, List.of(List.of("99", "0"))))).isFalse();
-        assertThat(book.bids).containsKey("99"); // nothing applied from the frame that did not fit
+        assertThat(book.bids).containsKey("99");
 
-        // Re-seed from a fresh snapshot, which already reflects 13-15, and carry on.
         book.seed(15, List.of(List.of("100", "2")));
         assertThat(book.apply(frame(16, 16, List.of(List.of("101", "4"))))).isTrue();
         assertThat(book.bids).containsOnlyKeys("100", "101");

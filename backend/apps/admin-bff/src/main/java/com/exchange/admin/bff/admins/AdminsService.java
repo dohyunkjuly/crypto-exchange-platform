@@ -35,10 +35,6 @@ public class AdminsService {
         return admins.findAll();
     }
 
-    /**
-     * The same row the CLI makes, from a SUPERADMIN's session instead of a terminal. The new admin
-     * enrols an authenticator at first login, as everyone does; the password is theirs to change.
-     */
     @Transactional
     public AdminUser create(Long by, String email, String password, AdminRole role, String ip) {
         if (password == null || password.length() < 12) {
@@ -53,10 +49,6 @@ public class AdminsService {
         return made;
     }
 
-    /**
-     * A locked-out admin: the seed goes, every session ends, and the next login enrols afresh.
-     * There is no recovery code by design (docs/reference/admin.md); this is the recovery.
-     */
     @Transactional
     public AdminUser resetTotp(Long by, Long id, String ip) {
         if (id.equals(by)) {
@@ -71,8 +63,6 @@ public class AdminsService {
         return admins.save(admin);
     }
 
-    /** Re-roling yourself is allowed: with a fresh code, dropping your own privileges is a
-     *  deliberate act, and another SUPERADMIN can restore them. The lockouts are the two below. */
     @Transactional
     public AdminUser changeRole(Long by, Long id, AdminRole role, String ip) {
         AdminUser admin = admins.findById(id).orElseThrow(() -> new ApiException(AdminErrorCode.ADMIN_NOT_FOUND));
@@ -83,7 +73,6 @@ public class AdminsService {
         return admins.save(admin);
     }
 
-    /** Disabling also ends every live session: the next request is a 401, not the end of the day. */
     @Transactional
     public AdminUser disable(Long by, Long id, String ip) {
         if (id.equals(by)) {

@@ -19,13 +19,6 @@ import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 import org.springframework.data.domain.Persistable;
 
-/**
- * One follower copying one leader: the copy account and how it is going
- * (docs/reference/copy-trading.md).
- *
- * <p>Versioned, because two writers race on it: the copier counting a failure or a profit, and
- * the follower stopping or changing funds (docs/reference/entities.md).
- */
 @Entity
 @Table(name = "copy_follows")
 @Getter
@@ -33,8 +26,6 @@ import org.springframework.data.domain.Persistable;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CopyFollow implements Persistable<UUID> {
 
-    /** What the follow form opens at, and the range a follower may choose from: 0.1% to 5%. Below
-     *  it a buy rarely fills at all; above it a follower pays far beyond the leader in a thin book. */
     public static final int DEFAULT_SLIPPAGE_CAP_BPS = 50;
     public static final int MIN_SLIPPAGE_CAP_BPS = 10;
     public static final int MAX_SLIPPAGE_CAP_BPS = 500;
@@ -47,12 +38,10 @@ public class CopyFollow implements Persistable<UUID> {
     @Setter(AccessLevel.NONE)
     private UUID leaderId;
 
-    /** The follower, a master. */
     @Column(nullable = false)
     @Setter(AccessLevel.NONE)
     private Long userId;
 
-    /** Their COPY sub-account for this leader. */
     @Column(nullable = false)
     @Setter(AccessLevel.NONE)
     private Long copyUserId;
@@ -62,7 +51,6 @@ public class CopyFollow implements Persistable<UUID> {
     @Setter(AccessLevel.NONE)
     private CopyMode mode;
 
-    /** {@link CopyMode#FIXED_AMOUNT} only: what each copied buy costs, USDT scaled by 1e8. */
     private Long amountPerOrder;
 
     @Enumerated(EnumType.STRING)
@@ -78,17 +66,14 @@ public class CopyFollow implements Persistable<UUID> {
     @Column(nullable = false)
     private int failuresInRow;
 
-    /** Net of fees and signed: a copy account can be down. */
     @Column(nullable = false)
     private long realizedProfit;
 
-    /** The leader's part of {@link #realizedProfit}, frozen when the follower started (V21). */
+    /** The leader's part of {@link #realizedProfit}, frozen when the follower started: never changes afterwards. */
     @Column(nullable = false)
     @Setter(AccessLevel.NONE)
     private int profitShareBps;
 
-    /** How far above the leader's average price this follower's copied buys may fill, in basis
-     *  points (docs/reference/copy-trading.md). The follower's own choice; sells are never capped. */
     @Column(nullable = false)
     private int slippageCapBps = DEFAULT_SLIPPAGE_CAP_BPS;
 
@@ -113,8 +98,6 @@ public class CopyFollow implements Persistable<UUID> {
     @Setter(AccessLevel.NONE)
     private boolean isNew = false;
 
-    /** @param amountPerOrder null unless {@code mode} is {@link CopyMode#FIXED_AMOUNT} */
-    /** @param profitShareBps the rate the follower agreed to; it never changes for this account */
     public CopyFollow(UUID id, UUID leaderId, Long userId, Long copyUserId, CopyMode mode, Long amountPerOrder,
                       int profitShareBps) {
         this.id = id;

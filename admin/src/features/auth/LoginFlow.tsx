@@ -8,11 +8,6 @@ import { QrCode } from "./QrCode";
 
 type Step = "password" | "enrol" | "code";
 
-/**
- * The login in the order admin-bff runs it: password, then either scan an authenticator
- * (first login only) or type its code. There is no "forgot password" and no recovery code:
- * a locked-out admin asks a SUPERADMIN.
- */
 export function LoginFlow() {
   const router = useRouter();
   const [step, setStep] = useState<Step>("password");

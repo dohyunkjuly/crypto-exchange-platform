@@ -15,12 +15,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/**
- * The reversal and the slice, with the repository mocked.
- *
- * <p>Both are easy to get subtly wrong and neither fails loudly: a tape in the wrong order
- * still renders, it just shows the oldest trade at the top and never appears to update.
- */
 @ExtendWith(MockitoExtension.class)
 class TradeTapeServiceTest {
 
@@ -34,8 +28,6 @@ class TradeTapeServiceTest {
         return new TradeTapeService(tapes);
     }
 
-    /** Stored oldest first, read newest first. Returning them as stored would put the
-     *  oldest print at the top of the panel, where the newest belongs. */
     @Test
     void returnsTheNewestTradeFirst() {
         stored(trade(1, 100), trade(2, 101), trade(3, 102));
@@ -45,8 +37,6 @@ class TradeTapeServiceTest {
                 .containsExactly(3L, 2L, 1L);
     }
 
-    /** The limit takes the NEWEST n, not the first n encountered -- taking from the wrong
-     *  end returns the oldest trades on the tape, which is the opposite of a tape. */
     @Test
     void aLimitTakesTheNewestTradesNotTheOldest() {
         stored(trade(1, 100), trade(2, 101), trade(3, 102), trade(4, 103));
@@ -63,7 +53,6 @@ class TradeTapeServiceTest {
         assertThat(service().recent(Market.SPOT, SYMBOL, 500)).hasSize(2);
     }
 
-    /** A market that has never traded is valid and simply has no prints. */
     @Test
     void aSymbolWithNoTapeIsEmptyRatherThanAnError() {
         when(tapes.find(Market.SPOT, "NEWUSDT")).thenReturn(Optional.empty());
@@ -78,8 +67,6 @@ class TradeTapeServiceTest {
         assertThatThrownBy(() -> service().recent(Market.SPOT, SYMBOL, -1))
                 .isInstanceOf(IllegalArgumentException.class);
     }
-
-    // --- helpers ---
 
     private void stored(PublicTrade... oldestFirst) {
         TradeTape tape = new TradeTape();

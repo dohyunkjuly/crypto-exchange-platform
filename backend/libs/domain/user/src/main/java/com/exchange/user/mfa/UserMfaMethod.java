@@ -41,7 +41,6 @@ public class UserMfaMethod {
     @Column(length = 64)
     private String label;
 
-    /** TOTP only. Encrypted, never hashed — checking a code recomputes it. */
     @Setter(AccessLevel.NONE)
     private byte[] secretEncrypted;
 
@@ -49,32 +48,18 @@ public class UserMfaMethod {
     @Setter(AccessLevel.NONE)
     private String secretKeyId;
 
-    /** WebAuthn only. */
     @Setter(AccessLevel.NONE)
     private byte[] credentialId;
 
     @Setter(AccessLevel.NONE)
     private byte[] publicKey;
 
-    /**
-     * WebAuthn replay defence. Must never decrease — if an assertion arrives with a count
-     * at or below the stored one, the authenticator has been cloned.
-     */
     private Long signCount;
 
-    /** Enrolled is not active. Nothing counts until the user proves they can use it. */
     private Instant verifiedAt;
 
     private Instant lastUsedAt;
 
-    /**
-     * The RFC 6238 time step this method last authenticated with -- see V1__user.sql.
-     *
-     * <p>What makes a TOTP code single-use. A code is valid for its own 30-second step
-     * plus the drift window either side, so without this a code read off someone's screen
-     * stays a working second factor for up to 90 seconds after they used it. A new code
-     * must land on a strictly greater step than this one.
-     */
     private Long lastUsedStep;
 
     private Instant revokedAt;

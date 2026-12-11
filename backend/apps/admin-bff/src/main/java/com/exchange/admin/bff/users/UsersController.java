@@ -23,11 +23,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Customers, for staff (docs/reference/admin.md). Reads are any admin's; each write is an
- * OPERATOR's and lands with its audit row in one transaction. None of it moves money, so none
- * of it asks for a step-up code. The work is {@link UsersService}'s.
- */
 @RestController
 @RequestMapping("/admin/users")
 public class UsersController {
@@ -38,7 +33,6 @@ public class UsersController {
         this.service = service;
     }
 
-    /** Primary accounts, newest first; a sub is reached through its master's detail. */
     @GetMapping
     public UserViews.Page list(@RequestParam(required = false) String q,
                                @RequestParam(required = false) UserStatus status,
@@ -59,7 +53,6 @@ public class UsersController {
         return changed(service.freeze(who.admin().getId(), id, request.reason().trim(), http.getRemoteAddr()));
     }
 
-    /** Trading only: the customer still logs in, reads and cancels. Orders on the book stay. */
     @PostMapping("/{id}/suspend-trading")
     @RequiresRole(AdminRole.OPERATOR)
     public Summary suspendTrading(@PathVariable Long id, @Valid @RequestBody ReasonRequest request,
@@ -86,7 +79,6 @@ public class UsersController {
         return Map.of("sessionsRevoked", service.revokeSessions(who.admin().getId(), id, http.getRemoteAddr()));
     }
 
-    /** {@code ownerId} is the customer or one of their subs -- whichever row the key belongs to. */
     @DeleteMapping("/{id}/api-keys/{keyId}")
     @RequiresRole(AdminRole.OPERATOR)
     public Map<String, Boolean> revokeApiKey(@PathVariable Long id, @PathVariable UUID keyId,

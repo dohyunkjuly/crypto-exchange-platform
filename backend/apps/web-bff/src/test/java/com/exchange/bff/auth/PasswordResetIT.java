@@ -36,7 +36,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Forgetting a password and getting back in, over real HTTP. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -137,8 +136,6 @@ class PasswordResetIT {
         assertThat(login(email, NEW_PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
-    /** If an attacker was already inside, the reset has to end that -- not merely change
-     *  what they would need to get back in. */
     @Test
     @DisplayName("every existing session is revoked")
     void existingSessionsAreRevoked() {
@@ -153,11 +150,6 @@ class PasswordResetIT {
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
-    /**
-     * The decision that matters most here. Without it, whoever compromises a mailbox owns
-     * the account outright, and 2FA is bypassed by the recovery flow rather than
-     * surviving it.
-     */
     @Test
     @DisplayName("an account with 2FA needs a factor code too")
     void mfaIsStillRequired() {
@@ -166,7 +158,6 @@ class PasswordResetIT {
         request(email);
         String code = codeFromLastEmail();
 
-        // Inbox access alone is not enough.
         assertThat(confirm(email, code, NEW_PASSWORD, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(login(email, OLD_PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -216,8 +207,6 @@ class PasswordResetIT {
         assertThat(login(email, NEW_PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
-    /** Silent, not a 429: this endpoint answers identically for an unknown address, and
-     *  reporting a cooldown would say "that address is registered and asked recently". */
     @Test
     @DisplayName("requesting again immediately sends nothing, but still answers 204")
     void requestIsRateLimitedSilently() {
@@ -247,8 +236,6 @@ class PasswordResetIT {
                 .isEqualTo(HttpStatus.NO_CONTENT);
     }
 
-    /** Answering differently would make this a way to test which addresses have an
-     *  account at a crypto exchange. */
     @Test
     @DisplayName("requesting for an unknown address is indistinguishable")
     void requestRevealsNothing() {
@@ -273,8 +260,6 @@ class PasswordResetIT {
         assertThat(mailer.lastBody()).doesNotContain("http://").doesNotContain("https://");
         assertThat(mailer.lastBody()).containsPattern("\\b\\d{6}\\b");
     }
-
-    // ------------------------------------------------------------------ helpers
 
     private String lastRegisteredEmail;
 
@@ -320,8 +305,6 @@ class PasswordResetIT {
         return secret;
     }
 
-    /** Backdates the live row so the 60s cooldown has notionally passed -- see the
-     *  cooldown test above, which asserts it for real. */
     private void expireCooldown(String email) {
         jdbc.update("UPDATE user_password_reset_codes c JOIN user_users u ON u.id = c.user_id "
                 + "SET c.created_at = c.created_at - INTERVAL 2 MINUTE "

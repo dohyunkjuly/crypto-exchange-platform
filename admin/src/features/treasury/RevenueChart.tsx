@@ -9,18 +9,6 @@ const WIDTH = 900;
 const HEIGHT = 140;
 const PAD = { top: 8, right: 4, bottom: 22, left: 4 };
 
-/**
- * Fees per UTC day for one asset, the last 30 days. Answers "is today normal", which a table
- * cannot; the table beside it answers "how much".
- *
- * <p>One series, so no legend: the asset's own name is the title. Columns, not a line -- each
- * day is a discrete total, not a reading between two points. Text wears text tokens and the
- * marks wear one hue; a value is read from the tooltip or the table, never off a colour.
- *
- * <p>{@code fill} sizes the drawing to whatever height its flex parent gives it, so the chart's
- * card can stand as tall as the table beside it. The SVG is drawn at the measured pixel size
- * rather than stretched, so text and bar corners keep their shape.
- */
 export function RevenueChart({ asset, decimals, days: DAYS = 30, fill = false }: {
   asset: string; decimals: number; days?: number; fill?: boolean;
 }) {
@@ -54,8 +42,6 @@ export function RevenueChart({ asset, decimals, days: DAYS = 30, fill = false }:
   if (error) return <p role="alert" className="text-sm text-danger">{error}</p>;
   if (!days) return <div className="h-[140px] rounded-md bg-bg" aria-busy />;
 
-  // Scaled as strings would be exact but pointless here: the bar height is pixels, the
-  // number the reader takes away comes from the tooltip, which shows the string untouched.
   const values = days.map((d) => Number(d.fees));
   const max = Math.max(...values, 0);
   const { width, height } = fill ? box : { width: WIDTH, height: HEIGHT };
@@ -78,7 +64,6 @@ export function RevenueChart({ asset, decimals, days: DAYS = 30, fill = false }:
            aria-label={`${asset} fees per day for the last ${DAYS} days`}
            onPointerLeave={() => setFocus(null)}>
         <g transform={`translate(${PAD.left},${PAD.top})`}>
-          {/* Baseline only: a grid would be louder than thirty small bars. */}
           <line x1={0} x2={plotW} y1={plotH} y2={plotH} stroke="var(--border)" />
           {days.map((d, i) => {
             const h = plotH - y(values[i]);
@@ -86,7 +71,6 @@ export function RevenueChart({ asset, decimals, days: DAYS = 30, fill = false }:
             const on = focus === i;
             return (
               <g key={d.day}>
-                {/* The whole slot is the hit target, not just the bar, so a quiet day is still hoverable. */}
                 <rect x={i * slot} y={0} width={slot} height={plotH} fill="transparent"
                       onPointerMove={() => setFocus(i)} onFocus={() => setFocus(i)} tabIndex={0}
                       aria-label={`${d.day}: ${amount(d.fees, decimals)} ${asset}`} />
@@ -119,7 +103,6 @@ export function RevenueChart({ asset, decimals, days: DAYS = 30, fill = false }:
   );
 }
 
-/** A column square at the baseline and rounded at the data end, as a bar should be. */
 function roundedTop(x: number, y: number, w: number, h: number, r: number): string {
   const rr = Math.min(r, h, w / 2);
   return [

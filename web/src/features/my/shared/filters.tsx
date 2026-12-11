@@ -7,26 +7,14 @@ import { useT } from "@/lib/i18n";
 import { matchPairs } from "@/features/markets/pairs";
 import { clampRange, dayOf, lastDays, type DayRange } from "./filterMath";
 
-/** Inputs sit on surface-raised (docs/STYLE.md "Surfaces"). */
 const control = "h-9 rounded-lg border border-border bg-surface-raised px-3 text-base text-text outline-none focus:border-border-strong";
-/** The trading panel's size: shorter, smaller type. */
 const small = "h-7 rounded-md border border-border bg-surface-raised px-2 text-xs text-text outline-none focus:border-border-strong";
 
-/** Today as a calendar day, fixed for the component's life so render stays pure. */
 export function useToday(): string {
   const [today] = useState(() => dayOf(new Date()));
   return today;
 }
 
-/**
- * The filters: a row above the table on a desktop, a sheet over the page on a phone, behind
- * their own icon. Four controls across a narrow screen push the rows anybody came for below
- * the fold, and a sideways scroll hides them instead.
- *
- * One element either way, restyled at `sm`: two copies would mean two controls with the same
- * label in one document, which is a trap for a screen reader and for autofill. `compact` is
- * the trading screen's own bar, which has neither the width nor the need for a sheet.
- */
 export function FilterBar({ children, onReset, compact = false }: { children: React.ReactNode; onReset: () => void; compact?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -61,8 +49,6 @@ export function FilterBar({ children, onReset, compact = false }: { children: Re
         </div>
         {children}
         <div className="flex gap-3 pt-1 sm:w-auto sm:gap-2 sm:pt-0">
-          {/* The filters are live, so this only puts the sheet away -- but a sheet with no way
-              out but the corner is a trap on a phone. */}
           <button type="button" onClick={onReset}
                   className="h-11 flex-1 rounded-lg border border-border text-base text-muted hover:text-text sm:h-9 sm:flex-none sm:rounded-none sm:border-0 sm:px-2">
             {t("filters.reset")}
@@ -77,7 +63,6 @@ export function FilterBar({ children, onReset, compact = false }: { children: Re
   );
 }
 
-/** Shared with the account pages' own filter bars. */
 export function FunnelIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
@@ -88,7 +73,6 @@ export function FunnelIcon() {
 }
 
 function Labeled({ label, children, compact = false }: { label: string; children: React.ReactNode; compact?: boolean }) {
-  // Compact drops the caption: the select's label attribute still names it for assistive tech.
   return <div className="flex flex-col gap-1">{!compact && <span className="text-sm text-muted">{label}</span>}{children}</div>;
 }
 
@@ -105,7 +89,6 @@ export function SelectFilter<V extends string>({ label, value, options, onChange
   );
 }
 
-/** Free text, for a filter nobody can offer a list for -- a label somebody typed, a key. */
 export function TextFilter({ label, value, onChange, placeholder }: {
   label: string; value: string; onChange: (v: string) => void; placeholder?: string;
 }) {
@@ -117,7 +100,6 @@ export function TextFilter({ label, value, onChange, placeholder }: {
   );
 }
 
-/** A pair dropdown with a search box; "" is every pair. */
 export function PairPicker({ value, onChange, markets }: { value: string; onChange: (symbol: string) => void; markets: MarketSymbol[] }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -187,7 +169,6 @@ function PairOption({ selected, onClick, children }: { selected: boolean; onClic
 
 const PRESETS = [{ days: 1, key: "filters.d1" }, { days: 7, key: "filters.w1" }, { days: 30, key: "filters.m1" }, { days: 90, key: "filters.m3" }] as const;
 
-/** Presets plus two date inputs; the range can never exceed 90 days. */
 export function DateRangeFilter({ value, onChange, today, compact = false }: { value: DayRange; onChange: (r: DayRange) => void; today: string; compact?: boolean }) {
   const t = useT();
   const set = (moved: "from" | "to", day: string) => { if (day) onChange(clampRange({ ...value, [moved]: day }, moved, today)); };

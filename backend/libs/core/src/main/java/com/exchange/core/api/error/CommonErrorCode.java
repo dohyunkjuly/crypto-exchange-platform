@@ -3,12 +3,6 @@ package com.exchange.core.api.error;
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
-/**
- * The codes {@code HttpApiExceptionHandler} itself needs, for failures that belong to no
- * single app -- a malformed request or a bug is the same kind of thing whether it happens
- * in web-bff or open-api. App-specific business codes go in that app's own
- * {@link ErrorCode} implementation instead.
- */
 @Getter
 public enum CommonErrorCode implements HttpErrorCode {
 

@@ -22,32 +22,14 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 
-/**
- * {@code GET /bff/market/{symbol}/depth} against a real MongoDB.
- *
- * <p>The book is inserted as a raw BSON document rather than through any of this app's
- * code, deliberately: the point is to prove this app reads the shape {@code market-data}
- * actually writes, not the shape its own objects happen to serialise to. If the two ever
- * disagree -- a renamed field, a map key that stopped being a decimal string -- that is
- * exactly the failure this catches and a mocked service could not.
- *
- * <p>Skipped, not failed, when the infrastructure is not running.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
-                // Every HTTP integration test raises this, and must: the limiter counts per
-                // client IP in Redis, which every test in a run shares. Left at the default
-                // an early suite exhausts the window and every later one gets 429s whose
-                // envelope carries a null `data` -- so assertions fail as "missing field"
-                // rather than "rate limited", pointing at the wrong bug entirely.
                 "exchange.rate-limit.max-requests=100000"})
 class DepthEndpointIT {
 
     private static final long ONE = 100_000_000L;
 
-    /** Fractional prices on purpose: a ladder of round numbers would render identically
-     *  whether or not the 1e8 scaling was undone correctly. */
     private static final long BID_BEST = 101_25000000L;
     private static final long BID_MID = 100_00000000L;
     private static final long BID_LOW = 99_50000000L;
@@ -92,15 +74,12 @@ class DepthEndpointIT {
         assertThat(data.get("symbol").asText()).isEqualTo(symbol);
         assertThat(data.get("lastSequence").asLong()).isEqualTo(42L);
 
-        // Strings, not JSON numbers -- a price handed to JavaScript as a double is the
-        // whole reason money is a 1e8-scaled long everywhere behind this.
         assertThat(data.get("bids").get(0).get("price").isTextual()).isTrue();
         assertThat(data.get("bids").get(0).get("price").asText()).isEqualTo("101.25");
         assertThat(data.get("bids").get(0).get("quantity").asText()).isEqualTo("2");
         assertThat(data.get("asks").get(0).get("price").asText()).isEqualTo("103");
     }
 
-    /** Best price first on both sides, which is the order a ladder is drawn in. */
     @Test
     void ordersBothSidesBestPriceFirst() {
         String symbol = insertBook("ITDEPTHORDER", 7);
@@ -111,11 +90,6 @@ class DepthEndpointIT {
         assertThat(prices(data.get("asks"))).containsExactly("103", "104.75", "105");
     }
 
-    /**
-     * Past {@code TOP_LEVELS} the service reads the stored ladder instead of the
-     * precomputed arrays. Both must describe the same book -- this is the one test that
-     * exercises the two representations against each other through real Mongo.
-     */
     @Test
     void reachingPastThePrecomputedTopReadsTheSameBook() {
         String symbol = insertBook("ITDEPTHDEEP", 7);
@@ -127,27 +101,17 @@ class DepthEndpointIT {
         assertThat(prices(deep.get("asks"))).isEqualTo(prices(shallow.get("asks")));
     }
 
-    /**
-     * Several levels collapsing into one row, through the real endpoint. The grouped path
-     * reads the stored ladder rather than the precomputed top, so this also proves the two
-     * representations agree about what is in the book.
-     */
     @Test
     void groupingCollapsesLevelsIntoBuckets() {
         String symbol = insertBook("ITDEPTHGROUP", 7);
 
         JsonNode data = get(symbol, "?grouping=1");
 
-        // Bids 101.25, 100, 99.5 -> buckets 101, 100, 99 (rounded DOWN, away from spread).
         assertThat(prices(data.get("bids"))).containsExactly("101", "100", "99");
-        // Asks 103, 104.75, 105 -> 103, 105, 105: the last two share a bucket once rounded
-        // UP, so their sizes add rather than one replacing the other.
         assertThat(prices(data.get("asks"))).containsExactly("103", "105");
-        assertThat(data.get("asks").get(1).get("quantity").asText()).isEqualTo("7"); // 3 + 4
+        assertThat(data.get("asks").get(1).get("quantity").asText()).isEqualTo("7");
     }
 
-    /** Both sides round away from the spread, so a displayed price is the worst in its
-     *  bucket -- never one nobody is actually offering. */
     @Test
     void groupingRoundsBidsDownAndAsksUp() {
         String symbol = insertBook("ITDEPTHROUND", 7);
@@ -168,8 +132,6 @@ class DepthEndpointIT {
         assertThat(body.get("code").asInt()).isEqualTo(6003);
     }
 
-    /** A newly listed market exists and is valid, it simply has no orders yet. A 404 would
-     *  send the user looking for a symbol that is right there in the list. */
     @Test
     void aSymbolWithNoBookReturnsAnEmptyLadderRatherThanNotFound() {
         JsonNode data = get("ITDEPTHNOBOOK", "");
@@ -179,8 +141,6 @@ class DepthEndpointIT {
         assertThat(data.get("lastSequence").asLong()).isZero();
     }
 
-    /** The service throws on a non-positive limit, so without the controller's own clamp
-     *  this is a 500 rather than a sensible default. */
     @Test
     void anAbsurdLimitFallsBackToTheDefaultInsteadOfFailing() {
         String symbol = insertBook("ITDEPTHLIMIT", 7);
@@ -189,10 +149,6 @@ class DepthEndpointIT {
         assertThat(get(symbol, "?limit=-5").get("bids")).hasSize(3);
     }
 
-    /**
-     * The trades panel on page load. The socket carries everything after this and nothing
-     * before it, so without this endpoint the panel is blank until someone trades.
-     */
     @Test
     void returnsRecentTradesNewestFirst() {
         String symbol = insertTape("ITTRADES");
@@ -207,8 +163,6 @@ class DepthEndpointIT {
         assertThat(data.get(0).get("takerSide").asText()).isEqualTo("SELL");
     }
 
-    /** The one assertion worth more than the rest: a public tape must never carry who
-     *  traded or what they paid. Nothing fails if it does -- it just leaks. */
     @Test
     void tradesCarryNoCounterpartyOrFees() {
         String symbol = insertTape("ITTRADESPRIV");
@@ -230,9 +184,6 @@ class DepthEndpointIT {
         assertThat(data).isEmpty();
     }
 
-    // --- helpers ---
-
-    /** The document shape {@code TradeTapeWriter} produces: oldest first. */
     private String insertTape(String prefix) {
         String symbol = prefix + (System.nanoTime() % 1_000_000);
         String id = TradeTape.idOf(Market.SPOT, symbol);
@@ -272,8 +223,6 @@ class DepthEndpointIT {
         return prices;
     }
 
-    /** Writes the same document shape {@code DepthWriter} produces: the full ladder as
-     *  price-keyed maps, plus the precomputed best-first arrays. */
     private String insertBook(String prefix, long lastSequence) {
         String symbol = prefix + (System.nanoTime() % 1_000_000);
         String id = DepthBook.idOf(Market.SPOT, symbol);

@@ -15,12 +15,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/**
- * The weekly profit share (docs/reference/copy-trading.md), for every copy account still
- * copying: closing and withdrawing settle on their own. Each account is its own transaction, so
- * one that cannot pay or cannot be read leaves the rest settled. A run that is late or repeated
- * settles the same week once: the week is the settlement's key.
- */
 @Component
 class ProfitShareJobs {
 
@@ -39,7 +33,6 @@ class ProfitShareJobs {
         run(Instant.now());
     }
 
-    /** @param now the week settled is the one ending on the most recent Monday 00:00 UTC, today included */
     void run(Instant now) {
         LocalDate week = now.atZone(ZoneOffset.UTC).toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         int settled = 0;

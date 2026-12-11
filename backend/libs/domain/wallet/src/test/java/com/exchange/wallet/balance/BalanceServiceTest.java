@@ -25,15 +25,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/**
- * {@link BalanceRepository} and {@link LedgerEntryRepository} are mocked, not backed by
- * a real database -- {@code findForUpdate} returning the same mutable {@link Balance}
- * instance across stubbed calls stands in for "the row survives between reads within
- * this test," and {@code save} echoing its argument stands in for a JPA flush. What is
- * under test is {@link BalanceService}'s own orchestration: which field of {@code
- * Balance} each mutator touches, the sign and {@code balanceAfter} it ledgers, and the
- * idempotency short-circuit -- not JPA itself.
- */
 @ExtendWith(MockitoExtension.class)
 class BalanceServiceTest {
 
@@ -54,8 +45,6 @@ class BalanceServiceTest {
     @BeforeEach
     void setUp() {
         balanceService = new BalanceService(balances, ledgerEntries, changes);
-        // lenient: not every test exercises both the single-movement and the batch
-        // path, and each uses a different idempotency check.
         lenient().when(balances.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(ledgerEntries.findByIdempotencyKey(anyString())).thenReturn(Optional.empty());
     }
@@ -75,7 +64,7 @@ class BalanceServiceTest {
         LedgerEntry entry = captureSavedEntry();
         assertThat(entry.getEntryType()).isEqualTo(LedgerEntryType.ORDER_LOCK);
         assertThat(entry.getAmount()).isEqualTo(-400L);
-        assertThat(entry.getBalanceAfter()).isEqualTo(600L); // available after, not total
+        assertThat(entry.getBalanceAfter()).isEqualTo(600L);
         assertThat(entry.getReferenceType()).isEqualTo(ReferenceType.ORDER);
         assertThat(entry.getReferenceId()).isEqualTo("order-1");
         assertThat(entry.getIdempotencyKey()).isEqualTo("lock:order-1");
@@ -105,13 +94,13 @@ class BalanceServiceTest {
         Balance result = balanceService.settleLocked(USER_ID, ASSET_ID, 400L,
                 ReferenceType.TRADE, "trade-1", "settle:trade-1");
 
-        assertThat(result.getAvailable()).isEqualTo(600L); // untouched by settleLocked
+        assertThat(result.getAvailable()).isEqualTo(600L);
         assertThat(result.getLocked()).isEqualTo(0L);
 
         LedgerEntry entry = captureSavedEntry();
         assertThat(entry.getEntryType()).isEqualTo(LedgerEntryType.TRADE_DEBIT);
         assertThat(entry.getAmount()).isEqualTo(-400L);
-        assertThat(entry.getBalanceAfter()).isEqualTo(0L); // locked after, not available
+        assertThat(entry.getBalanceAfter()).isEqualTo(0L);
     }
 
     @Test
@@ -173,19 +162,16 @@ class BalanceServiceTest {
 
         balanceService.lock(USER_ID, ASSET_ID, 400L, ReferenceType.ORDER, "order-1", "lock:order-1");
 
-        // The second delivery of the same event: the ledger already has this key. What
-        // it returns doesn't matter -- mutate() only checks presence -- so a bare mock
-        // stands in for it.
         when(ledgerEntries.findByIdempotencyKey("lock:order-1"))
                 .thenReturn(Optional.of(mock(LedgerEntry.class)));
 
         Balance result = balanceService.lock(USER_ID, ASSET_ID, 400L,
                 ReferenceType.ORDER, "order-1", "lock:order-1");
 
-        assertThat(result.getAvailable()).isEqualTo(600L); // unchanged by the replay
+        assertThat(result.getAvailable()).isEqualTo(600L);
         assertThat(result.getLocked()).isEqualTo(400L);
-        verify(ledgerEntries, times(1)).save(any(LedgerEntry.class)); // only the first call saved
-        verify(balances, times(1)).findForUpdate(USER_ID, ASSET_ID); // replay never re-reads for-update
+        verify(ledgerEntries, times(1)).save(any(LedgerEntry.class));
+        verify(balances, times(1)).findForUpdate(USER_ID, ASSET_ID);
     }
 
     @Test
@@ -208,23 +194,21 @@ class BalanceServiceTest {
                 new BalanceService.PendingMovement(BalanceService.MovementKind.UNLOCK, 100L,
                         ReferenceType.ORDER, "order-1", "unlock:order-1")));
 
-        // 600 available (1000 - 400 locked) +50 credit -5 fee +3 rebate, then unlock
-        // moves 100 locked back to available.
         assertThat(seed.getAvailable()).isEqualTo(748L);
-        assertThat(seed.getLocked()).isEqualTo(200L); // 400 - 100 settled - 100 unlocked
+        assertThat(seed.getLocked()).isEqualTo(200L);
         verify(balances).save(seed);
 
         List<LedgerEntry> entries = captureSavedEntries();
         assertThat(entries).hasSize(5);
         assertThat(entries.get(0).getEntryType()).isEqualTo(LedgerEntryType.TRADE_DEBIT);
         assertThat(entries.get(0).getAmount()).isEqualTo(-100L);
-        assertThat(entries.get(0).getBalanceAfter()).isEqualTo(300L); // locked after this step
-        assertThat(entries.get(1).getBalanceAfter()).isEqualTo(650L); // available after credit
-        assertThat(entries.get(2).getBalanceAfter()).isEqualTo(645L); // available after fee
+        assertThat(entries.get(0).getBalanceAfter()).isEqualTo(300L);
+        assertThat(entries.get(1).getBalanceAfter()).isEqualTo(650L);
+        assertThat(entries.get(2).getBalanceAfter()).isEqualTo(645L);
         assertThat(entries.get(3).getEntryType()).isEqualTo(LedgerEntryType.REBATE);
         assertThat(entries.get(3).getBalanceAfter()).isEqualTo(648L);
         assertThat(entries.get(4).getEntryType()).isEqualTo(LedgerEntryType.ORDER_UNLOCK);
-        assertThat(entries.get(4).getBalanceAfter()).isEqualTo(748L); // available after unlock
+        assertThat(entries.get(4).getBalanceAfter()).isEqualTo(748L);
     }
 
     @Test
@@ -239,7 +223,7 @@ class BalanceServiceTest {
                 new BalanceService.PendingMovement(BalanceService.MovementKind.CREDIT, 50L,
                         ReferenceType.TRADE, "trade-2", "credit:trade-2")));
 
-        assertThat(seed.getAvailable()).isEqualTo(50L); // only the non-skipped movement applied
+        assertThat(seed.getAvailable()).isEqualTo(50L);
         List<LedgerEntry> entries = captureSavedEntries();
         assertThat(entries).hasSize(1);
         assertThat(entries.get(0).getIdempotencyKey()).isEqualTo("credit:trade-2");
@@ -300,11 +284,6 @@ class BalanceServiceTest {
         return captor.getValue();
     }
 
-    /**
-     * Every movement announces the balance it produced. Not decoration: this is the only
-     * place that cannot be bypassed, and the reason the producer lives in the writer rather
-     * than in each of the four apps that call it.
-     */
     @Test
     void everyMovementAnnouncesTheBalanceItProduced() {
         Balance seed = new Balance(USER_ID, ASSET_ID);
@@ -316,11 +295,6 @@ class BalanceServiceTest {
         verify(changes).publishAfterCommit(seed);
     }
 
-    /**
-     * A redelivery announces nothing, because nothing changed. Announcing anyway would be
-     * harmless for a client applying absolute balances, and misleading for anyone reading the
-     * topic to see what the exchange did.
-     */
     @Test
     void areplayedMovementAnnouncesNothing() {
         when(ledgerEntries.findByIdempotencyKey("k1"))
@@ -333,11 +307,6 @@ class BalanceServiceTest {
         verify(changes, never()).publishAfterCommit(any());
     }
 
-    /**
-     * Once per batch, not once per movement. A fill settles the lock, credits the proceeds and
-     * takes the fee -- three states each true for microseconds. Announcing all three would
-     * make a balance panel flicker through values nobody held long enough to see.
-     */
     @Test
     void abatchAnnouncesOnceNotPerMovement() {
         Balance seed = new Balance(USER_ID, ASSET_ID);
@@ -357,7 +326,6 @@ class BalanceServiceTest {
         verify(changes, times(1)).publishAfterCommit(seed);
     }
 
-    /** A fully-redelivered batch writes nothing, so it announces nothing either. */
     @Test
     void afullyReplayedBatchAnnouncesNothing() {
         when(ledgerEntries.findExistingIdempotencyKeys(any())).thenReturn(List.of("k1"));

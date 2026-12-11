@@ -10,14 +10,11 @@ public enum OrderType {
     STOP_LOSS_LIMIT,
     TAKE_PROFIT,
     TAKE_PROFIT_LIMIT,
-    /** Rejected outright if it would take, so it can only ever be a maker. */
     LIMIT_MAKER;
 
-    /** Parked in the trigger book until a stop price is reached; counted under the algo-order cap. */
     public boolean isConditional() {
         return this == STOP_LOSS || this == STOP_LOSS_LIMIT || this == TAKE_PROFIT || this == TAKE_PROFIT_LIMIT;
     }
 
-    /** The conditional types as a list, for a repository's {@code In} clause. Derived, so it cannot drift. */
     public static final List<OrderType> CONDITIONAL = Arrays.stream(values()).filter(OrderType::isConditional).toList();
 }

@@ -32,10 +32,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * Staff working a customer, over HTTP: find them, see their subs under them, freeze the lot,
- * thaw what the freeze took down and nothing else -- with an audit row for every write.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
                 "EXCHANGE_NAME=Example Exchange"})
@@ -76,7 +72,6 @@ class UsersIT {
         quietSub = user(tag + "-a_virtual@x.dev", "SUB", master, "ACTIVE");
         frozenSub = user(tag + "-b_virtual@x.dev", "SUB", master, "SUSPENDED");
         jdbc.update("UPDATE user_users SET frozen_reason = 'chargeback' WHERE id = ?", frozenSub);
-        // Two live sessions on the master, so a freeze has something to revoke.
         for (int i = 0; i < 2; i++) {
             jdbc.update("INSERT INTO user_sessions (user_id, token_hash, ip_address, created_at, last_seen_at, expires_at) "
                     + "VALUES (?, ?, '127.0.0.1', NOW(6), NOW(6), DATE_ADD(NOW(6), INTERVAL 1 DAY))",
@@ -99,7 +94,6 @@ class UsersIT {
     void theWholeFreeze() {
         String session = signIn();
 
-        // The list is primary accounts: the master is there, the subs are not.
         JsonNode list = get(session, "/admin/users?q=" + tag).getBody().get("data");
         assertThat(list.get("total").asLong()).isEqualTo(1);
         assertThat(list.get("items").get(0).get("email").asText()).endsWith("-master@x.dev");
@@ -108,8 +102,6 @@ class UsersIT {
         assertThat(detail.get("subAccounts")).hasSize(2);
         assertThat(detail.get("sessions")).hasSize(2);
 
-        // Freeze: the master and its active sub, marked as taken down together; the sub that was
-        // already frozen keeps its own reason.
         ResponseEntity<JsonNode> frozen = post(session, "/admin/users/" + master + "/freeze", Map.of("reason", "fraud review"));
         assertThat(frozen.getStatusCode().value()).isEqualTo(200);
         assertThat(frozen.getBody().get("data").get("subsAffected")).hasSize(1);
@@ -120,11 +112,9 @@ class UsersIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_sessions WHERE user_id = ? AND revoked_at IS NULL",
                 Integer.class, master)).isZero();
 
-        // Freezing again is a conflict, not a second audit row.
         assertThat(post(session, "/admin/users/" + master + "/freeze", Map.of("reason", "again"))
                 .getBody().get("code").asInt()).isEqualTo(2025);
 
-        // Thaw: the master and the sub it took down come back; the deliberately frozen sub does not.
         post(session, "/admin/users/" + master + "/unfreeze", Map.of());
         assertThat(status(master)).isEqualTo("ACTIVE");
         assertThat(status(quietSub)).isEqualTo("ACTIVE");

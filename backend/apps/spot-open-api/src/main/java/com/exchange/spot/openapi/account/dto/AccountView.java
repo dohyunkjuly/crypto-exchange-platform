@@ -4,10 +4,6 @@ import com.exchange.user.apikey.UserApiKey;
 import com.exchange.user.identity.User;
 import java.time.Instant;
 
-/**
- * Who is calling and what they may do -- the first thing a bot reads. Eligibility comes back as
- * booleans rather than as errors so "why can't I trade" is answered without a failed order.
- */
 public record AccountView(Long uid, String kycLevel, boolean emailVerified, boolean mfaEnabled,
                           boolean canTrade, KeyView key, FeeRatesView fees) {
 

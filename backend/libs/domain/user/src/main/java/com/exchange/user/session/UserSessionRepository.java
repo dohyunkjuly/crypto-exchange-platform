@@ -14,7 +14,6 @@ public interface UserSessionRepository extends JpaRepository<UserSession, Long> 
 
     List<UserSession> findByUserIdAndRevokedAtIsNullOrderByCreatedAtDesc(Long userId);
 
-    /** Logout everywhere. Bulk update, so it bypasses the persistence context. */
     @Modifying
     @Query("""
             UPDATE UserSession s
@@ -25,7 +24,6 @@ public interface UserSessionRepository extends JpaRepository<UserSession, Long> 
                          @Param("reason") SessionRevokedReason reason,
                          @Param("at") Instant at);
 
-    /** Every session but one -- a password change keeps the device it was made on. */
     @Modifying
     @Query("""
             UPDATE UserSession s

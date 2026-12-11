@@ -7,12 +7,6 @@ import { getMessages } from "@/lib/i18n/server";
 import { format as fill } from "@/lib/i18n/format";
 import { EXCHANGE_NAME } from "@/lib/env";
 
-/**
- * The look of every page on the way in: brand panel left, one form right, the panel dropping
- * away below `lg`. No app navigation -- a page offering doors that are all locked, or that
- * cannot be walked through until the form is done. Sign-in, sign-up, password reset and email
- * verification share it; who may see each is the route group's business, not this one's.
- */
 export async function AuthShell({ lang, children }: { lang: Locale; children: React.ReactNode }) {
   const m = await getMessages(lang);
   return (

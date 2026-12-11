@@ -29,14 +29,11 @@ describe("Sub-account order management", () => {
     api.fetchSubAccounts.mockResolvedValue([]);
     withClient(<SubOrders />);
 
-    // The screen they are about to use, not a page that is only a sentence.
     expect(await screen.findByRole("tab", { name: /Open orders/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Pair" })).toBeInTheDocument();
     expect(screen.getByText("No open orders")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Sub-account" })).toBeDisabled();
 
-    // Nothing is fetched: a read of an account that does not exist would be an error, and
-    // asking with no id at all would answer with the master's own orders.
     expect(api.fetchOrders).not.toHaveBeenCalled();
   });
 

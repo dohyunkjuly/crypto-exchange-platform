@@ -7,20 +7,9 @@ import java.util.Map;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
-/**
- * Reading candles. Shared by web-bff (charts) and spot-open-api (the public
- * {@code /klines}-style endpoint), which is why it lives here rather than in either app
- * -- see AGENTS.md's "does more than one app need it?".
- *
- * <p>No rollup arithmetic: every interval in {@link CandleInterval} is materialised by
- * the writer, so each of these is a direct query. See that enum's javadoc for why
- * rolling up at read time was rejected.
- */
 @Service
 public class CandleService {
 
-    /** A cap, not a default -- a client asking for a year of 1m candles gets the newest
-     *  slice rather than a response big enough to hurt both ends. */
     public static final int MAX_CANDLES = 1_000;
 
     private final CandleRepository candles;
@@ -29,25 +18,11 @@ public class CandleService {
         this.candles = candles;
     }
 
-    /** The newest {@code limit} candles, oldest first (chart order). */
     public List<Candle> latest(Market market, String symbol, CandleInterval interval, int limit) {
         List<Candle> newestFirst = candles.findLatest(market, symbol, interval, clamp(limit));
         return newestFirst.reversed();
     }
 
-    /**
-     * The newest {@code limit} buckets up to {@code end}, oldest first, with every bucket nothing
-     * traded in filled by a flat bar at the previous close. Empty until the market's first trade:
-     * there is no price to fill with, and inventing one would be a fabricated record.
-     *
-     * <p>{@code end} is "now" for a chart's first load and the bar before its oldest one when it
-     * pages back; the fill rule is the same either way, so pages join without a seam.
-     *
-     * <p>Reads the newest {@code limit} stored candles at or before {@code end}, which reach back
-     * at least as far as the filled window can, then walks forward bucket by bucket from the
-     * older of the two starts. A page shorter than {@code limit} means the market's history is
-     * exhausted, which is how a chart knows to stop asking.
-     */
     public List<CandleBar> latestFilled(Market market, String symbol, CandleInterval interval,
                                         int limit, Instant end) {
         Instant last = interval.bucketStart(end);

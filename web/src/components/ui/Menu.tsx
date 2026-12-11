@@ -3,15 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { LocaleLink } from "@/lib/i18n/LocaleLink";
 
-/**
- * A trigger and a panel beneath it, with `role="menu"` applied to the panel.
- *
- * `openOn="click"` toggles, and closes on outside click or Escape. `openOn="hover"` opens
- * while the pointer or keyboard focus is inside, so the trigger can also be a link that
- * navigates on click -- the account icon: hover for the menu, click for the dashboard.
- * The panel is positioned flush against the trigger (its gap is inside it) so the pointer
- * never leaves the wrapper on the way down.
- */
 export function Menu({
   label, trigger, children, align = "right", openOn = "click", href, wide = false,
 }: {
@@ -20,9 +11,7 @@ export function Menu({
   children: (close: () => void) => React.ReactNode;
   align?: "left" | "right";
   openOn?: "click" | "hover";
-  /** With a hover menu: where the trigger itself navigates to. */
   href?: string;
-  /** A navigation panel rather than a short list: most of a phone's width, roomy on a desktop. */
   wide?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -30,8 +19,6 @@ export function Menu({
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const close = () => setOpen(false);
 
-  // Hover menus close on a short grace period, cancelled by re-entry. A pointer crossing the
-  // panel's edge -- or a synthetic leave fired on the way to a row -- must not slam it shut.
   const cancelClose = () => { if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; } };
   const scheduleClose = () => { cancelClose(); closeTimer.current = setTimeout(() => setOpen(false), 120); };
   useEffect(() => cancelClose, []);
@@ -56,7 +43,6 @@ export function Menu({
       onMouseEnter={hover ? () => { cancelClose(); setOpen(true); } : undefined}
       onMouseLeave={hover ? scheduleClose : undefined}
       onFocus={hover ? () => { cancelClose(); setOpen(true); } : undefined}
-      // After focus has settled, not from relatedTarget: browsers set it, jsdom does not.
       onBlur={hover ? () => setTimeout(() => { if (!root.current?.contains(document.activeElement)) scheduleClose(); }, 0) : undefined}
     >
       {hover && href ? (
@@ -75,17 +61,13 @@ export function Menu({
   );
 }
 
-/** One row. `role` defaults to menuitem; a radio-style row passes menuitemradio + checked. */
 export function MenuItem({
   onSelect, children, role = "menuitem", checked, tone = "text", icon, trailing, nested = false, ...rest
 }: {
   onSelect: () => void; children: React.ReactNode;
   role?: "menuitem" | "menuitemradio"; checked?: boolean; tone?: "text" | "muted" | "danger";
-  /** Leading glyph. With one the row is a navigation entry and reads at the page's size. */
   icon?: React.ReactNode;
-  /** At the far end: a chevron on a section that opens in place. */
   trailing?: React.ReactNode;
-  /** Inside such a section: indented to the width of the icons above it, and quieter. */
   nested?: boolean;
 } & React.AriaAttributes) {
   const color = tone === "danger" ? "text-danger" : tone === "muted" ? "text-muted" : "text-text";

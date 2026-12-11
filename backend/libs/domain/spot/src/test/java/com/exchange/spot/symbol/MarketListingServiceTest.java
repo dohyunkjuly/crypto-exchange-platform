@@ -56,7 +56,6 @@ class MarketListingServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> listing.list(new NewMarket(1L, 2L, 0, 0, ONE / 1000, ok), 8))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("price tick");
-        // A minimum off the step: no order sized to the step could ever meet it.
         assertThatThrownBy(() -> listing.list(new NewMarket(1L, 2L, 0, ONE, ONE / 1000, limits(ONE / 1000 + 1)), 8))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("multiple");
 

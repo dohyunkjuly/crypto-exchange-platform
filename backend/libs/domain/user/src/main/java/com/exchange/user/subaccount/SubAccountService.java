@@ -20,25 +20,10 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * A master's sub-accounts: separate balances, orders and keys under one identity, one level
- * deep. docs/reference/sub-accounts.md.
- *
- * <p>A sub is a {@code user_users} row of type SUB with no password: it cannot log in, and
- * everything about it is done by its master. Its trading gate is its master's, resolved by
- * {@code EligibilityService}. Freezing sets {@code SUSPENDED}, which the gate refuses.
- *
- * <p>A lead or a copy account (docs/reference/copy-trading.md) is a sub too, but not one of
- * these: it is made by {@link #createForCopyTrading}, does not count towards the limit, and
- * {@link #list} and {@link #get} never return it. So nothing a master does to an ordinary sub by
- * hand -- freeze it, mint it a key, move its funds, cancel its orders -- can reach one.
- *
- * <p>Throws plain, code-less exceptions per AGENTS.md; each app maps them to its own codes.
- */
+/** Lead and copy accounts are subs that {@link #list} and {@link #get} never return, so no manual act reaches one. */
 @Service
 public class SubAccountService {
 
-    /** Enough to separate strategies, few enough that nobody farms accounts. */
     public static final int MAX_SUB_ACCOUNTS = 20;
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -51,11 +36,6 @@ public class SubAccountService {
         this.authEvents = authEvents;
     }
 
-    /**
-     * @param label what the master calls it; stored as the sub's name
-     * @throws NotAMasterAccountException the caller is itself a sub
-     * @throws SubAccountLimitReachedException the master already has the most allowed
-     */
     @Transactional
     public User create(Long masterId, String label, String ipAddress) {
         master(masterId);
@@ -65,11 +45,6 @@ public class SubAccountService {
         return save(masterId, SubPurpose.STANDARD, label, ipAddress);
     }
 
-    /**
-     * A lead or a copy account. How many a master may have is the caller's rule, not the twenty.
-     *
-     * @throws NotAMasterAccountException the caller is itself a sub
-     */
     @Transactional
     public User createForCopyTrading(Long masterId, SubPurpose purpose, String label, String ipAddress) {
         if (purpose == SubPurpose.STANDARD) {
@@ -92,7 +67,6 @@ public class SubAccountService {
         return sub;
     }
 
-    /** The master's ordinary sub-accounts. */
     @Transactional(readOnly = true)
     public List<User> list(Long masterId) {
         master(masterId);
@@ -100,7 +74,6 @@ public class SubAccountService {
                 .filter(sub -> sub.getSubPurpose() == SubPurpose.STANDARD).toList();
     }
 
-    /** @throws SubAccountNotFoundException not this master's, or not an ordinary sub-account */
     @Transactional(readOnly = true)
     public User get(Long masterId, Long subId) {
         return users.findById(subId)
@@ -109,7 +82,6 @@ public class SubAccountService {
                 .orElseThrow(() -> new SubAccountNotFoundException("no sub-account " + subId));
     }
 
-    /** Frozen: cannot trade, cannot be sent funds. Its open orders stay; cancelling is never gated. */
     @Transactional
     public User setFrozen(Long masterId, Long subId, boolean frozen, String ipAddress) {
         User sub = get(masterId, subId);
@@ -119,16 +91,7 @@ public class SubAccountService {
         return users.save(sub);
     }
 
-    /**
-     * The ids a transfer may run between, checked: each is the master or one of its subs, a
-     * frozen sub can neither send nor receive, and nothing moves while trading is suspended on
-     * the master or on either side -- otherwise a suspended sub's funds would simply move to a
-     * sibling that still trades.
-     *
-     * @throws SubAccountNotFoundException a side is not in this family
-     * @throws SubAccountFrozenException a side is frozen
-     * @throws TradingSuspendedException the master or a side has trading suspended
-     */
+    /** Refuses a frozen or suspended side, or a suspended sub's funds would move to a sibling that trades. */
     @Transactional(readOnly = true)
     public void requireTransferable(Long masterId, Long fromUserId, Long toUserId) {
         if (master(masterId).isTradingSuspended()) {
@@ -148,7 +111,6 @@ public class SubAccountService {
         }
     }
 
-    /** The master and every sub, lead and copy accounts included, for reads that span the family. */
     @Transactional(readOnly = true)
     public List<Long> familyIds(Long masterId) {
         List<Long> ids = new ArrayList<>(List.of(masterId));
@@ -156,19 +118,11 @@ public class SubAccountService {
         return ids;
     }
 
-    /**
-     * A virtual address, {@code abc_virtual@wv7vw8eln.com}: random on both sides,
-     * so it is unique without asking anyone for one, and reaches nobody. It is a column
-     * {@code user_users} requires and an identifier a support desk can quote, never a mailbox:
-     * a sub has no password and no way to log in (docs/reference/sub-accounts.md), so nothing
-     * is ever sent to it. Deriving it from the master's would instead publish whose it is,
-     * and route mail to a person who never asked for it.
-     */
+    /** Random, never a mailbox: deriving it from the master's would publish whose it is and route mail there. */
     private static String virtualEmail() {
         return random(8) + "_virtual@" + random(10) + ".com";
     }
 
-    /** Base-36 from fresh random bytes, so every character is drawn, not just the low ones. */
     private static String random(int length) {
         StringBuilder out = new StringBuilder(length);
         while (out.length() < length) {

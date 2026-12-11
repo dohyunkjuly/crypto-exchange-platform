@@ -10,16 +10,6 @@ import { GROUPS, TOP } from "@/features/my/shared/nav";
 import { useLocale, useT } from "@/lib/i18n";
 import { localePath } from "@/lib/i18n/locales";
 
-/**
- * The signed-in account: the same sections as the rail, with the same icons, so the two read as
- * one navigation. Groups open in place rather than listing eleven rows flat. No address
- * anywhere -- it is an identifier, not a greeting, and a shoulder-surfer should not read it off
- * a header.
- *
- * On a mouse the icon is the dashboard link and hovering opens the menu. On a
- * touch screen there is no hover, so it is a button that opens the menu: a tap that silently
- * navigated would put the menu out of reach entirely.
- */
 export function UserMenu({ user }: { user: User }) {
   const t = useT();
   const locale = useLocale();
@@ -46,7 +36,6 @@ export function UserMenu({ user }: { user: User }) {
               {t(i.key)}
             </MenuItem>
           ))}
-          {/* Copy trading is its own section, not an account page; one way in from here. */}
           <MenuItem icon={<NavIcon name="copy" />} onSelect={() => { close(); go("/copy/mine"); }}>{t("menu.copy")}</MenuItem>
           {GROUPS.map((g) => (
             <Group key={g.id} id={g.id} label={t(g.key)} icon={<NavIcon name={g.icon} />}>
@@ -66,7 +55,6 @@ export function UserMenu({ user }: { user: User }) {
   );
 }
 
-/** A section that opens where it stands, so the menu is a page of headings until asked. */
 function Group({ id, label, icon, children }: { id: string; label: string; icon: React.ReactNode; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
@@ -86,14 +74,9 @@ function Group({ id, label, icon, children }: { id: string; label: string; icon:
   );
 }
 
-/**
- * Whether the pointer is a finger. Answered after mount, not during render: the server has no
- * pointer, and guessing one would hydrate into the wrong trigger.
- */
 function useCoarsePointer(): boolean {
   const [coarse, setCoarse] = useState(false);
   useEffect(() => {
-    // Absent in jsdom, and in a browser old enough not to have it the mouse is the safe guess.
     if (typeof window.matchMedia !== "function") return;
     const query = window.matchMedia("(pointer: coarse)");
     const read = () => setCoarse(query.matches);

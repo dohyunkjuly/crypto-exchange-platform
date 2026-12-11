@@ -10,8 +10,6 @@ import org.springframework.data.repository.query.Param;
 public interface SpotOrderFillLogRepository
         extends JpaRepository<SpotOrderFillLog, SpotOrderFillLog.Key> {
 
-    /** Which of {@code tradeIds} has this order already counted -- everything NOT in
-     *  the result is genuinely new and belongs in this attempt's aggregate. */
     @Query("SELECT f.tradeId FROM SpotOrderFillLog f "
             + "WHERE f.orderId = :orderId AND f.tradeId IN :tradeIds")
     List<UUID> findExistingTradeIds(@Param("orderId") UUID orderId,

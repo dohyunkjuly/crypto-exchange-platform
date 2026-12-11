@@ -17,7 +17,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-/** Who gets placed: every family that traded, every master already tiered, and nobody twice. */
 class TierRefreshServiceTest {
 
     private static final LocalDate FROM = LocalDate.of(2026, 8, 28);
@@ -36,7 +35,6 @@ class TierRefreshServiceTest {
         User master = user(1L, null);
         User tradedSub = user(2L, 1L);
         User quietSub = user(3L, 1L);
-        // Traded: the sub, and an id with no account row (a benchmark's). Tiered: a master who did not trade.
         Mockito.when(volumes.findUserIdsWithVolumeSince(FeeProduct.SPOT, FROM)).thenReturn(List.of(2L, 99L));
         Mockito.when(users.findAllById(List.of(2L, 99L))).thenReturn(List.of(tradedSub));
         Mockito.when(users.findByParentUserId(any())).thenAnswer(i ->

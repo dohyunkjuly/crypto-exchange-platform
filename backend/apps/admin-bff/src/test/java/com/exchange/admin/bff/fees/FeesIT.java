@@ -31,10 +31,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * The fee schedule over HTTP. The schedule is shared seed data, so each test puts it back exactly
- * as it found it. A test has two authenticator codes, so each covers at most two writes.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
                 "EXCHANGE_NAME=Example Exchange"})
@@ -74,7 +70,6 @@ class FeesIT {
 
     @AfterEach
     void cleanUp() {
-        // A level a test added goes; the ones that were there are put back as they were.
         jdbc.update("DELETE FROM fee_tiers WHERE product = 'SPOT' AND level NOT IN ("
                 + String.join(",", schedule.stream().map(r -> r.get("level").toString()).toList()) + ")");
         for (Map<String, Object> row : schedule) {
@@ -107,7 +102,6 @@ class FeesIT {
                 + "WHERE admin_id = ? AND action = 'FEE_LEVEL_CHANGED'", String.class, adminId);
         assertThat(audit).contains("\"takerFeeBps\":10").contains("\"name\":\"Silver\"");
 
-        // A rebate bigger than the fee on the other side would make every trade cost the exchange.
         ResponseEntity<JsonNode> costly = call(session, HttpMethod.PATCH, "/admin/fees/1",
                 Map.of("name", "Silver", "min30dVolume", volume, "makerFeeBps", -8, "takerFeeBps", 7), code(30));
         assertThat(costly.getBody().get("code").asInt()).isEqualTo(5033);
@@ -149,7 +143,6 @@ class FeesIT {
         String cookie = login.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
         String uri = call(cookie, HttpMethod.POST, "/admin/auth/totp/enrol", Map.of(), null).getBody().get("data").get("provisioningUri").asText();
         secret = uri.replaceAll(".*secret=([A-Z2-7]+).*", "$1");
-        // One step back for the login, leaving the current step and the next for two writes.
         call(cookie, HttpMethod.POST, "/admin/auth/totp/verify", Map.of("code", Totp.codeAt(secret, Instant.now().minusSeconds(30))), null);
         return cookie;
     }

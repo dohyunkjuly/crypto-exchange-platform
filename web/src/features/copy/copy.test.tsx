@@ -92,10 +92,9 @@ describe("Leaders", () => {
     const joon = screen.getByRole("listitem", { name: "Joon" });
     expect(within(joon).queryByRole("link", { name: "Copy" })).toBeNull();
     expect(within(joon).getByText("Full")).toBeInTheDocument();
-    // No figures yet: zeros and a flat line, like any other card.
     expect(within(joon).queryByText("—")).toBeNull();
     expect(within(joon).getByText("0.00", { selector: "span.text-2xl" })).toBeInTheDocument();
-    expect(within(joon).getAllByText("0.00%")).toHaveLength(2);   // return and max drawdown
+    expect(within(joon).getAllByText("0.00%")).toHaveLength(2);
     expect(within(joon).getByText("0.00 USDT")).toBeInTheDocument();
     expect(within(joon).getByRole("img", { name: "30-day return, day by day" })).toBeInTheDocument();
     expect(screen.getAllByRole("listitem").map((c) => c.getAttribute("aria-label"))).toEqual(["Mina", "Joon"]);
@@ -113,7 +112,6 @@ describe("Leaders", () => {
     await screen.findAllByRole("link", { name: "Be a lead trader" });
     expect(screen.getAllByText("Copying (USDT value)")).toHaveLength(1);
     expect(api.fetchFollows).toHaveBeenCalledTimes(1);
-    // A visitor's Copy goes straight to the login.
     await waitFor(() => expect(screen.getAllByRole("link", { name: "Copy" })).toHaveLength(2));
     expect(screen.getAllByRole("link", { name: "Copy" }).map((l) => l.getAttribute("href"))).toEqual(["/en/copy/L1", "/en/login"]);
   });
@@ -138,7 +136,7 @@ describe("Leaders", () => {
     withClient(<Leaders />);
     const names = () => screen.getAllByRole("listitem").map((c) => c.getAttribute("aria-label"));
     await screen.findByRole("listitem", { name: "Mina" });
-    expect(names()).toEqual(["Mina", "Joon"]);                      // by 30-day return
+    expect(names()).toEqual(["Mina", "Joon"]);
     const pick = async (menu: string, item: string) => {
       await user.click(screen.getByRole("button", { name: menu }));
       await user.click(screen.getByRole("menuitemradio", { name: item }));
@@ -146,13 +144,12 @@ describe("Leaders", () => {
     await pick("Sort by", "PNL");
     expect(names()).toEqual(["Joon", "Mina"]);
     await pick("Sort by", "Max drawdown");
-    expect(names()).toEqual(["Joon", "Mina"]);                      // 1.5% before 4.2%
+    expect(names()).toEqual(["Joon", "Mina"]);
     await pick("Sort by", "Followers");
-    expect(names()).toEqual(["Joon", "Mina"]);                      // 300 before 12
-    // The window changes which figures are sorted and shown.
+    expect(names()).toEqual(["Joon", "Mina"]);
     await pick("Sort by", "Return");
     await pick("Period", "7D");
-    expect(names()).toEqual(["Joon", "Mina"]);                      // 9% before 1.2% over the week
+    expect(names()).toEqual(["Joon", "Mina"]);
     expect(screen.getByRole("button", { name: "Period" })).toHaveTextContent("7D");
     expect(within(screen.getByRole("listitem", { name: "Mina" })).getByText("7D PNL (USDT)")).toBeInTheDocument();
     expect(within(screen.getByRole("listitem", { name: "Mina" })).getByText("+80.00")).toBeInTheDocument();
@@ -202,16 +199,13 @@ describe("Leader profile", () => {
     withClient(<LeaderProfile id="L1" />);
     expect(await screen.findByRole("link", { name: "Sign in to copy" })).toHaveAttribute("href", "/en/login");
     expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
-    // One card: the figures, then the account's own lines. The minimums are the form's to say.
     const performance = screen.getByRole("region", { name: "Performance" });
-    // The leader's own rate (15%), not the exchange's (10% in TERMS).
     expect(within(performance).getByText("Profit share").nextElementSibling).toHaveTextContent("15%");
     expect(within(performance).getByText("Leading balance").nextElementSibling).toHaveTextContent("12,500.50 USDT");
     expect(within(performance).queryByText("Last trade")).toBeNull();
     expect(screen.queryByRole("region", { name: "Overview" })).toBeNull();
     expect(screen.queryByText("Minimum to follow, fixed ratio")).toBeNull();
     expect(screen.getByText("Followers").nextElementSibling).toHaveTextContent("12/300");
-    // Holdings largest first with their share; trades behind the other tab.
     const btc = screen.getByRole("cell", { name: "BTC" }).closest("tr")!;
     expect(within(btc).getByText("25.0%")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "30-day return, day by day" })).toBeInTheDocument();
@@ -405,7 +399,6 @@ describe("Copy account", () => {
     expect(await screen.findByText(/Closed after failed copies/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Stop copying" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Add funds" })).toBeNull();
-    // Copying again is a new follow, on the leader's form.
     expect(screen.getByRole("link", { name: "Copy again" })).toHaveAttribute("href", "/en/copy/L1?copy=1");
   });
 });
@@ -424,10 +417,10 @@ describe("Lead", () => {
     await user.type(screen.getByRole("textbox", { name: "Display name" }), "  Mina K ");
     await user.type(screen.getByRole("textbox", { name: "About your trading" }), "swing");
     await user.type(screen.getByRole("textbox", { name: /^Start with \(USDT\)/ }), "400");
-    expect(start).toBeDisabled();                                   // under the 500 minimum
+    expect(start).toBeDisabled();
     await user.clear(screen.getByRole("textbox", { name: /^Start with \(USDT\)/ }));
     await user.type(screen.getByRole("textbox", { name: /^Start with \(USDT\)/ }), "800");
-    await user.click(screen.getByRole("checkbox"));                 // keep the positions private
+    await user.click(screen.getByRole("checkbox"));
     await user.click(start);
     await waitFor(() => expect(api.applyToLead.mock.calls[0][0]).toMatchObject({ displayName: "Mina K", bio: "swing", showPortfolio: false, amount: "800" }));
     expect(api.applyToLead.mock.calls[0][0].transferId).toMatch(/[0-9a-f-]{36}/);
@@ -514,7 +507,6 @@ describe("Lead", () => {
     const performance = await screen.findByRole("region", { name: "Performance" });
     expect(await within(performance).findByText("+12.34%")).toBeInTheDocument();
     expect(api.fetchLeader).toHaveBeenCalledWith("L9", expect.anything());
-    // The account's own figures sit in the same card, as on the public profile.
     expect(within(performance).getByText("Leading balance").nextElementSibling).toHaveTextContent("12,500.50 USDT");
     expect(within(performance).getByText("Earned in total").nextElementSibling).toHaveTextContent("120.50 USDT");
     expect(screen.queryByRole("region", { name: "Overview" })).toBeNull();

@@ -41,7 +41,7 @@ describe("Copy settings", () => {
     await u.type(within(dialog).getByRole("textbox", { name: "Leader's share of a follower's profit, for anyone who follows from now on" }), "1500");
     await u.clear(within(dialog).getByRole("textbox", { name: "What a lead account keeps (USDT)" }));
     await u.type(within(dialog).getByRole("textbox", { name: "What a lead account keeps (USDT)" }), "750.5");
-    expect(save).toBeDisabled();                           // no code yet
+    expect(save).toBeDisabled();
     await u.type(within(dialog).getByLabelText("Your authenticator code"), code);
     await u.click(save);
 

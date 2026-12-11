@@ -11,7 +11,6 @@ import { MarketStatus } from "./MarketStatus";
 
 type Move = { to: "TRADING" | "CANCEL_ONLY"; title: string; label: string; body: string; tone: "primary" | "danger" };
 
-/** The one move each status offers staff: open a new market, wind a live one down, or resume it. */
 function moveFor(m: Market): Move | null {
   switch (m.status) {
     case "PRE_TRADING":
@@ -29,7 +28,6 @@ function moveFor(m: Market): Move | null {
   }
 }
 
-/** One market: what was fixed at listing, its status, and the limits staff may change. */
 export function MarketDetail({ id }: { id: string }) {
   const admin = useAdmin();
   const [reload, setReload] = useState(0);
@@ -119,7 +117,6 @@ function limitsOf(d: Draft): Limits {
   };
 }
 
-/** The limits around the fixed tick and step. Saved together, with a code, since they change what can trade. */
 function LimitsForm({ market, canAct, onSaved }: { market: Market; canAct: boolean; onSaved: (m: Market) => void }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(market.limits));
   const [saving, setSaving] = useState(false);

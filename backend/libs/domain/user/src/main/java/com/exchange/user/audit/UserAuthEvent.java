@@ -20,10 +20,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
 
-/**
- * Append-only. No setters, and nothing here may be updated or deleted once written —
- * that is the property that makes it usable as evidence.
- */
 @Entity
 @Table(name = "user_auth_events")
 @Getter
@@ -36,7 +32,6 @@ public class UserAuthEvent {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Null when a login is attempted against an address that is not registered. */
     private Long userId;
 
     @Column(length = 255)
@@ -55,8 +50,6 @@ public class UserAuthEvent {
     @Column(length = 64)
     private String failureReason;
 
-    /** Null for an event that did not come from a request -- a provider webhook, or an
-     *  internal decision. See V1__user.sql for why that is NULL and not a sentinel. */
     @Column(length = 45)
     private String ipAddress;
 

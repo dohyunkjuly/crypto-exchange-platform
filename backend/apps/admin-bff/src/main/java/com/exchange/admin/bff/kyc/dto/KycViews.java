@@ -11,13 +11,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-/** The KYC queue's shapes. */
 public final class KycViews {
 
     private KycViews() {
     }
 
-    /** A submission beside the account it belongs to. Names and dates are what was typed. */
     public record Submission(Summary user, String status, String level, String legalFirstName, String legalLastName,
                              LocalDate dateOfBirth, String nationality, String residenceCountry,
                              Instant submittedAt, Instant reviewedAt, Instant expiresAt, String rejectionReason) {
@@ -32,7 +30,6 @@ public final class KycViews {
     public record Queue(List<Submission> items, long total, int page, int size) {
     }
 
-    /** @param expiresAt when re-verification falls due; null for a level that does not lapse */
     public record Approve(@NotNull KycLevel level, Instant expiresAt) {
     }
 

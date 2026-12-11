@@ -22,11 +22,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 
-/**
- * Every trade, both sides of it: who bought from whom, at what price, and what each paid. For
- * support ("what did I trade") and for surveillance ("who traded with whom at that price").
- * Read only, like everything a trade touched.
- */
 @Service
 public class TradesService {
 
@@ -43,13 +38,8 @@ public class TradesService {
         this.lookups = lookups;
     }
 
-    /**
-     * @param customer an email or a customer id; their trades on either side
-     * @param from inclusive; {@code to} is exclusive
-     */
     public Chunk<Row> list(String customer, String symbol, Instant from, Instant to, int page, int size) {
         PageRequest request = Chunk.request(page, size);
-        // Named but unknown: an empty page, never every trade on the exchange.
         Optional<Long> userId = blank(customer) ? Optional.empty() : lookups.customer(customer);
         Optional<Long> symbolId = blank(symbol) ? Optional.empty() : lookups.market(symbol);
         if ((!blank(customer) && userId.isEmpty()) || (!blank(symbol) && symbolId.isEmpty())) {
@@ -64,10 +54,6 @@ public class TradesService {
         return Chunk.of(rows(found.getContent()), found);
     }
 
-    /**
-     * Each side read along its own index, as far as this page reaches plus one, then merged. A
-     * deep page costs its depth, which a person paging by hand never reaches far into.
-     */
     private Chunk<Row> ofCustomer(Long userId, Long symbolId, Instant from, Instant to, PageRequest request) {
         int reach = (int) request.getOffset() + request.getPageSize() + 1;
         PageRequest head = PageRequest.of(0, reach);

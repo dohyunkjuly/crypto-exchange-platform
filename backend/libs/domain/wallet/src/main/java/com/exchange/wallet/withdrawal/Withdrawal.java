@@ -17,15 +17,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * An outgoing transfer — the only path by which value leaves the platform, and the one
- * place where every mistake is irreversible.
- *
- * <p>Three amounts, not one: the user asks for {@code amount}, {@code fee} is what the
- * chain and the platform take, {@code netAmount} is what is actually broadcast. Storing
- * two of the three is how somebody eventually subtracts in the wrong direction. A CHECK
- * constraint keeps them consistent.
- */
 @Entity
 @Table(name = "wallet_withdrawals")
 @Getter
@@ -83,7 +74,6 @@ public class Withdrawal {
     @Column(nullable = false)
     private int confirmations;
 
-    /** The two-person rule — the last defence once an account is already compromised. */
     @Column(nullable = false)
     private boolean requiresManualReview = false;
 
@@ -94,12 +84,10 @@ public class Withdrawal {
     @Column(length = 255)
     private String rejectionReason;
 
-    /** Client-supplied. A retried request returns the original rather than sending twice. */
     @Column(nullable = false, unique = true, length = 128)
     @Setter(AccessLevel.NONE)
     private String idempotencyKey;
 
-    /** The debit. Null until the funds actually leave the balance. */
     private Long ledgerEntryId;
 
     @Column(nullable = false)
@@ -134,7 +122,6 @@ public class Withdrawal {
         this.requestedAt = Instant.now();
     }
 
-    /** Before broadcast a withdrawal can still be stopped. After it, nothing can. */
     public boolean isCancellable() {
         return status == WithdrawalStatus.REQUESTED
                 || status == WithdrawalStatus.PENDING_APPROVAL

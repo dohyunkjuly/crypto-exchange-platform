@@ -4,16 +4,6 @@ import com.exchange.core.api.error.HttpErrorCode;
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
-/**
- * Every code open-api's own controllers and exception handlers can attach to an {@code
- * ApiException}. This app's own contract, not shared with web-bff -- see {@code ErrorCode}'s
- * javadoc for why -- and public: a number here is a promise to every bot written against it.
- *
- * <p>Ranges as {@code ErrorCode} lays them out. Where a meaning exists in web-bff too, the same
- * number is used by convention (an operator reading two logs should not have to translate), and
- * where it exists on the socket too, {@code OpenApiWsErrorCode} carries the same number, pinned
- * by a test. The 2100s are the signed-request family, which web-bff does not have.
- */
 @Getter
 public enum OpenApiErrorCode implements HttpErrorCode {
 
@@ -66,7 +56,6 @@ public enum OpenApiErrorCode implements HttpErrorCode {
     FIELD_NOT_AMENDABLE(5028, HttpStatus.BAD_REQUEST, "That field cannot be amended on this order"),
     COPY_ACCOUNT_NOT_TRADABLE(5029, HttpStatus.FORBIDDEN, "A copy account is traded by copying, not by hand"),
     MARKET_NOT_ALLOWED(5030, HttpStatus.BAD_REQUEST, "This account cannot trade this market"),
-    // 503, not 400: nothing is wrong with the order, and the same one is welcome in a moment.
     MARKET_PAUSED(5031, HttpStatus.SERVICE_UNAVAILABLE, "Trading on this market is paused"),
     INSUFFICIENT_BALANCE(4001, HttpStatus.BAD_REQUEST, "Insufficient balance"),
     INVALID_CANDLE_INTERVAL(6001, HttpStatus.BAD_REQUEST, "Unknown candle interval"),

@@ -35,7 +35,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
-/** One call, and the accounts can trade. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -69,11 +68,8 @@ class DevAccountsControllerIT {
     @Autowired
     private JdbcTemplate jdbc;
 
-    /** Every account a test asked for, so the @AfterEach can delete them again. */
     private final List<Long> createdUserIds = new ArrayList<>();
 
-    /** The endpoint never reuses an account, so a run that kept them would add to the shared dev
-     *  database every time: real users, each with a key, a second factor and a funded wallet. */
     @AfterEach
     void removeCreatedAccounts() {
         new SeededDataCleaner(jdbc).purgeUsers(createdUserIds);
@@ -111,7 +107,6 @@ class DevAccountsControllerIT {
 
         for (Map<String, Object> account : accounts) {
             User created = users.findById(((Number) account.get("userId")).longValue()).orElseThrow();
-            // The whole point: the gate spot-open-api enforces on every order says yes.
             assertThatNoException().isThrownBy(() -> eligibility.requireCanTrade(created));
 
             assertThat((String) account.get("apiKey")).isNotBlank();
@@ -122,7 +117,6 @@ class DevAccountsControllerIT {
             assertThat(funded).isNotEmpty();
             assertThat(funded).allSatisfy(b -> assertThat(b.getAvailable()).isPositive());
 
-            // The bots trade with each other; fees would only drain their funding for nothing.
             assertThat(fees.ratesFor(created.getId(), FeeProduct.SPOT)).isEqualTo(new FeeRates(0, 0));
         }
         assertThat(accounts.stream().map(a -> a.get("apiKey")).distinct()).hasSize(3);

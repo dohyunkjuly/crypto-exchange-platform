@@ -10,12 +10,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/**
- * What a resting order costs in heap, and what a snapshot of that book costs the matching
- * thread, at four depths from 5,000 to 2,000,000 orders across 100 markets. In-memory only, on
- * purpose: this is the one question Kafka has nothing to do with. {@code System.gc()} is
- * advisory, so the heap figure is real but approximate.
- */
 @Tag("performance")
 class MemoryFootprintBenchmark {
 

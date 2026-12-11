@@ -10,13 +10,11 @@ import { price } from "@/lib/format";
 import { fetchFollows, fetchLeaders } from "./api";
 import { statusTone } from "./status";
 
-/** The customer's copy accounts, open and closed: one row each, and the way into each. */
 export function MyCopies() {
   const t = useT();
   const describe = useDescribe();
   const locale = useLocale();
   const follows = useQuery({ queryKey: ["copy-follows"], queryFn: ({ signal }) => fetchFollows(signal), refetchInterval: 10_000 });
-  // The asset copy accounts are funded in; shared with the leaderboard's own request.
   const terms = useQuery({ queryKey: ["copy-leaders"], queryFn: ({ signal }) => fetchLeaders(signal), staleTime: 60_000 }).data?.terms;
   const date = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(iso));
 

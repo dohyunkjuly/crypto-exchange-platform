@@ -18,26 +18,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 
-/**
- * {@code /bff/symbols} and {@code /bff/market/tickers} -- the two halves a trading screen
- * is built from: the rules of each market, and what it has been doing.
- *
- * <p>Asserts against the seed (db/seed) inserts rather than rows this test
- * inserts. That is deliberate: those markets are the product's own configuration, so an
- * assertion on BTCUSDT's tick size is an assertion that real listings render correctly, not
- * that a fixture round-trips. It also means this test notices if the seed ever changes
- * them by accident.
- *
- * <p>Skipped, not failed, when the infrastructure is not running.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
-                // Every HTTP integration test raises this, and must: the limiter counts per
-                // client IP in Redis, which every test in a run shares. Left at the default
-                // an early suite exhausts the window and every later one gets 429s whose
-                // envelope carries a null `data` -- so assertions fail as "missing field"
-                // rather than "rate limited", pointing at the wrong bug entirely.
                 "exchange.rate-limit.max-requests=100000"})
 class MarketListIT {
 
@@ -54,7 +37,6 @@ class MarketListIT {
     @Autowired
     private TickerCache cache;
 
-    /** The scheduler fires its first run at startup, but this test must not race it. */
     @BeforeEach
     void ensureTheSnapshotIsBuilt() {
         cache.refresh();
@@ -69,7 +51,6 @@ class MarketListIT {
         assertThat(btc.get("quoteAsset").asText()).isEqualTo("USDT");
         assertThat(btc.get("status").asText()).isEqualTo("TRADING");
 
-        // The seed's own numbers: a 0.01 USDT tick, a 0.00001 BTC step, a 10 USDT minimum.
         assertThat(btc.get("priceTick").asText()).isEqualTo("0.01");
         assertThat(btc.get("qtyStep").asText()).isEqualTo("0.00001");
         assertThat(btc.get("minNotional").asText()).isEqualTo("10");
@@ -77,27 +58,17 @@ class MarketListIT {
         assertThat(btc.get("marketOrdersEnabled").asBoolean()).isTrue();
     }
 
-    /**
-     * The grouping selector is populated by the server. A client cannot derive these: the
-     * useful coarse options depend on price as well as tick, and BTC's tick is around 400
-     * times finer relative to its price than DOGE's -- the same multiplier ladder cannot
-     * suit both.
-     */
     @Test
     void symbolsCarryTheOrderBookGroupingOptions() {
         JsonNode btc = symbolNamed("BTCUSDT");
         JsonNode doge = symbolNamed("DOGEUSDT");
 
-        // The seed's own values, as decimals rather than the scaled longs it stores.
         assertThat(namesOfField(btc.get("depthGroupings")))
                 .containsExactly("0.01", "0.1", "1", "10", "50", "100");
         assertThat(namesOfField(doge.get("depthGroupings")))
                 .containsExactly("0.00001", "0.0001", "0.001", "0.01");
     }
 
-    /** Every option must be a whole multiple of the market's own tick, or bucket
-     *  boundaries fall mid-tick and the same price groups differently depending on where
-     *  the ladder starts. */
     @Test
     void everyGroupingIsAWholeMultipleOfThatMarketsTick() {
         for (JsonNode market : get("/bff/symbols")) {
@@ -114,8 +85,6 @@ class MarketListIT {
         }
     }
 
-    /** Money as decimal strings, not JSON numbers -- a tick size the browser reads as a
-     *  double is how an order form starts rounding prices wrong. */
     @Test
     void symbolLimitsAreStringsNotNumbers() {
         JsonNode btc = symbolNamed("BTCUSDT");
@@ -125,8 +94,6 @@ class MarketListIT {
         assertThat(btc.get("minNotional").isTextual()).isTrue();
     }
 
-    /** Reference data and prices are separate calls: a client fetches the rules once and
-     *  polls only the numbers that move. */
     @Test
     void tickersCarryNoReferenceData() {
         JsonNode ticker = get("/bff/market/tickers").get(0);
@@ -138,11 +105,6 @@ class MarketListIT {
         assertThat(ticker.has("quoteVolume")).isTrue();
     }
 
-    /**
-     * A listed market with no trades still appears, reporting zeros. Omitting it would look
-     * to a user exactly like a market that does not exist -- and a newly listed pair is the
-     * one people go looking for.
-     */
     @Test
     void everyVisibleMarketHasATickerEvenWithNoHistory() {
         List<String> listed = namesOf(get("/bff/symbols"));
@@ -152,17 +114,10 @@ class MarketListIT {
         assertThat(quoted).containsExactlyInAnyOrderElementsOf(listed);
     }
 
-    /**
-     * The point of the cache. Without it a markets list costs one candle range query per
-     * symbol per poll per browser, so database load grows with the audience -- and a
-     * markets list is polled by every open tab, forever.
-     */
     @Test
     void repeatedReadsServeTheSameComputedSnapshot() {
         assertThat(cache.all()).isSameAs(cache.all());
     }
-
-    // --- helpers ---
 
     private JsonNode get(String path) {
         return http.getForObject(path, JsonNode.class).get("data");

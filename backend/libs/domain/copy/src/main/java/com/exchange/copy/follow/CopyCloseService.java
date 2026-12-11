@@ -34,17 +34,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Closing a copy account (docs/reference/copy-trading.md): sell what it holds, and once that
- * has settled, return everything to the follower.
- *
- * <p>Two steps, because the second cannot be done from the first. A sale is an order: its
- * proceeds reach the account when settlement has applied the fill, on its own clock. So
- * {@link #begin} places the sales and {@link #finishIfSettled} is asked again and again until
- * the account has no order open and nothing locked -- only then is what it holds everything
- * it will ever hold. Returning funds on the sale's event instead would leave the proceeds
- * behind in an account marked closed.
- */
+/** Funds return only once nothing is open or locked: returning on the sale's event would strand the proceeds in a closed account. */
 @Service
 public class CopyCloseService {
 
@@ -78,12 +68,6 @@ public class CopyCloseService {
         this.quoteAsset = quoteAsset;
     }
 
-    /**
-     * Stops the copying and sells what the account holds. Whoever moves the row from ACTIVE
-     * does the selling; a second caller finds it already closing and does nothing.
-     *
-     * @return true for the call that started it
-     */
     public boolean begin(UUID followId, CloseReason reason) {
         if (follows.startClosing(followId, reason) == 0) {
             return false;
@@ -100,14 +84,6 @@ public class CopyCloseService {
         return true;
     }
 
-    /**
-     * A leader may stop only once the lead account is flat: no order open, and nothing held but
-     * the copy asset and dust. Each sale the leader makes on the way there is copied, so the
-     * followers' accounts are sold down at the leader's own pace rather than all at once when
-     * the leader goes; by the time the leader can stop, their close has mostly money to return.
-     *
-     * @throws LeadAccountNotFlatException an order is open, or a holding is worth selling
-     */
     public void requireFlat(Long leadUserId) {
         if (orders.countByUserIdAndStatusIn(leadUserId, OrderStatus.OPEN) > 0) {
             throw new LeadAccountNotFlatException("the lead account has an order open");
@@ -125,7 +101,6 @@ public class CopyCloseService {
         }
     }
 
-    /** A holding on the market's step that the market takes, worth at least the threshold at the last trade. */
     private boolean sellable(SpotSymbol market, long held, long threshold) {
         long step = market.getMarketQtyStep() != null ? market.getMarketQtyStep() : market.getQtyStep();
         long quantity = held - held % step;
@@ -136,7 +111,6 @@ public class CopyCloseService {
         return price.isEmpty() || Money.multiply(price.get(), quantity) >= threshold;
     }
 
-    /** At market, the whole holding on the market's step. What is left over, or too small to sell, is returned as it is. */
     private void sell(CopyFollow follow, SpotSymbol market, long held, long threshold) {
         if (!sellable(market, held, threshold)) {
             return;
@@ -149,20 +123,12 @@ public class CopyCloseService {
                     made -> copyOrders.save(new CopyOrder(Ulid.randomUuid(), follow.getId(), null,
                             made.order().getId(), market.getId(), Side.SELL, CopyOrderStatus.PLACED, null)));
         } catch (RuntimeException e) {
-            // A market that will not take the sale leaves the holding to be returned as it is.
             CopyOrderReason reason = CopyOrderReason.ofRefusal(e).orElseThrow(() -> e);
             copyOrders.save(new CopyOrder(Ulid.randomUuid(), follow.getId(), null, null, market.getId(), Side.SELL,
                     CopyOrderStatus.FAILED, reason));
         }
     }
 
-    /**
-     * Returns everything to the follower and marks the account closed, if it is closing and has
-     * settled: no order open, nothing locked. One transaction, so the funds and the status move
-     * together.
-     *
-     * @return true if this call closed it
-     */
     @Transactional
     public boolean finishIfSettled(UUID followId) {
         CopyFollow follow = follows.findById(followId).orElseThrow();
@@ -173,8 +139,7 @@ public class CopyCloseService {
         if (balances.findByUserId(follow.getCopyUserId()).stream().anyMatch(balance -> balance.getLocked() > 0)) {
             return false;
         }
-        // Everything is sold and settled, so this is the last profit the account will realize:
-        // the leader's share of it leaves before the rest goes back.
+        // The last profit the account will realize: the leader's share leaves before the rest goes back.
         shares.settle(followId, ShareTrigger.CLOSE, null);
         for (Balance balance : balances.findByUserId(follow.getCopyUserId())) {
             if (balance.getAvailable() > 0) {

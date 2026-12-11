@@ -20,14 +20,6 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * One leader's figures for one night (docs/reference/copy-trading.md): the day's snapshot of
- * the lead account, then the profile's row from the chain of snapshots and from what the
- * followers' copies did.
- *
- * <p>Safe to run again for the same day: a snapshot is written once, and the row is replaced
- * whole from what is stored.
- */
 @Service
 public class LeaderStatsService {
 
@@ -49,11 +41,6 @@ public class LeaderStatsService {
         this.transfers = transfers;
     }
 
-    /**
-     * @param day the UTC day that has just ended
-     * @param now when the balances are read; a snapshot is as late as the job, which is why it
-     *            runs soon after midnight
-     */
     @Transactional
     public void refresh(CopyLeader leader, LocalDate day, Instant now, Valuation.Prices prices) {
         if (!snapshots.existsByLeaderIdAndDay(leader.getId(), day)) {
@@ -88,7 +75,6 @@ public class LeaderStatsService {
                 ReturnMath.maxDrawdownBps(points));
     }
 
-    /** In minus out of the lead account since the snapshot before; nothing before the first. */
     private long movedInSinceLast(CopyLeader leader, LocalDate day, Instant now, Valuation.Prices prices) {
         Instant since = snapshots.findFirstByLeaderIdAndDayLessThanOrderByDayDesc(leader.getId(), day)
                 .map(CopyLeaderSnapshot::getTakenAt).orElse(null);
@@ -103,7 +89,6 @@ public class LeaderStatsService {
         return net;
     }
 
-    /** From the snapshot {@code days} before {@code day}, or the first there is, to {@code day}'s. */
     private List<ReturnMath.Point> pointsOver(CopyLeader leader, LocalDate day, int days) {
         return snapshots.findByLeaderIdAndDayBetweenOrderByDayAsc(leader.getId(), day.minusDays(days), day)
                 .stream().map(s -> new ReturnMath.Point(s.getEquity(), s.getNetTransfers())).toList();

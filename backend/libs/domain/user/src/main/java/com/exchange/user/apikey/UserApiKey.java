@@ -25,7 +25,6 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class UserApiKey {
 
-    /** A ULID, never a counter: the web carries it in key lists and URLs (V15). */
     @Id
     @UlidId
     @Setter(AccessLevel.NONE)
@@ -47,16 +46,13 @@ public class UserApiKey {
     @Setter(AccessLevel.NONE)
     private ApiKeyType keyType;
 
-    /** HMAC only. Encrypted, never hashed — verification recomputes the signature. */
     @Setter(AccessLevel.NONE)
     private byte[] secretEncrypted;
 
-    /** Which key encrypted the above, so keys can rotate without a flag day. */
     @Column(length = 32)
     @Setter(AccessLevel.NONE)
     private String secretKeyId;
 
-    /** Ed25519 only. We never hold the private half. */
     @Setter(AccessLevel.NONE)
     private byte[] publicKey;
 
@@ -69,7 +65,6 @@ public class UserApiKey {
     @Column(nullable = false)
     private boolean canWithdraw = false;
 
-    /** JSON array of CIDRs. Required by a CHECK constraint when canWithdraw is true. */
     @JdbcTypeCode(SqlTypes.JSON)
     private String ipAllowlist;
 

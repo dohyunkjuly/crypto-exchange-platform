@@ -35,14 +35,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/**
- * The side-picking, which is the whole reason this class exists.
- *
- * <p>All four combinations are covered because the rule inverts on one of them: a buyer's
- * maker flag is the buyer's, so a <em>seller</em> is a maker exactly when the buyer was not.
- * Getting that backwards does not throw and does not fail to compile -- it shows a user the
- * counterparty's role and, one line later, the counterparty's fee.
- */
 @ExtendWith(MockitoExtension.class)
 class TradeQueryServiceTest {
 
@@ -81,11 +73,9 @@ class TradeQueryServiceTest {
                 0, 0, null, null)));
 
         assertThat(only().orderType()).isEqualTo(OrderType.STOP_LOSS_LIMIT);
-        // The seller's order id must never be looked up on the buyer's behalf.
         verify(spotOrders).findAllById(Set.of(mine));
     }
 
-    /** The side filter is what this user did, so it picks the buyer or seller column. */
     @Test
     void aSideFilterReadsOnlyTheMatchingColumn() {
         service().history(ME, null, UserTrade.Side.BUY, RANGE, 0, 50);
@@ -120,9 +110,6 @@ class TradeQueryServiceTest {
         assertThat(mine.fee()).isEqualTo(BUYER_FEE);
     }
 
-    /** The inversion. {@code buyerIsMaker} is true, so the SELLER was the taker -- reading
-     *  the flag straight would report this user as a maker and pay them a rebate they never
-     *  earned. */
     @Test
     void aSellerIsAMakerExactlyWhenTheBuyerWasNot() {
         givenTrade(THEM, ME, true);
@@ -146,8 +133,6 @@ class TradeQueryServiceTest {
         assertThat(mine.fee()).isEqualTo(SELLER_FEE);
     }
 
-    /** The counterparty's fee differs from this user's on purpose, so a projection that
-     *  reached for the wrong one is visible rather than coincidentally equal. */
     @Test
     void theCounterpartysFeeIsNeverReturned() {
         givenTrade(THEM, ME, true);
@@ -155,8 +140,6 @@ class TradeQueryServiceTest {
         assertThat(only().fee()).isNotEqualTo(BUYER_FEE);
     }
 
-    /** A user asking about a market they have never traded and one that does not exist get
-     *  the same answer -- distinguishing them would say which symbols are real. */
     @Test
     void anUnknownSymbolIsAnEmptyPageRatherThanAnError() {
         when(spotSymbols.findBySymbol("NOPE")).thenReturn(Optional.empty());
@@ -165,7 +148,6 @@ class TradeQueryServiceTest {
         verify(spotTrades, never()).findUserTrades(anyLong(), any(), anyBoolean(), anyBoolean(), any(), any(), any());
     }
 
-    /** No symbol means every market: a null symbol id, not a failed lookup. */
     @Test
     void noSymbolReadsEveryMarket() {
         when(spotTrades.findUserTrades(eq(ME), isNull(), eq(true), eq(true), any(), any(), any(Pageable.class)))
@@ -182,8 +164,6 @@ class TradeQueryServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    // --- helpers ---
-
     private UserTrade only() {
         List<UserTrade> found = service().history(ME, "BTCUSDT", null, RANGE, 0, 50);
         assertThat(found).hasSize(1);
@@ -199,7 +179,6 @@ class TradeQueryServiceTest {
         SpotTrade trade = new SpotTrade(UUID.randomUUID(), 5L, 100 * ONE, ONE,
                 buyerOrderId, sellerOrderId, buyerUserId, sellerUserId,
                 buyerIsMaker, 1L, Instant.EPOCH);
-        // The buyer is charged in the base asset (what they received), the seller in quote.
         trade.chargeFees(BUYER_FEE, BASE_ASSET, SELLER_FEE, QUOTE_ASSET);
 
         SpotSymbol symbol = new SpotSymbol("BTCUSDT", BASE_ASSET, QUOTE_ASSET,

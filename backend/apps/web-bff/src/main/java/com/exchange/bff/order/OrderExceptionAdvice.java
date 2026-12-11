@@ -36,14 +36,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Maps {@code OrderService}'s plain domain exceptions to this app's own
- * {@link BffHttpErrorCode}. That service lives in {@code libs/domain/spot} because
- * spot-open-api needs it too, and can't depend on either app's error codes -- so each
- * app owns this translation for itself, the same split {@code ApiKeyExceptionAdvice}
- * already establishes for {@code ApiKeyService}. An equivalent small advice in
- * spot-open-api does the same with its own codes.
- */
 @RestControllerAdvice
 public class OrderExceptionAdvice {
 

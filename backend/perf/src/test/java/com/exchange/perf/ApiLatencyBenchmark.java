@@ -13,11 +13,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/**
- * What a bot author feels: a signed order accepted, a book read, and the weight limit tripping
- * where the documentation says. Ten keys at once, each placing resting bids far below the
- * market at the pace its own order limit allows, then cancelling them all.
- */
 @Tag("performance")
 class ApiLatencyBenchmark {
 
@@ -50,9 +45,6 @@ class ApiLatencyBenchmark {
         }
         Report.latency(Sections.API, Sections.GET_DEPTH, depth, "2,000 reads of the top 50 levels", null);
 
-        // The weight limit trips where the API says it does. The local stack advertises a
-        // limit lifted for the bots, far past what one run should send; then this is skipped
-        // and the row stays empty rather than claiming a number nobody measured.
         int advertised = advertisedLimit("REQUEST_WEIGHT", "1m");
         if (advertised <= 5_000) {
             Thread.sleep(60_000);

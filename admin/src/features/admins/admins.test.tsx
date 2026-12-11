@@ -20,8 +20,6 @@ afterEach(() => vi.clearAllMocks());
 describe("Admins", () => {
   it("offers nothing on your own row, and everything on a colleague's", async () => {
     render(<Admins />);
-    // The Shell's header shows your email too, before the table has loaded: wait for the
-    // table, then take the row marked "you".
     await screen.findByText("ops@x.dev");
     const mine = screen.getByText("you").closest("tr")!;
     expect(within(mine).queryByRole("button")).toBeNull();

@@ -20,7 +20,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-/** The order of the checks is the point: each one names the thing the user must do next. */
 class EligibilityServiceTest {
 
     private final UserRepository users = Mockito.mock(UserRepository.class);
@@ -80,7 +79,6 @@ class EligibilityServiceTest {
         User sub = new User("k3j9x2p1_virtual@wv7vw8elnq.com", null);
         sub.setType(UserType.SUB);
         sub.setParentUserId(7L);
-        // The sub itself is ACTIVE: nothing wrote to its row, and that must not be enough.
 
         assertThatThrownBy(() -> eligibility.requireCanTrade(sub)).isInstanceOf(AccountFrozenException.class);
         assertThat(eligibility.canTrade(sub)).isFalse();
@@ -99,7 +97,6 @@ class EligibilityServiceTest {
     @Test
     @DisplayName("an exchange account never trades, however verified its row looks")
     void aSystemAccountNeverTrades() {
-        // Everything a customer needs, on a house row: the type is what refuses it.
         User house = user(true, KycLevel.ADVANCED, true);
         house.setType(UserType.SYSTEM);
 

@@ -26,10 +26,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
 
-/**
- * A day's trades become one row per account: both sides count, a foreign quote is converted at
- * the day's close, an unpriceable one is left out, and the day is wiped before it is rewritten.
- */
 class VolumeRecountServiceTest {
 
     private static final long ONE = 100_000_000L;
@@ -61,16 +57,13 @@ class VolumeRecountServiceTest {
         Mockito.when(markets.findByBaseAssetIdAndQuoteAssetId(BTC, USDT)).thenReturn(Optional.of(btcUsdt));
         Mockito.when(markets.findByBaseAssetIdAndQuoteAssetId(ETH, USDT)).thenReturn(Optional.empty());
 
-        // BTCUSDT: user 1 bought 1,000 USDT worth in two trades, user 2 sold it.
         Mockito.when(trades.buyerVolumeBetween(10L, FROM, TO)).thenReturn(rows(row(1L, 1_000 * ONE, 2)));
         Mockito.when(trades.sellerVolumeBetween(10L, FROM, TO)).thenReturn(rows(row(2L, 1_000 * ONE, 2)));
-        // ETHBTC: user 1 sold 0.5 BTC worth; BTC closed the day at 60,000.
         Mockito.when(trades.buyerVolumeBetween(11L, FROM, TO)).thenReturn(rows(row(3L, ONE / 2, 1)));
         Mockito.when(trades.sellerVolumeBetween(11L, FROM, TO)).thenReturn(rows(row(1L, ONE / 2, 1)));
         SpotTrade close = Mockito.mock(SpotTrade.class);
         Mockito.when(close.getPrice()).thenReturn(60_000 * ONE);
         Mockito.when(trades.lastBefore(10L, TO)).thenReturn(Optional.of(close));
-        // XYZETH: traded, but ETH has no USDT market, so nobody's volume moves.
         Mockito.when(trades.buyerVolumeBetween(12L, FROM, TO)).thenReturn(rows(row(1L, 5 * ONE, 1)));
         Mockito.when(trades.sellerVolumeBetween(12L, FROM, TO)).thenReturn(rows(row(4L, 5 * ONE, 1)));
 

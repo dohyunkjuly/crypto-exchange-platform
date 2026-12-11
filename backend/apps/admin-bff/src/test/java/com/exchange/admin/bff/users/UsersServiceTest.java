@@ -26,11 +26,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-/**
- * The rules with teeth: a master's freeze takes its subs down and its thaw brings back only those,
- * and a trading suspension touches trading alone. Every change is audited; every refusal is one of
- * this app's codes.
- */
 class UsersServiceTest {
 
     private final UserRepository users = Mockito.mock(UserRepository.class);
@@ -58,7 +53,6 @@ class UsersServiceTest {
         assertThat(master.isFrozenWithMaster()).isFalse();
         assertThat(quiet.getStatus()).isEqualTo(UserStatus.SUSPENDED);
         assertThat(quiet.isFrozenWithMaster()).isTrue();
-        // The sub that was frozen on its own keeps its own reason and is not counted.
         assertThat(alreadyFrozen.getFrozenReason()).isEqualTo("chargeback");
         assertThat(alreadyFrozen.isFrozenWithMaster()).isFalse();
         assertThat(out.subsAffected()).containsExactly(2L);

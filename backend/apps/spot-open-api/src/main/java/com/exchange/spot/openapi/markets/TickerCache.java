@@ -16,15 +16,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/**
- * Every market's 24h summary, recomputed on a schedule and served from memory -- the same
- * reasoning as web-bff's {@code TickerCache}: the all-markets list is polled forever, and each
- * symbol costs a candle range query, so the work is done once per interval rather than once per
- * caller. This copy holds domain {@link Ticker}s rather than a view. The two caches merge into
- * {@code libs/domain/marketdata} with the publisher move (design doc, build step 5).
- *
- * <p>A listed market that has never traded appears with zeros rather than being omitted.
- */
 @Component
 public class TickerCache implements TickerSnapshot {
 
@@ -39,7 +30,6 @@ public class TickerCache implements TickerSnapshot {
         this.tickers = tickers;
     }
 
-    /** Busiest market first, by quote volume. Empty only before the first refresh finishes. */
     @Override
     public List<Ticker> all() {
         return snapshot;

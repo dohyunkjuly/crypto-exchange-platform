@@ -32,13 +32,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * Registration through to a confirmed address, over real HTTP.
- *
- * <p>The code is taken from a captured email rather than read out of the database, because
- * the database only holds its hash. A test that reached into the table would prove a row
- * exists; this proves the digits that actually reach a person work.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -47,8 +40,6 @@ class EmailVerificationIT {
 
     private static final String PASSWORD = "correct-horse-battery";
 
-    /** Stands in for the mailer so a test can read what would have been sent. Marked
-     *  {@code @Primary} so it wins over {@code LoggingMailer} without disabling it. */
     @TestConfiguration
     static class CapturingMailerConfig {
 
@@ -139,11 +130,6 @@ class EmailVerificationIT {
         assertThat(isVerified(email)).isTrue();
     }
 
-    /**
-     * The property the whole choice rests on. An exchange that mails links teaches its
-     * users that a link from us is normal, which is exactly what every phishing campaign
-     * against exchange customers relies on.
-     */
     @Test
     @DisplayName("the email contains a code and no link at all")
     void theEmailCarriesNoLink() {
@@ -152,8 +138,6 @@ class EmailVerificationIT {
 
         assertThat(body).doesNotContain("http://").doesNotContain("https://");
         assertThat(body).containsPattern("\\b\\d{6}\\b");
-        // The rule has to appear on the genuine message for its absence to mean anything
-        // on a fake one.
         assertThat(body).contains("never send you a link");
     }
 
@@ -186,10 +170,6 @@ class EmailVerificationIT {
         assertThat(isVerified(email)).isFalse();
     }
 
-    /**
-     * Six digits is one of a million, so the cap is what makes a short code survivable at
-     * all -- without it this endpoint is a million free guesses.
-     */
     @Test
     @DisplayName("too many wrong guesses burn the code, even the right one")
     void guessingBurnsTheCode() {
@@ -216,12 +196,9 @@ class EmailVerificationIT {
 
         assertThat(tooSoon.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
         assertThat(tooSoon.getBody().get("code")).isEqualTo(2021);
-        // And nothing extra was sent.
         assertThat(mailer.count()).isEqualTo(1);
     }
 
-    /** Otherwise "resend" widens the window instead of replacing it, and every code ever
-     *  mailed stays live -- each one another million-to-one draw for free. */
     @Test
     @DisplayName("resending invalidates the previous code")
     void resendInvalidatesThePreviousCode() {
@@ -241,16 +218,12 @@ class EmailVerificationIT {
                 .getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
     }
 
-    /** Requiring a session is what binds inbox to account -- and, incidentally, removes
-     *  the enumeration problem an address-taking endpoint would have had. */
     @Test
     @DisplayName("verifying requires a session")
     void verifyingRequiresASession() {
         assertThat(post("/bff/auth/verify-email", Map.of("code", "123456"), null)
                 .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
-
-    // ------------------------------------------------------------------ helpers
 
     private String register() {
         String email = "verify-it-" + UUID.randomUUID() + "@example.com";
@@ -263,9 +236,6 @@ class EmailVerificationIT {
         return email;
     }
 
-    /** Backdates the live row so the 60s cooldown has notionally passed. Waiting a real
-     *  minute per test is not a trade worth making, and the cooldown itself is asserted
-     *  separately above. */
     private void expireCooldown(String table, String email) {
         jdbc.update("UPDATE " + table + " t JOIN user_users u ON u.id = t.user_id "
                 + "SET t.created_at = t.created_at - INTERVAL 2 MINUTE "

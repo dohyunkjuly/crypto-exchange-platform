@@ -9,10 +9,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The audit log, read back (docs/reference/admin.md). Any admin may read it: a log that only
- * its subjects' superiors can see is a log nobody checks. The work is {@link AdminAuditService}'s.
- */
 @RestController
 @RequestMapping("/admin/audit")
 public class AuditController {

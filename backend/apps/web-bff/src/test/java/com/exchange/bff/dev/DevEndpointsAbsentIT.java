@@ -20,17 +20,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
-/**
- * Neither dev endpoint exists without the `dev` profile. This is the one property of
- * {@link DevFundingController} and {@link DevAccountsController} that a production deployment
- * depends on, so it gets a context of its own with no profile active -- asserting it inside a
- * dev-profile test would prove nothing.
- *
- * <p>Both live under {@code /dev}, which {@code AuthenticationInterceptor} does not cover, so
- * these calls reach the router and a missing route answers 404. Under {@code /bff} the filter
- * would answer 401 first, whether the route existed or not -- and a test that accepted that
- * would pass against an endpoint that was very much there.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",

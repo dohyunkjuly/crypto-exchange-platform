@@ -14,15 +14,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/**
- * SymbolState is package-private, so this test lives in the same package. That is also the
- * reason it stays a separate class rather than being nested inside MatchingEngine: a
- * private nested class could only ever be tested through the engine, and {@code tradeId}
- * deserves testing directly — it is the piece whose failure mode is silent.
- */
 class SymbolStateTest {
 
-    private static final long T = 1_700_000_000_000_000L;   // microseconds
+    private static final long T = 1_700_000_000_000_000L;
 
     @Nested
     @DisplayName("sequence")
@@ -80,9 +74,8 @@ class SymbolStateTest {
             }
             assertFalse(state.firstSightOf(oldest), "still remembered at exactly the bound");
 
-            state.firstSightOf(MatchingEngine.toBytes(UUID.randomUUID()));   // one past it
+            state.firstSightOf(MatchingEngine.toBytes(UUID.randomUUID()));
 
-            // second first: asking about oldest re-admits it, which would evict second.
             assertFalse(state.firstSightOf(second), "only the oldest is evicted");
             assertTrue(state.firstSightOf(oldest), "and the oldest was");
         }
@@ -134,8 +127,6 @@ class SymbolStateTest {
             first.nextSequence();
             second.nextSequence();
 
-            // UUID.randomUUID() here would pass every other test in this class and
-            // silently make recovery unreconcilable.
             assertEquals(first.tradeId(T), second.tradeId(T));
         }
 

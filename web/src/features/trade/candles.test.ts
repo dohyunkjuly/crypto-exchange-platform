@@ -50,7 +50,6 @@ describe("month buckets", () => {
     expect(bucketStart(feb17, "1M")).toBe(Date.UTC(2026, 1, 1));
     expect(nextOpen(Date.UTC(2026, 1, 1), "1M")).toBe(Date.UTC(2026, 2, 1));
     expect(nextOpen(Date.UTC(2026, 11, 1), "1M")).toBe(Date.UTC(2027, 0, 1));
-    // advance across a month boundary adds exactly one bar
     const out = advance([bar(Date.UTC(2026, 0, 1), "100")], Date.UTC(2026, 1, 10), "1M");
     expect(out.map((c) => c.openTime)).toEqual([Date.UTC(2026, 0, 1), Date.UTC(2026, 1, 1)].map((t) => new Date(t).toISOString()));
   });

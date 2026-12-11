@@ -10,12 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/**
- * This app's codes for the shared market socket -- what {@code HttpApiExceptionHandler} does for
- * HTTP, for this transport. A named failure goes out with its code; the shared channels' plain
- * exceptions map here, per AGENTS.md; anything else is a bug, loud in the log and opaque on the
- * wire.
- */
 @Component
 public class BffProtocolErrors implements ProtocolErrors {
 

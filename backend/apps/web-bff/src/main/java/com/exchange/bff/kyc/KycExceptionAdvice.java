@@ -7,15 +7,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Maps {@code KycService}'s failures to this app's codes, beside the feature that raises
- * them.
- *
- * <p>Distinct from {@code EligibilityExceptionAdvice}'s {@code KYC_REQUIRED}: that one
- * means "you have not verified far enough for this action" and comes back from trading and
- * from API keys. This one means "something went wrong submitting a verification", and can
- * only come from these endpoints.
- */
 @RestControllerAdvice
 public class KycExceptionAdvice {
 

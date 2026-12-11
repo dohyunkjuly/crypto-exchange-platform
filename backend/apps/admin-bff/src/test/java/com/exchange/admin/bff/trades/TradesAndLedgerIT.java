@@ -37,11 +37,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * Trades and ledger lines as staff search them. Everything seeded lives on one day in 2001, so a
- * date window isolates it from whatever else the database holds, and ids are minted for that
- * day as the engine and the ledger mint theirs: the time first.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
                 "EXCHANGE_NAME=Example Exchange"})
@@ -93,9 +88,9 @@ class TradesAndLedgerIT {
         base = ((Number) market.get("base_asset_id")).longValue();
         quote = ((Number) market.get("quote_asset_id")).longValue();
 
-        trade(DAY.plusSeconds(60), ann, bob, 100_000L);     // ann buys from bob, paying a fee in base
-        trade(DAY.plusSeconds(120), bob, cat, 0L);          // not ann's
-        trade(DAY.plusSeconds(180), cat, ann, 0L);          // ann sells to cat
+        trade(DAY.plusSeconds(60), ann, bob, 100_000L);
+        trade(DAY.plusSeconds(120), bob, cat, 0L);
+        trade(DAY.plusSeconds(180), cat, ann, 0L);
 
         entry(DAY.plusSeconds(10), ann, quote, "DEPOSIT", 100_00000000L, 100_00000000L);
         entry(DAY.plusSeconds(60), ann, base, "TRADE_CREDIT", 1_00000000L, 1_00000000L);
@@ -196,7 +191,6 @@ class TradesAndLedgerIT {
                 id, userId, assetId, type, amount, after, tag + "-" + UUID.randomUUID(), Timestamp.from(at));
     }
 
-    /** A ULID minted at {@code at}. */
     private static byte[] idAt(Instant at) {
         UUID floor = Ulid.floor(at);
         return ByteBuffer.allocate(16).putLong(floor.getMostSignificantBits() | (RANDOM.nextInt() & 0xFFFF))

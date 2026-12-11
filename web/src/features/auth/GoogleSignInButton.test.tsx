@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const signInWithGoogle = vi.hoisted(() => vi.fn());
 vi.mock("./api", () => ({ signInWithGoogle }));
-// The real component defers to Google's script; here "loading" it just fires onLoad.
 vi.mock("next/script", () => ({
   default: ({ onLoad }: { onLoad?: () => void }) => {
     onLoad?.();
@@ -13,8 +12,6 @@ vi.mock("next/script", () => ({
 
 type Callback = (r: { credential: string }) => void;
 
-/** A stand-in for Google Identity Services that captures the callback so the test can act as
- *  Google and hand back a credential. */
 function stubGoogle() {
   let callback: Callback | undefined;
   const renderButton = vi.fn((parent: HTMLElement) => {
@@ -42,7 +39,6 @@ afterEach(() => {
 
 describe("GoogleSignInButton", () => {
   it("renders nothing at all without a client id -- not even the divider", async () => {
-    // An operator may simply not offer Google. A lone "or" above nothing looked broken.
     const Button = await load("");
     const { container } = render(<Button onOutcome={() => {}} />);
     expect(container).toBeEmptyDOMElement();
@@ -62,15 +58,12 @@ describe("GoogleSignInButton", () => {
     google.fire("google-id-token");
 
     await waitFor(() => expect(onOutcome).toHaveBeenCalledWith(outcome));
-    // The raw ID token goes to web-bff, which verifies signature, issuer and audience.
     expect(signInWithGoogle).toHaveBeenCalledWith("google-id-token");
   });
 
   it("shows web-bff's refusal instead of swallowing it", async () => {
     const google = stubGoogle();
     const Button = await load("client-id");
-    // Imported AFTER load(): load() resets the module registry, and an error class from an
-    // earlier registry fails the component's instanceof check and renders as a generic message.
     const { BffError } = await import("@/lib/bff/errors");
     signInWithGoogle.mockRejectedValue(new BffError(2019, 409, "Sign in with your password"));
 

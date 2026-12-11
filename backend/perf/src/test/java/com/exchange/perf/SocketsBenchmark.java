@@ -12,13 +12,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/**
- * How many people can watch at once. Market sockets are opened in steps, each subscribed to
- * the trade tape; at every step the benchmark makes one trade itself and the step passes when
- * every socket opened so far reports it within ten seconds. The report carries the largest
- * step that passed, up to the budget, which this machine's open-file limit bounds as much as
- * web-bff does.
- */
 @Tag("performance")
 class SocketsBenchmark {
 

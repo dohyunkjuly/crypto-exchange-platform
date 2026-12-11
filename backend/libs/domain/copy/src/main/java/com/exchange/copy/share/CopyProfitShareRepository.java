@@ -14,10 +14,8 @@ public interface CopyProfitShareRepository extends JpaRepository<CopyProfitShare
 
     List<CopyProfitShare> findByFollowIdOrderByCreatedAtDesc(UUID followId);
 
-    /** A page of the same, for the copy account's settlement history. */
     List<CopyProfitShare> findByFollowIdOrderByCreatedAtDesc(UUID followId, Pageable page);
 
-    /** Everything a leader has been paid, across every follower they ever had. */
     @Query("SELECT COALESCE(SUM(s.paid), 0) FROM CopyProfitShare s "
             + "WHERE s.followId IN (SELECT f.id FROM CopyFollow f WHERE f.leaderId = :leaderId)")
     long paidToLeader(@Param("leaderId") UUID leaderId);

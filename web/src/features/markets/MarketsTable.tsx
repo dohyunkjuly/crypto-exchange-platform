@@ -9,11 +9,6 @@ import { compact, percent, price } from "@/lib/format";
 import { isNegative, isZero, scaleOf } from "@/lib/money";
 import { fetchSymbols, fetchTickers, type MarketSymbol, type Ticker } from "./api";
 
-/**
- * Tickers joined with symbol configuration: the ticker carries the numbers, the symbol says
- * how many decimals to show them at. Tickers poll; symbols are configuration and are not
- * re-asked until something invalidates them.
- */
 export function MarketsTable({ limit }: { limit?: number }) {
   const t = useT();
   const describe = useDescribe();
@@ -57,14 +52,10 @@ export function MarketsTable({ limit }: { limit?: number }) {
 }
 
 function Row({ ticker: t, market: m }: { ticker: Ticker; market: MarketSymbol }) {
-  // A market that has never traded reports zeros. Zeros are not a price; show nothing rather
-  // than a number a reader would try to interpret.
   const traded = !isZero(t.lastPrice);
   const down = isNegative(t.priceChangePercent);
   const flat = isZero(t.priceChangePercent);
   const tone = !traded || flat ? "text-muted" : down ? "text-down" : "text-up";
-  // Display precision is the tick, not quoteDecimals: a market ticks in 0.01 while its quote
-  // asset is shown to 6 or 8 places in a balance.
   const d = scaleOf(m.priceTick);
   const px = (v: string) => (traded ? price(v, d) : "\u2014");
   return (

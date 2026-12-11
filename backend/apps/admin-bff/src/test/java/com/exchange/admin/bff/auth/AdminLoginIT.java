@@ -30,10 +30,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * The whole login over HTTP, against the real database: password, enrolment, code, a
- * role-gated read, a step-up write, logout. The admin is made the way the CLI makes one.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
                 "EXCHANGE_NAME=Example Exchange"})
@@ -85,20 +81,16 @@ class AdminLoginIT {
         String cookie = login.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
         assertThat(cookie).startsWith("admin_session=").contains("HttpOnly");
 
-        // Half logged in is not logged in.
         assertThat(call(cookie, HttpMethod.GET, "/admin/auth/me", null).getStatusCode().value()).isEqualTo(401);
         assertThat(call(cookie, HttpMethod.GET, "/admin/admins", null).getStatusCode().value()).isEqualTo(401);
 
         ResponseEntity<JsonNode> enrol = call(cookie, HttpMethod.POST, "/admin/auth/totp/enrol", Map.of());
         String uri = enrol.getBody().get("data").get("provisioningUri").asText();
-        // The authenticator shows the operator's name, from configuration -- never a brand.
         assertThat(uri).startsWith("otpauth://totp/Example%20Exchange%20Admin:");
         String secret = uri.replaceAll(".*secret=([A-Z2-7]+).*", "$1");
 
         assertThat(call(cookie, HttpMethod.POST, "/admin/auth/totp/verify", Map.of("code", "000000"))
                 .getStatusCode().value()).isEqualTo(401);
-        // One instant, one code: recomputed later, "the login's code" could fall in the next
-        // 30-second step and be a fresh, unspent one.
         Instant loggedInAt = Instant.now();
         String loginCode = Totp.codeAt(secret, loggedInAt);
         ResponseEntity<JsonNode> verified = call(cookie, HttpMethod.POST, "/admin/auth/totp/verify",
@@ -109,7 +101,6 @@ class AdminLoginIT {
         assertThat(call(cookie, HttpMethod.GET, "/admin/auth/me", null).getStatusCode().value()).isEqualTo(200);
         assertThat(call(cookie, HttpMethod.GET, "/admin/admins", null).getStatusCode().value()).isEqualTo(200);
 
-        // The login's code is spent; the step-up needs the next one.
         ResponseEntity<JsonNode> stale = call(cookie, HttpMethod.PATCH, "/admin/admins/" + adminId + "/role",
                 Map.of("role", "OPERATOR"), loginCode);
         assertThat(stale.getStatusCode().value()).isEqualTo(401);
@@ -121,7 +112,6 @@ class AdminLoginIT {
         assertThat(fresh.getStatusCode().value()).isEqualTo(200);
         assertThat(fresh.getBody().get("data").get("role").asText()).isEqualTo("OPERATOR");
 
-        // Now an OPERATOR: the SUPERADMIN-only list is a 403, not a 401.
         assertThat(call(cookie, HttpMethod.GET, "/admin/admins", null).getStatusCode().value()).isEqualTo(403);
 
         List<Map<String, Object>> audited = jdbc.queryForList(

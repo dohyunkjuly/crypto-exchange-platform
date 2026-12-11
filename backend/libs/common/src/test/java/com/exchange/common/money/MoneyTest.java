@@ -22,8 +22,6 @@ class MoneyTest {
 
     @Test
     void refusesToSilentlyRoundAwayPrecision() {
-        // A ninth decimal place cannot be represented. Truncating it would mean
-        // quietly filling an order at a price the user did not ask for.
         assertThrows(IllegalArgumentException.class, () -> Money.toWire("0.000000001"));
     }
 }

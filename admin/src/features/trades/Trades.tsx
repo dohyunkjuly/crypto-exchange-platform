@@ -18,7 +18,6 @@ function load(key: string) {
                      Math.max(0, Number(q.get("page")) || 0), SIZE);
 }
 
-/** Every trade, newest first, both sides of each: who bought from whom. */
 export function Trades() {
   const { query, page, go, key, filtered, clear } = useSearch(KEYS);
   const [draft, setDraft] = useState({ customer: query.customer, symbol: query.symbol });

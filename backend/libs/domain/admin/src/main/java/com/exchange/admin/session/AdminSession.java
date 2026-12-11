@@ -14,7 +14,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** One admin login. The cookie holds the raw token; this row holds its SHA-256. */
 @Entity
 @Table(name = "admin_sessions")
 @Getter

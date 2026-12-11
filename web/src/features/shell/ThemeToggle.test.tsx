@@ -15,7 +15,6 @@ describe("ThemeToggle", () => {
     expect(localStorage.getItem("theme")).toBe("light");
 
     await user.click(screen.getByRole("button", { name: /switch to dark/i }));
-    // Dark is the absence of the attribute, not a value -- that is what :root styles.
     expect(document.documentElement.dataset.theme).toBeUndefined();
     expect(localStorage.getItem("theme")).toBe("dark");
   });

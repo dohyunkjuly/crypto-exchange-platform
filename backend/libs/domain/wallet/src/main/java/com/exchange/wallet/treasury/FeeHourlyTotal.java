@@ -15,13 +15,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/**
- * One closed hour of customer-side fee flow, per asset and type (V9__fee_rollup.sql).
- *
- * <p>Written once and never updated: an hour that is over cannot gain rows, so its total is a
- * fact rather than a cached value. {@code amount} is the signed ledger sum, so a FEE row is
- * negative and a REBATE positive -- see {@link FeeRollupService#earnedBefore}.
- */
+/** {@code amount} is the signed ledger sum: a FEE negative, a REBATE positive. */
 @Entity
 @Table(name = "wallet_fee_hourly_totals")
 @IdClass(FeeHourlyTotal.Key.class)
@@ -53,7 +47,6 @@ public class FeeHourlyTotal {
         this.amount = amount;
     }
 
-    /** JPA needs the composite key as its own type; nothing else uses it. */
     public static class Key implements Serializable {
         private Instant periodStart;
         private Long assetId;

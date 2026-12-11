@@ -24,37 +24,21 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Dummy accounts for the local stack, created at startup under the dev profile only.
- *
- * <p>Not in db/seed, which holds the markets and the fee schedule: those are plain rows, and
- * these accounts need the services -- a bcrypt hash, an enrolled second factor, a minted API
- * key with its secret printed once. Living behind {@code @Profile("dev")}, they exist only where
- * that profile is on, which is the local compose stack and nowhere else.
- *
- * <p>Idempotent by email: a restart adds nothing, and {@code docker compose down -v} recreates
- * everything on the next start. The authenticator secrets are fixed (CONTRIBUTING lists them), so
- * an app set up once keeps working; the API secret is minted by the service and printed once.
- */
 @Component
 @Profile("dev")
 public class DevSeeder {
 
     private static final Logger log = LoggerFactory.getLogger(DevSeeder.class);
 
-    /** One password for all of them; long enough for registration's rule. */
     static final String PASSWORD = "dev-password";
-    /** 1e8-scaled: 1,000,000 units of every asset -- enough to trade any market for a while. */
     private static final long BALANCE = 1_000_000L * 100_000_000L;
 
-    /** What each account has, so the gates can be seen from every side. */
-    /** {@code totpSecret} is fixed, so an authenticator app set up once keeps working across resets. */
     record Persona(String email, String name, boolean kyc, String totpSecret, boolean apiKey, boolean funded) {}
 
     static final List<Persona> PERSONAS = List.of(
-            new Persona("alice@example.com", "Alice", true, "ALICEDEVSECRET2345ALICEDEVSECRET", true, true),  // everything, incl. an API key
-            new Persona("bob@example.com", "Bob", true, "BOBDEVSECRET234567BOBDEVSECRET23", false, true),     // can trade, no key
-            new Persona("carol@example.com", "Carol", false, null, false, true));                             // verified email only: sees the gates
+            new Persona("alice@example.com", "Alice", true, "ALICEDEVSECRET2345ALICEDEVSECRET", true, true),
+            new Persona("bob@example.com", "Bob", true, "BOBDEVSECRET234567BOBDEVSECRET23", false, true),
+            new Persona("carol@example.com", "Carol", false, null, false, true));
 
     private final UserRepository users;
     private final PasswordEncoder passwords;
@@ -90,12 +74,11 @@ public class DevSeeder {
         log.warn("DEV PROFILE -- {} of {} seed accounts created; password for all: {}", created, PERSONAS.size(), PASSWORD);
     }
 
-    /** One transaction per persona, so a failure leaves no half-made account to trip the next start. */
     @Transactional
     void create(Persona p) {
         User user = new User(p.email(), passwords.encode(PASSWORD));
         user.setName(p.name());
-        user.setEmailVerified(true); // no inbox to read here
+        user.setEmailVerified(true);
         user = users.save(user);
         Long id = user.getId();
         StringBuilder out = new StringBuilder("\n  ").append(p.email());
@@ -108,7 +91,6 @@ public class DevSeeder {
             mfa.confirmTotpEnrolment(id, Totp.codeAt(secret, Instant.now()), "127.0.0.1");
             out.append("\n    authenticator secret: ").append(secret).append(" (fixed; see CONTRIBUTING)");
             if (p.apiKey()) {
-                // The enrolment spent the current step; the next one is within the allowed drift.
                 CreatedApiKey key = apiKeys.create(id, "dev", true, true, false, List.of(), null,
                         Totp.codeAt(secret, Instant.now().plusSeconds(30)), "127.0.0.1");
                 out.append("\n    api key: ").append(key.key().getApiKey())

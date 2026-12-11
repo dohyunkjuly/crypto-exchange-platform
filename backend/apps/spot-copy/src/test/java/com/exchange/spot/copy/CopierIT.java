@@ -63,21 +63,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * The copier against the real tables and the real order path (docs/reference/copy-trading.md):
- * a closed lead order becomes each follower's order, once; a copy's outcome is kept; five
- * failures close the account, which is emptied only once it has settled.
- *
- * <p>The events are handed to the handler rather than published. Published, the running
- * settlement app would read them too, and an event for an order with no row stops its
- * partition. The copies themselves are real orders, on a market of the test's own.
- *
- * <p>Skips when spot-settlement is running: it would settle the copies as the test does by
- * hand, and two writers on one balance is how a lock goes negative.
- */
 @SpringBootTest(properties = {
-        // Driven by hand: the listener would bring in every other event on the topic, and the
-        // sweep would close an account between two assertions.
         "spring.kafka.listener.auto-startup=false",
         "exchange.copy.close-sweep-ms=3600000",
         "exchange.copy.share-cron=-",
@@ -131,7 +117,6 @@ class CopierIT {
     void seed() {
         usdt = assets.findBySymbol("USDT").orElseThrow().getId();
         Long base = assets.save(new Asset("CB" + suffix, "copier test base", AssetType.CRYPTO, 8)).getId();
-        // Tick 0.01, step 0.001, minimum 0.001, minimum notional 10.
         SpotSymbol made = new SpotSymbol("CB" + suffix + "USDT", base, usdt, 1_000_000L, 100_000L, 100_000L,
                 1_000_000 * ONE, 10 * ONE, 0);
         made.setStatus(SymbolStatus.TRADING);
@@ -156,7 +141,6 @@ class CopierIT {
         jdbc.update("DELETE FROM copy_leaders WHERE id = ?", (Object) leader);
         jdbc.update("DELETE FROM spot_command_outbox WHERE symbol = ?", market.getSymbol());
         jdbc.update("DELETE FROM spot_orders WHERE symbol_id = ?", market.getId());
-        // Subs before their master: parent_user_id is a real foreign key, same domain.
         for (Long id : accounts.reversed()) {
             jdbc.update("DELETE FROM wallet_transfers WHERE from_user_id = ? OR to_user_id = ?", id, id);
             jdbc.update("DELETE FROM wallet_ledger_entries WHERE user_id = ?", id);
@@ -174,9 +158,6 @@ class CopierIT {
         CopyFollow ratio = follower("ratio", CopyMode.FIXED_RATIO, null, 1_000 * ONE);
         CopyFollow fixed = follower("fixed", CopyMode.FIXED_AMOUNT, 20 * ONE, 1_000 * ONE);
 
-        // The leader spent half their USDT buying 5 at 100, against two resting orders. The
-        // engine stamps both trades FILLED, as it does for every trade of a taker: nothing is
-        // copied until what filled covers the order. The last trade is delivered twice.
         UUID buy = leadOrder(Side.BUY, CopyLeadOrder.WHOLE / 2, 500 * ONE, 5 * ONE);
         handler.handle(List.of(trade(buy, 3 * ONE, 300 * ONE, OrderStatus.ORDER_STATUS_FILLED)));
         assertThat(rows(ratio)).as("the first of two trades is not the order closing").isEmpty();
@@ -197,7 +178,6 @@ class CopierIT {
         assertThat(rows(fixed)).hasSize(1);
         assertThat(leadOrders.findById(buy).orElseThrow().getCopiedAt()).isNotNull();
 
-        // One copy trades, the other closes unfilled.
         handler.handle(List.of(trade(ratioBuy.getId(), ONE, 100 * ONE, OrderStatus.ORDER_STATUS_PARTIALLY_FILLED),
                 cancel(copyOf(fixed, buy).getId())));
         assertThat(rows(ratio).get(0).getStatus()).isEqualTo(CopyOrderStatus.FILLED);
@@ -206,7 +186,6 @@ class CopierIT {
         assertThat(follows.findById(ratio.getId()).orElseThrow().getFailuresInRow()).isZero();
         assertThat(follows.findById(fixed.getId()).orElseThrow().getFailuresInRow()).isEqualTo(1);
 
-        // The leader sells a fifth of their holding. One follower holds 0.6, the other missed the buy.
         balanceService.credit(ratio.getCopyUserId(), market.getBaseAssetId(), 6 * ONE / 10, ReferenceType.DEPOSIT,
                 "copier-it", "copier-it:base:" + suffix);
         UUID sell = leadOrder(Side.SELL, CopyLeadOrder.WHOLE / 5, ONE, ONE);
@@ -248,16 +227,13 @@ class CopierIT {
         assertThat(saleOrder.getOrderType()).isEqualTo(OrderType.MARKET);
         assertThat(saleOrder.getQuantity()).as("everything it held").isEqualTo(ONE / 2);
 
-        // A sixth lead order is not copied: the account is no longer following.
         UUID after = leadOrder(Side.BUY, CopyLeadOrder.WHOLE / 2, 500 * ONE, 5 * ONE);
         handler.handle(List.of(trade(after, 5 * ONE, 500 * ONE, OrderStatus.ORDER_STATUS_FILLED)));
         assertThat(rows(follow)).noneMatch(c -> after.equals(c.getLeadOrderId()));
 
-        // Its orders are still open and its funds still locked: nothing may be returned yet.
         sweeper.sweep();
         assertThat(follows.findById(follow.getId()).orElseThrow().getStatus()).isEqualTo(FollowStatus.CLOSING);
 
-        // What settlement does when every one of those orders is cancelled unfilled.
         jdbc.update("UPDATE spot_orders SET status = 'CANCELED' WHERE user_id = ?", follow.getCopyUserId());
         jdbc.update("UPDATE wallet_balances SET available = available + locked, locked = 0 WHERE user_id = ?",
                 follow.getCopyUserId());
@@ -296,7 +272,6 @@ class CopierIT {
         assertThat(orders.findById(sale.getOrderId()).orElseThrow().getQuantity()).as("everything it held")
                 .isEqualTo(ONE / 2);
 
-        // A second follower, when the leader stops of their own accord.
         CopyFollow other = follower("gone2", CopyMode.FIXED_RATIO, null, 1_000 * ONE);
         leader = leaders.findById(leaderId).orElseThrow();
         leader.setStatus(LeaderStatus.CLOSED);
@@ -312,7 +287,6 @@ class CopierIT {
                 .as("an account already closing keeps the reason it started with").isEqualTo(CloseReason.LEADER_SUSPENDED);
     }
 
-    /** A follower who may trade, with a funded copy account following the test's leader. */
     private CopyFollow follower(String name, CopyMode mode, Long amountPerOrder, long funded) {
         User master = new User("copier-" + name + "-" + suffix + "@x.dev", null);
         master.setEmailVerified(true);
@@ -340,7 +314,6 @@ class CopierIT {
         return id;
     }
 
-    /** As the order path's hook leaves one when a lead account places an order. */
     private UUID leadOrder(Side side, long fraction, long amount, long quantity) {
         UUID id = Ulid.randomUuid();
         leadOrders.save(new CopyLeadOrder(id, leaderId, market.getId(), side, fraction, amount, quantity));
@@ -362,7 +335,6 @@ class CopierIT {
         return balances.findByUserIdAndAssetId(userId, assetId).map(Balance::getAvailable).orElse(0L);
     }
 
-    /** The order as the taker of one trade. */
     private Event trade(UUID orderId, long quantity, long quote, OrderStatus status) {
         return Event.newBuilder().setSymbol(market.getSymbol()).setSequence(++sequence)
                 .setTradeExecuted(TradeExecuted.newBuilder().setTradeId(bytes(Ulid.randomUuid()))

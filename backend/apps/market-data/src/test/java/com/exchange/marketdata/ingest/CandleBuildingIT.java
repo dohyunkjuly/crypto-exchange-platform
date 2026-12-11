@@ -39,41 +39,22 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/**
- * The end-to-end proof, against a REAL Kafka broker and a REAL MongoDB: trades published
- * to {@code exchange.spot.events.v1} become candles.
- *
- * <p>The second test is the one that matters most. Kafka delivers at least once, and
- * candle volume is accumulated -- so a redelivered batch is the failure mode that would
- * corrupt this collection silently, with no exception and no log line, and only show up
- * as a chart that disagrees with the trade tape. Publishing the identical events twice
- * and asserting the volume did not move is the only way to know the watermark actually
- * works end to end rather than merely in a mocked unit test.
- *
- * <p>Skipped, not failed, when the infrastructure is not running -- same convention as
- * {@code WhaleSettlementIT}.
- */
 class CandleBuildingIT {
 
     private static final String BOOTSTRAP = "localhost:9092";
-    private static final long PRICE = 100_00000000L;      // 100.00000000
-    private static final long QUANTITY = 2_00000000L;     // 2.0
+    private static final long PRICE = 100_00000000L;
+    private static final long QUANTITY = 2_00000000L;
     private static final long QUOTE_QUANTITY = 200_00000000L;
 
-    /** Every symbol this test invented, so its candles can be removed afterwards. Held
-     *  rather than derived, because the suffix is random per test. */
     private final List<String> usedSymbols = new ArrayList<>();
 
     @BeforeAll
     static void requireInfrastructure() {
         requirePort("kafka", 9092);
         requirePort("mongodb", 27018);
-        // market-data consumes this topic but does not declare it -- see EventsTopic.
         EventsTopic.ensureExists(BOOTSTRAP);
     }
 
-    /** These candles are proof of a past run, not data anyone wants: leaving them behind is
-     *  what turned this collection into several hundred stray documents. */
     @AfterEach
     void removeTestCandles() {
         if (usedSymbols.isEmpty()) {
@@ -104,11 +85,8 @@ class CandleBuildingIT {
                     trade(2, at.plusSeconds(5), 130_00000000L, 1_00000000L, 130_00000000L),
                     trade(3, at.plusSeconds(9), 90_00000000L, 3_00000000L, 270_00000000L)));
 
-            // Until the last trade is in, not the first: the three may arrive in more than one
-            // batch, and a candle holding only the first would pass "present" and fail the rest.
             await(() -> oneMinute(candles, symbol, at).filter(c -> c.getLastSequence() == 3L).isPresent());
 
-            // Every configured interval got its own bucket, not just the base one.
             for (CandleInterval interval : CandleInterval.values()) {
                 Optional<Candle> candle = candles.findById(Market.SPOT,
                         Candle.idOf(Market.SPOT, symbol, interval, interval.bucketStart(at)));
@@ -116,25 +94,17 @@ class CandleBuildingIT {
             }
 
             Candle minute = oneMinute(candles, symbol, at).orElseThrow();
-            assertThat(minute.getOpen()).isEqualTo(PRICE);              // first trade
+            assertThat(minute.getOpen()).isEqualTo(PRICE);
             assertThat(minute.getHigh()).isEqualTo(130_00000000L);
             assertThat(minute.getLow()).isEqualTo(90_00000000L);
-            assertThat(minute.getClose()).isEqualTo(90_00000000L);      // last trade
-            assertThat(minute.getVolume()).isEqualTo(6_00000000L);      // 2 + 1 + 3
+            assertThat(minute.getClose()).isEqualTo(90_00000000L);
+            assertThat(minute.getVolume()).isEqualTo(6_00000000L);
             assertThat(minute.getQuoteVolume()).isEqualTo(600_00000000L);
             assertThat(minute.getTradeCount()).isEqualTo(3);
             assertThat(minute.getLastSequence()).isEqualTo(3L);
         }
     }
 
-    /**
-     * The tape is built from the same batch, so it is proved on the same events.
-     *
-     * <p>The assertion that matters is what the stored document does <b>not</b> contain.
-     * Every field on the wire is available to the writer, including the two user ids and
-     * both fee rates, and a public tape that carried any of them would let anyone watching
-     * a screen reconstruct who is trading. Nothing would fail if it did.
-     */
     @Test
     void printsTradesToThePublicTapeWithNoCounterpartyOrFees() throws Exception {
         String symbol = symbol("ITTAPE");
@@ -150,7 +120,6 @@ class CandleBuildingIT {
 
             await(() -> tape.recent(Market.SPOT, symbol, 10).size() == 2);
 
-            // Newest first, which is the order a tape prints.
             assertThat(tape.recent(Market.SPOT, symbol, 10))
                     .extracting(PublicTrade::sequence).containsExactly(2L, 1L);
             assertThat(tape.recent(Market.SPOT, symbol, 1))
@@ -191,9 +160,8 @@ class CandleBuildingIT {
             long volumeAfterFirst = oneMinute(candles, symbol, at).orElseThrow().getVolume();
             assertThat(volumeAfterFirst).isEqualTo(4_00000000L);
 
-            // Exactly what a Kafka redelivery looks like: the same events, again.
             publish(symbol, batch);
-            Thread.sleep(3_000); // give it time to genuinely process (and wrongly apply)
+            Thread.sleep(3_000);
 
             Candle after = oneMinute(candles, symbol, at).orElseThrow();
             assertThat(after.getVolume()).isEqualTo(volumeAfterFirst);
@@ -223,8 +191,6 @@ class CandleBuildingIT {
                 ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class))) {
             List<java.util.concurrent.Future<?>> pending = new ArrayList<>();
             for (Event event : events) {
-                // The symbol is stamped here rather than in trade(), so a batch can be
-                // republished verbatim to a different symbol per test.
                 byte[] payload = event.toBuilder().setSymbol(symbol).build().toByteArray();
                 pending.add(producer.send(new ProducerRecord<>(
                         Topics.SPOT_EVENTS, symbol, payload)));
@@ -252,7 +218,7 @@ class CandleBuildingIT {
                 .setMakerStatus(OrderStatus.ORDER_STATUS_FILLED)
                 .build();
         return Event.newBuilder()
-                .setSymbol("")   // replaced below by the caller's symbol
+                .setSymbol("")
                 .setSequence(sequence)
                 .setTimestampUs(at.toEpochMilli() * 1_000)
                 .setTradeExecuted(trade)
@@ -269,7 +235,6 @@ class CandleBuildingIT {
         }
         throw new IllegalStateException("timed out waiting for candles to be built");
     }
-
 
     private static void requirePort(String service, int port) {
         try (Socket socket = new Socket()) {

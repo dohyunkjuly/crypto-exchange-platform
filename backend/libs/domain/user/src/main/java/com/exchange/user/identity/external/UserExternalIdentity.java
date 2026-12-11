@@ -17,7 +17,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/** A link between one exchange account and one account at an identity provider. */
 @Entity
 @Table(name = "user_external_identities")
 @Getter
@@ -36,12 +35,10 @@ public class UserExternalIdentity {
     @Column(nullable = false, length = 16)
     private ExternalProvider provider;
 
-    /** The provider's immutable id -- Google's {@code sub}. Never the email; see V1__user.sql. */
+    /** The provider's immutable id, Google's {@code sub}. Never the email. */
     @Column(nullable = false, length = 255)
     private String subject;
 
-    /** What the provider said the address was when linked. Support and audit only, never
-     *  a lookup key: it drifts from both the provider's current value and ours. */
     @Column(length = 255)
     private String email;
 

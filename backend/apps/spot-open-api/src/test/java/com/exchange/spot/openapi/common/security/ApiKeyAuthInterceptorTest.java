@@ -41,7 +41,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.method.HandlerMethod;
 
-/** Every step of the gate broken in turn, each shown to fail with its own code. */
 @ExtendWith(MockitoExtension.class)
 class ApiKeyAuthInterceptorTest {
 
@@ -60,7 +59,6 @@ class ApiKeyAuthInterceptorTest {
     private UserApiKey key;
     private User user;
 
-    /** Stand-ins for controller methods, so the annotations are real ones on real methods. */
     static class Handlers {
         public void read() { }
         public void account(@CurrentUser User user, @CurrentUser UserApiKey key) { }
@@ -92,7 +90,6 @@ class ApiKeyAuthInterceptorTest {
         return new HandlerMethod(new Handlers(), m);
     }
 
-    /** A correctly signed request for {@code method path?query} with {@code body}, as of NOW. */
     private CachedBodyRequest signed(String method, String pathWithQuery, byte[] body) throws Exception {
         String path = pathWithQuery.split("\\?", 2)[0];
         MockHttpServletRequest raw = new MockHttpServletRequest(method, path);
@@ -213,7 +210,6 @@ class ApiKeyAuthInterceptorTest {
         verify(apiKeys, times(1)).touchLastUsed(eq(KEY_ID), eq(NOW));
     }
 
-    /** The key is cached and already names its owner, so the row is a read nothing here needs. */
     @Test
     @DisplayName("a cancel or a read runs on the cached key alone: the owner's row is not loaded")
     void theOwnerIsLoadedOnlyForWhatReadsIt() throws Exception {

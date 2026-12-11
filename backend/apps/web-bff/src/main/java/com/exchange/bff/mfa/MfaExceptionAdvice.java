@@ -10,20 +10,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Maps {@code MfaService}'s failures to this app's codes -- beside the feature that
- * surfaces them, the same way {@code OrderExceptionAdvice} sits beside orders.
- *
- * <p>Distinct from {@code EligibilityExceptionAdvice}, which handles a different question.
- * These four mean "something went wrong setting up or using your second factor". That one
- * means "your account is not permitted to do this yet" -- it comes back from placing an
- * order and from creating an API key, so it belongs with the authorization machinery
- * rather than here.
- *
- * <p>{@link InvalidMfaCodeException} is one code for wrong, expired and already-spent.
- * Splitting them would tell an attacker whether they hold the right secret and merely
- * mistimed it, which is exactly what a guessing attack needs to know.
- */
 @RestControllerAdvice
 public class MfaExceptionAdvice {
 

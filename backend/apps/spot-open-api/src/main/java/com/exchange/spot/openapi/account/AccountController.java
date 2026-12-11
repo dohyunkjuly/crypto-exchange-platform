@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** {@code GET /v1/account}: the account behind the key, its standing, and the key's own scope. */
 @RestController
 @RequestMapping("/v1/account")
 public class AccountController {

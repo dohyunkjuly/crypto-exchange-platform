@@ -18,11 +18,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * A customer's fee and order-limit overrides, and what they come to. Reads are any admin's; a
- * write is an OPERATOR's, audited, and a fee -- which moves money -- also wants a fresh code. Every
- * write answers with the tab as it now stands. The work is {@link UserOverridesService}'s.
- */
 @RestController
 @RequestMapping("/admin/users/{id}/overrides")
 public class UserOverridesController {

@@ -13,7 +13,6 @@ function load(key: string) {
   return fetchTrades({ customer: q.get("customer") ?? "", symbol: "", from: "", to: "" }, Number(q.get("page")), SIZE);
 }
 
-/** One customer's trades on their file, from their side. */
 export function CustomerTrades({ userId }: { userId: number }) {
   const [page, setPage] = useState(0);
   const { data, error } = useLoad(load, new URLSearchParams({ customer: String(userId), page: String(page) }).toString());

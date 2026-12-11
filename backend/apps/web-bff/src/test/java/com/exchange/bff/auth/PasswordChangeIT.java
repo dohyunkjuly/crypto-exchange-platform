@@ -29,7 +29,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Changing the password from inside the account, over real HTTP. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -102,8 +101,6 @@ class PasswordChangeIT {
         assertThat(get("/bff/auth/me", elsewhere).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
-    /** The current password must not stand in for the factor: it is exactly what a phished
-     *  account's attacker already has. */
     @Test
     @DisplayName("with 2FA on, only the authenticator code will do")
     void authenticatorCodeIsRequiredWith2fa() {
@@ -162,8 +159,6 @@ class PasswordChangeIT {
         enrolTotp(session);
         assertThat(data(get("/bff/mfa", session)).get("enabledAt")).isNotNull();
     }
-
-    // ------------------------------------------------------------------ helpers
 
     private String register() {
         String email = "pwchange-it-" + UUID.randomUUID() + "@example.com";

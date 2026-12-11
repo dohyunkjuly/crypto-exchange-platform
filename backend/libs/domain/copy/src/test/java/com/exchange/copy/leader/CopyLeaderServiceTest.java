@@ -25,7 +25,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-/** A customer leads at once, staff can stop them, and each state allows only what follows from it. */
 class CopyLeaderServiceTest {
 
     private static final long CUSTOMER = 1L;

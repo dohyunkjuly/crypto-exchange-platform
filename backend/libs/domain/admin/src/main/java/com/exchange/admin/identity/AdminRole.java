@@ -1,6 +1,6 @@
 package com.exchange.admin.identity;
 
-/** A floor, not a set of permissions: each role may do everything the one before it may. */
+/** Declaration order is the rank: {@link #atLeast} compares by it. */
 public enum AdminRole {
     VIEWER,
     OPERATOR,

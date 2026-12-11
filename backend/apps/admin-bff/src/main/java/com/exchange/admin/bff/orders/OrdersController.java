@@ -11,10 +11,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Every customer's orders, for support (docs/reference/admin.md). Read only: staff never cancel
- * or change a customer's order. The work is {@link OrdersService}'s.
- */
 @RestController
 @RequestMapping("/admin/orders")
 public class OrdersController {
@@ -25,10 +21,6 @@ public class OrdersController {
         this.service = service;
     }
 
-    /**
-     * @param customer an email or a customer id; a sub's orders are its own, found by its id
-     * @param state {@code open}, {@code closed}, or one status by name; nothing means all
-     */
     @GetMapping
     public Page_ list(@RequestParam(required = false) String customer, @RequestParam(required = false) String symbol,
                       @RequestParam(required = false) Side side, @RequestParam(required = false) String state,

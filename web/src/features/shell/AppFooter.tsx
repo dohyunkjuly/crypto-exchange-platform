@@ -5,14 +5,6 @@ import { useT } from "@/lib/i18n";
 import { LocaleLink } from "@/lib/i18n/LocaleLink";
 import { EXCHANGE_NAME } from "@/lib/env";
 
-/**
- * One footer for every page but the trading screen, which fills the window by design.
- *
- * <p>The same for everyone, signed in or not. The links behind the session gate are listed
- * unguarded on purpose -- a signed-out visitor following one lands on the login page and
- * arrives where they were going. Only pages that exist are listed; a column of dead links
- * reads as an unfinished site.
- */
 export function AppFooter() {
   const t = useT();
   const columns: { heading: string; links: { href: string; label: string }[] }[] = [

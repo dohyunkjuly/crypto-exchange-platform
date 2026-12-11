@@ -12,12 +12,6 @@ import { useT } from "@/lib/i18n";
 import { changePassword, fetchMfa } from "../shared/api";
 import { BackLink } from "../shared/BackLink";
 
-/**
- * Changing the password from inside the account: the new password twice, then
- * a pop-up for the one proof the server wants -- the authenticator code when 2FA is on, the
- * current password when not. No emailed code; that is the logged-out reset. This session stays,
- * every other one ends.
- */
 export function ChangePassword() {
   const t = useT();
   const mfa = useQuery({ queryKey: ["mfa"], queryFn: ({ signal }) => fetchMfa(signal) });

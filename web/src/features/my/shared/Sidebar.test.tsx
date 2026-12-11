@@ -7,7 +7,6 @@ vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 const { Sidebar } = await import("./Sidebar");
 
 afterEach(() => { nav.pathname = "/en/my/dashboard"; });
-// The rail is the second block; the first is the phone's dropdown.
 const rail = () => document.querySelector("nav > div:nth-of-type(2)") as HTMLElement;
 const phone = () => document.querySelector("nav > div:nth-of-type(1)") as HTMLElement;
 
@@ -44,7 +43,6 @@ describe("Sidebar", () => {
     nav.pathname = "/en/my/sub-accounts/assets";
     render(<Sidebar />);
 
-    // Closed: the button says where you are, and only the rail's copy of a link is in the tree.
     const toggle = within(phone()).getByRole("button", { name: "Asset management" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.getAllByRole("link", { name: "Dashboard" })).toHaveLength(1);
@@ -53,13 +51,11 @@ describe("Sidebar", () => {
     const sheet = document.getElementById("account-menu")!;
     expect(within(sheet).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
 
-    // The group you are in is open; the other is a heading until asked, as on the rail.
     expect(within(sheet).getByRole("link", { name: "Asset management" })).toBeInTheDocument();
     expect(within(sheet).queryByRole("link", { name: "Security" })).toBeNull();
     await u.click(within(sheet).getByRole("button", { name: "Account" }));
     expect(within(sheet).getByRole("link", { name: "Security" })).toBeInTheDocument();
 
-    // Choosing a page closes it: the page behind has changed.
     await u.click(within(sheet).getByRole("link", { name: "Dashboard" }));
     expect(toggle).toHaveAttribute("aria-expanded", "false");
   });

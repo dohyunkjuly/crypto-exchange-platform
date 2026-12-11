@@ -16,10 +16,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * A member of staff. Never a customer: separate table, separate login, separate cookie.
- * docs/reference/admin.md.
- */
 @Entity
 @Table(name = "admin_users")
 @Getter
@@ -45,12 +41,10 @@ public class AdminUser {
 
     private Instant disabledAt;
 
-    /** Set at enrolment, before the first code is checked; {@code totpConfirmedAt} says it works. */
     private byte[] totpSecretEncrypted;
 
     private Instant totpConfirmedAt;
 
-    /** Single use: a code is spent for its 30-second step, so one read off a screen cannot be replayed. */
     private Long totpLastUsedStep;
 
     @Generated(event = EventType.INSERT)

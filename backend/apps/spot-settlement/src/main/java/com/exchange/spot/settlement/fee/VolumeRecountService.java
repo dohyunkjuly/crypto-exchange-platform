@@ -23,20 +23,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * One UTC day of {@code spot_trades} becomes one {@code fee_user_daily_volumes} row per account
- * (docs/reference/fee-tiers.md).
- *
- * <p>Volume is measured in one asset, so a market quoted in anything else is converted at that
- * day's close -- the last trade of the day on the market that prices its quote in the volume
- * asset. Converting the day's total once, rather than each trade at its own price, is what the
- * published rule says and what a customer can check. A quote with no such market cannot be
- * valued, and its volume does not count: logged, not fatal, so one odd listing never stops
- * everyone else's tier.
- *
- * <p>The day is deleted and rewritten in one transaction, so a rerun is harmless and a trade
- * that settled after the first run is picked up by the next.
- */
 @Service
 public class VolumeRecountService {
 
@@ -58,7 +44,6 @@ public class VolumeRecountService {
         this.volumeAsset = volumeAsset;
     }
 
-    /** @return how many accounts traded that day */
     @Transactional
     public int recount(LocalDate day) {
         Instant from = day.atStartOfDay(ZoneOffset.UTC).toInstant();
@@ -89,7 +74,7 @@ public class VolumeRecountService {
         return rows.size();
     }
 
-    /** Units of the volume asset per unit of the market's quote, 1e8-scaled; empty when it cannot be priced. */
+    /** Units of the volume asset per unit of the market's quote, 1e8-scaled. */
     private Optional<Long> rate(SpotSymbol market, Long volumeAssetId, Instant from, Instant to) {
         if (market.getQuoteAssetId().equals(volumeAssetId)) {
             return Optional.of(Money.SCALE_FACTOR);

@@ -31,14 +31,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Staff moving the exchange's own money (docs/reference/treasury.md): fees on to the treasury,
- * and the treasury out to a customer. There is no third kind -- a customer is never credited
- * from nothing, so the books always say whose money it was.
- *
- * <p>Each move and its audit row commit together. A repeated request (same id) moves nothing and
- * writes no second row; the audit log's {@code after} is the move's record, reason and all.
- */
 @Service
 public class TreasuryMoves {
 
@@ -67,7 +59,6 @@ public class TreasuryMoves {
         this.json = json;
     }
 
-    /** Fees on to the treasury: the fee account is never spent from directly. */
     @Transactional
     public void moveFees(Long by, UUID id, String asset, String amount, String reason, String ip) {
         Asset moved = assets.getBySymbol(asset);
@@ -78,7 +69,6 @@ public class TreasuryMoves {
         }
     }
 
-    /** Treasury to a customer's main account; they move it to a sub themselves if they want. */
     @Transactional
     public void payOut(Long by, UUID id, String customer, String asset, String amount, String reason, String ip) {
         User to = recipient(customer);
@@ -90,7 +80,6 @@ public class TreasuryMoves {
         }
     }
 
-    /** The latest moves of both kinds, newest first, read back from their audit rows. */
     @Transactional(readOnly = true)
     public List<Move> history() {
         List<AdminAuditEntry> rows = auditLog.findByActionInOrderByIdDesc(MOVES, PageRequest.of(0, HISTORY));
@@ -113,7 +102,6 @@ public class TreasuryMoves {
         }
     }
 
-    /** By id or by email; only a main account, never a sub, a copy account or the house. */
     private User recipient(String customer) {
         String key = customer.trim();
         Optional<User> found = key.matches("\\d+") ? users.findById(Long.valueOf(key)) : users.findByEmail(key);

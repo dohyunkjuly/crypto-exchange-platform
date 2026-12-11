@@ -31,11 +31,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.support.Acknowledgment;
 
-/**
- * Both writers are mocked -- what is under test is the decoding between an {@code Event}
- * and the two writers' inputs, which is where a book gets silently corrupted rather than
- * loudly broken. Every assertion here is about a rule stated in {@code events.proto}.
- */
 @ExtendWith(MockitoExtension.class)
 class EventConsumerTest {
 
@@ -70,9 +65,6 @@ class EventConsumerTest {
                 new LevelDelta(Market.SPOT, SYMBOL, 1, BookSide.BID, PRICE, 3 * ONE));
     }
 
-    /** {@code resting_quantity}, not {@code quantity}: an order that crossed on arrival
-     *  put only its remainder on the book, and the part that traded is reported separately
-     *  as a fill. Adding the full quantity would double-count every marketable limit. */
     @Test
     void anAcceptUsesRestingQuantityNotTheOrdersFullSize() {
         consume(accepted(1, Side.SIDE_SELL, PRICE, 10 * ONE, 2 * ONE));
@@ -82,12 +74,6 @@ class EventConsumerTest {
                 .returns(BookSide.ASK, LevelDelta::side);
     }
 
-    /**
-     * The maker-side flip, and the single easiest thing to get backwards here. A taker who
-     * BOUGHT was filled by a resting ASK, so the ask side is what loses quantity. Copying
-     * {@code taker_side} straight across would take liquidity off the half of the book
-     * that was never involved -- growing one side and starving the other, with no error.
-     */
     @Test
     void aBuyingTakerRemovesFromTheAskSide() {
         consume(trade(1, Side.SIDE_BUY, PRICE, 2 * ONE));
@@ -112,15 +98,6 @@ class EventConsumerTest {
                 new LevelDelta(Market.SPOT, SYMBOL, 1, BookSide.BID, PRICE, -4 * ONE));
     }
 
-    /**
-     * A market order priced in the quote asset never rests, so when it runs out of
-     * affordable depth its cancel reports {@code canceled_quantity} in the QUOTE asset --
-     * see {@code OrderCanceled}'s own comment. Absent price is what marks those. Treating
-     * it as base quantity would subtract roughly the price in size from a level the order
-     * was never on: at 100/unit, a 400-quote cancel would remove 400 units instead of 4.
-     */
-    /** An IOC remainder, or a taker cut short by self-trade prevention: it has a price, but the
-     *  quantity at that level belongs to other orders that are still there. */
     @Test
     void aCancelOfQuantityThatNeverRestedChangesNoLevel() {
         consume(canceled(1, Side.SIDE_BUY, PRICE, 4 * ONE, false));
@@ -144,8 +121,6 @@ class EventConsumerTest {
         assertThat(deltas()).isEmpty();
     }
 
-    /** Zero-quantity remainders are never accepted at all, so one reaching here means the
-     *  order rested nothing and no level moved. */
     @Test
     void anAcceptThatRestedNothingChangesNoLevel() {
         consume(accepted(1, Side.SIDE_BUY, PRICE, 5 * ONE, 0));
@@ -153,8 +128,6 @@ class EventConsumerTest {
         assertThat(deltas()).isEmpty();
     }
 
-    /** A market order has no price because it never rests -- it crosses or it does not
-     *  happen. There is no level for it to be added to. */
     @Test
     void anAcceptWithNoPriceChangesNoLevel() {
         consume(Event.newBuilder()
@@ -172,7 +145,6 @@ class EventConsumerTest {
         assertThat(deltas()).isEmpty();
     }
 
-    /** A rejection is a fact that nothing happened: the order never reached the book. */
     @Test
     void aRejectionChangesNoLevel() {
         consume(Event.newBuilder()
@@ -187,11 +159,6 @@ class EventConsumerTest {
         assertThat(deltas()).isEmpty();
     }
 
-    /**
-     * The tape carries a fill stripped of everything private -- no user ids, no fee rates.
-     * Those are on the wire and are the one thing that must never reach a browser, so this
-     * asserts the shape rather than trusting the mapper.
-     */
     @Test
     void aTapeEntryCarriesOnlyPublicFields() {
         consume(trade(4, Side.SIDE_SELL, PRICE, 2 * ONE));
@@ -207,8 +174,6 @@ class EventConsumerTest {
         });
     }
 
-    /** Candles and the tape take only fills. An order resting or being withdrawn moves no
-     *  volume and prints no price, so none of it belongs on a chart or a tape. */
     @Test
     void onlyFillsReachTheCandleWriter() {
         consume(accepted(1, Side.SIDE_BUY, PRICE, 5 * ONE, 5 * ONE),
@@ -228,8 +193,6 @@ class EventConsumerTest {
                 .satisfies(entry -> assertThat(entry.trade().sequence()).isEqualTo(2L));
     }
 
-    /** A malformed record can never parse, so retrying the batch forever would stall both
-     *  projections over one bad byte. Skip it and acknowledge the rest. */
     @Test
     void aMalformedRecordIsSkippedAndTheBatchStillAdvances() {
         consumer.onEvents(List.of(
@@ -241,9 +204,6 @@ class EventConsumerTest {
         verify(ack).acknowledge();
     }
 
-    /** Handing the batch back is the whole retry mechanism: nack rewinds the consumer to the
-     *  batch's first record so the next poll returns it, and every writer is idempotent so
-     *  replaying it is safe. Not acknowledging alone would not bring it back. */
     @Test
     void aFailedWriteHandsTheBatchBack() {
         doThrow(new IllegalStateException("mongo is down")).when(depth).apply(anyList());
@@ -253,8 +213,6 @@ class EventConsumerTest {
         verify(ack).nack(0, EventConsumer.RETRY_AFTER);
         verify(ack, never()).acknowledge();
     }
-
-    // --- helpers ---
 
     private static Event amended(long sequence, Side side, long oldPrice, long newPrice,
                                  long oldRemaining, long resting, boolean pendingTrigger) {
@@ -286,7 +244,6 @@ class EventConsumerTest {
         assertThat(deltas().get(0).side()).isEqualTo(BookSide.ASK);
     }
 
-    /** It crossed and filled completely: it left its old level and rests nowhere. */
     @Test
     void anAmendThatTradedAwayEntirelyOnlyLeavesItsOldLevel() {
         consume(amended(7, Side.SIDE_BUY, PRICE, PRICE + ONE, 3 * ONE, 0, false));

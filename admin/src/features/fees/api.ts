@@ -1,6 +1,5 @@
 import { api } from "@/lib/api";
 
-/** Volume is a decimal string in the quote asset; rates are whole basis points (1 bps = 0.01%). */
 export type Level = { level: number; name: string; min30dVolume: string; makerFeeBps: number; takerFeeBps: number; updatedAt: string };
 export type LevelBody = Omit<Level, "level" | "updatedAt">;
 

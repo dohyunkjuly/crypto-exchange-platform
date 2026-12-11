@@ -23,19 +23,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The profit share (docs/reference/copy-trading.md): the leader's part of a follower's realized
- * profit, paid in the copy asset from the copy account to the leader's own account.
- *
- * <p>Cumulative, so a leader is paid once for each unit of profit:
- * {@code due = max(realized x rate - already paid, 0)}. A loss after a payout is not clawed
- * back; it has to be made up before anything more is due. The rate is the follow's own, frozen
- * when the follower started, so the formula means the same thing every time it runs.
- *
- * <p>Realized profit is read from {@code spot_trades} since the last settlement, through each
- * market's position ({@link PositionMath}); nothing on the fill path writes it. When the copy
- * account holds less of the copy asset than is due -- a later copied buy spent the proceeds --
- * what is there is paid and the rest stays owed, found again by the same formula next time.
- * Nothing is sold to pay a share: that would be a trade the follower did not choose.
+ * {@code due = max(realized x rate - already paid, 0)} at the follow's frozen rate: a loss after a payout is made up
+ * before more is due. A short copy account pays what it has and owes the rest: nothing is sold to pay.
  */
 @Service
 public class CopyProfitShareService {
@@ -68,14 +57,7 @@ public class CopyProfitShareService {
         this.quoteAsset = quoteAsset;
     }
 
-    /**
-     * Settles one copy account now. Joins the caller's transaction, so closing and withdrawing
-     * settle and move the funds together or not at all.
-     *
-     * @param week the Monday a {@link ShareTrigger#WEEKLY} settlement is for, and its idempotency
-     *             key: a week already settled is not settled again. Null for the other triggers.
-     * @return the settlement, or empty when nothing was due or the week was already done
-     */
+    /** Joins the caller's transaction. {@code week} is a WEEKLY settlement's idempotency key, null otherwise. */
     @Transactional
     public Optional<CopyProfitShare> settle(UUID followId, ShareTrigger trigger, LocalDate week) {
         if (trigger == ShareTrigger.WEEKLY && shares.existsByFollowIdAndWeek(followId, week)) {
@@ -106,7 +88,6 @@ public class CopyProfitShareService {
         return Optional.of(shares.save(share));
     }
 
-    /** What the copy account's fills since the last settlement realized, market by market. */
     private long realizeSinceLast(CopyFollow follow) {
         long realized = 0;
         for (Long symbolId : copyOrders.marketsOf(follow.getId())) {

@@ -4,11 +4,6 @@ import java.util.List;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 
-/**
- * A page that knows whether another follows, not how many there are. For the trade and ledger
- * lists: they are the exchange's largest tables, and counting them on every page is the one
- * cost a list there cannot afford.
- */
 public record Chunk<T>(List<T> items, int page, int size, boolean more) {
 
     public static final int MAX_SIZE = 100;

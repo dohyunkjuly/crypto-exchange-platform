@@ -15,12 +15,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/**
- * How fast fills become rows. Twenty accounts rest 2,200 small sells at the last price; another
- * takes them all with one order. Settlement then writes 2,000 trades and their balance moves,
- * and this watches MySQL: how long until every trade is there, and per trade, how long after
- * the engine executed it the row was committed ({@code created_at - executed_at}).
- */
 @Tag("performance")
 class SettlementBenchmark {
 
@@ -33,7 +27,6 @@ class SettlementBenchmark {
 
     @Test
     void two_thousand_fills_in_one_order() throws Exception {
-        // Twenty makers: an account may hold 200 open orders a market, and 2,200 sells rest here.
         List<Account> all = accounts(21, "perf-settle", "10000000");
         List<Account> makers = all.subList(0, 20);
         Account taker = all.get(20);

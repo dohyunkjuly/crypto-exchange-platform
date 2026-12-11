@@ -1,12 +1,7 @@
-/**
- * The symbols with a file in public/icons/coins/. Listed rather than probed, so an unknown
- * symbol renders the fallback immediately instead of a 404 and a broken-image flash.
- */
 export const COIN_ICONS = new Set([
   "ADA", "AVAX", "BCH", "BTC", "DOGE", "DOT", "ETH", "LINK", "LTC", "SOL", "TRX", "USDT", "XRP",
 ]);
 
-/** A coin's logo, or its first letter in a circle for an asset listed after these were added. */
 export function CoinIcon({ symbol, size = 20 }: { symbol: string; size?: number }) {
   const upper = symbol.toUpperCase();
   if (COIN_ICONS.has(upper)) {

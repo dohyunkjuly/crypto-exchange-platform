@@ -23,12 +23,6 @@ import { applyToLead, fetchLead, fetchLeader, fundLead, setPortfolioShown, stopL
 const control = "h-10 rounded-lg border border-border bg-surface-raised px-3 text-base text-text outline-none focus:border-border-strong";
 const tone = (s: LeadState) => (s === "ACTIVE" ? "text-up" : "text-muted");
 
-/**
- * The customer as a leader, one state at a time. Nothing yet: the form. Leading: the console -- the figures a follower sees, the holdings and the
- * money in and out, the keys, the settings. Closed or stopped by staff: a status, what is left
- * to take out, and a way to start again. It shows a state, never a reason: why staff decided
- * something is not the customer's to be told here.
- */
 export function Lead() {
   const t = useT();
   const describe = useDescribe();
@@ -59,11 +53,9 @@ export function Lead() {
   );
 }
 
-/** Nobody leading yet: the form, and only the form. */
 function Start({ page, onDone }: { page: LeadPage; onDone: () => void }) {
   const t = useT();
   return (
-    // The one page here that is a form: the form sits at a reading width, the page at the section's.
     <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
       <h1 className="text-xl font-semibold">{t("copy.beLeader")}</h1>
       <Apply lead={null} page={page} onDone={onDone} />
@@ -73,15 +65,12 @@ function Start({ page, onDone }: { page: LeadPage; onDone: () => void }) {
 
 type Tab = "overview" | "keys" | "settings";
 
-/** Leading: what a follower sees, then the account itself, the keys and the settings, each on its tab. */
 function Console({ lead, page, onChange }: { lead: MyLead; page: LeadPage; onChange: () => void }) {
   const t = useT();
   const [tab, setTab] = useState<Tab>("overview");
   const symbols = useQuery({ queryKey: ["symbols"], queryFn: ({ signal }) => fetchSymbols(signal), staleTime: 5 * 60_000 });
-  // The public profile, so the leader sees exactly what a follower sees.
   const profile = useQuery({ queryKey: ["copy-leader", lead.id], queryFn: ({ signal }) => fetchLeader(lead.id, signal) });
   const [moving, setMoving] = useState<"in" | "out" | null>(null);
-  // A lead account trades the copy asset's markets only, so the way in is one of those.
   const market = symbols.data?.find((m) => m.quoteAsset === page.quoteAsset);
   const stats = profile.data?.leader.stats ?? null;
   const tabs: { id: Tab; label: string }[] = [
@@ -122,7 +111,6 @@ function Console({ lead, page, onChange }: { lead: MyLead; page: LeadPage; onCha
 
       {tab === "overview" && (
         <>
-          {/* Laid out as the public profile: the figures beside the line, the holdings full width below. */}
           <div className="grid items-start gap-5 lg:grid-cols-[2fr_3fr]">
             <PerformanceCard stats={stats}>
               {row(t("copy.leadingBalance"), amount(profile.data?.leadingBalance, page.quoteAsset))}
@@ -170,7 +158,6 @@ function Holdings({ lead, page }: { lead: MyLead; page: LeadPage }) {
   );
 }
 
-/** What the leader can change about leading, and the way out, last. */
 function Settings({ lead, onChange }: { lead: MyLead; onChange: () => void }) {
   const t = useT();
   const [stopping, setStopping] = useState(false);
@@ -207,7 +194,6 @@ function Settings({ lead, onChange }: { lead: MyLead; onChange: () => void }) {
   );
 }
 
-/** Closed by the leader, or no longer available: the state, what is left to take out, and the way back in. */
 function Ended({ lead, page, onChange, applying, onApply, onClose }: {
   lead: MyLead; page: LeadPage; onChange: () => void; applying: boolean; onApply: () => void; onClose: () => void;
 }) {
@@ -245,11 +231,6 @@ function Ended({ lead, page, onChange, applying, onApply, onClose }: {
   );
 }
 
-/**
- * Becoming a leader, in one step: who, what they show, and what moves into the lead account.
- * The transfer's id is made once per form, so sending it twice funds once. Whether it leads at
- * once or waits for staff is the operator's setting, and the button says which.
- */
 function Apply({ lead, page, onDone }: { lead: MyLead | null; page: LeadPage; onDone: () => void }) {
   const t = useT();
   const [name, setName] = useState(lead?.displayName ?? "");
@@ -308,10 +289,6 @@ function Apply({ lead, page, onDone }: { lead: MyLead | null; page: LeadPage; on
   );
 }
 
-/**
- * In from the customer's own account, or back out to it. While leading only the quote asset
- * comes out, and only what is above the minimum; afterwards, anything the account holds.
- */
 function LeadFunds({ page, lead, direction, onClose, onDone }: {
   page: LeadPage; lead: MyLead; direction: "in" | "out"; onClose: () => void; onDone: () => void;
 }) {
@@ -330,7 +307,6 @@ function LeadFunds({ page, lead, direction, onClose, onDone }: {
   const holds = direction === "in"
     ? balances.data?.find((b) => b.asset === chosen)?.available ?? "0"
     : lead.holdings.find((h) => h.asset === chosen)?.available ?? "0";
-  // Leading, the minimum stays behind.
   const available = direction === "out" && leading ? withdrawable(holds, page.minBalance) : holds;
   const tooMuch = exceeds(amount, available);
   const pending = put.isPending || take.isPending;

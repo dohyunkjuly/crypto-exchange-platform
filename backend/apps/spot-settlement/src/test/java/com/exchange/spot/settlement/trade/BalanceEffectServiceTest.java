@@ -16,13 +16,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/**
- * {@link BalanceService} is mocked -- what's under test is that {@link
- * BalanceEffectService#applyGroup} makes ONE {@code applyBatch} call per group,
- * translating each {@link BalanceMutation.Kind} to its matching {@link MovementKind} in
- * order, not {@code BalanceService}'s own arithmetic (that's {@code
- * BalanceServiceTest}'s job).
- */
 @ExtendWith(MockitoExtension.class)
 class BalanceEffectServiceTest {
 

@@ -31,10 +31,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * Who may lead, over HTTP (docs/reference/copy-trading.md): an application waits, each decision
- * needs a fresh code and is audited with its reason, and approval is what makes the lead account.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
                 "EXCHANGE_NAME=Example Exchange"})
@@ -81,7 +77,6 @@ class CopyLeadersIT {
         jdbc.update("DELETE FROM admin_users WHERE id = ?", adminId);
         jdbc.update("DELETE FROM copy_leaders WHERE id = ?", (Object) Ulid.toBytes(leaderId));
         jdbc.update("DELETE FROM user_auth_events WHERE user_id = ?", customer);
-        // The lead account first: parent_user_id is a real foreign key, same domain.
         jdbc.update("DELETE FROM user_users WHERE parent_user_id = ?", customer);
         jdbc.update("DELETE FROM user_users WHERE id = ?", customer);
     }
@@ -95,7 +90,6 @@ class CopyLeadersIT {
         JsonNode leading = mine(call(session, HttpMethod.GET, "/admin/copy/leaders?status=ACTIVE", null, null));
         assertThat(leading.get("email").asText()).as("staff see whose leader it is").isEqualTo(tag + "-c@x.dev");
 
-        // Without the code: refused, and nothing changed.
         assertThat(call(session, HttpMethod.POST, "/admin/copy/leaders/" + leaderId + "/suspend",
                 Map.of("reason", "x"), null).getBody().get("code").asInt()).isEqualTo(2021);
         assertThat(status()).isEqualTo("ACTIVE");
@@ -130,7 +124,6 @@ class CopyLeadersIT {
     @Test
     @DisplayName("staff give a leader a profit share of their own and take it back, each with a fresh code, audited")
     void profitShare() {
-        // HttpURLConnection, TestRestTemplate's default, cannot send PATCH.
         rest.getRestTemplate().setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
         String session = signIn();
         String path = "/admin/copy/leaders/" + leaderId + "/profit-share";
@@ -173,7 +166,6 @@ class CopyLeadersIT {
         String cookie = login.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
         String uri = call(cookie, HttpMethod.POST, "/admin/auth/totp/enrol", Map.of(), null).getBody().get("data").get("provisioningUri").asText();
         secret = uri.replaceAll(".*secret=([A-Z2-7]+).*", "$1");
-        // One step back for the login, so a test has the current step and the next for two writes.
         call(cookie, HttpMethod.POST, "/admin/auth/totp/verify", Map.of("code", Totp.codeAt(secret, Instant.now().minusSeconds(30))), null);
         return cookie;
     }

@@ -3,7 +3,6 @@ import { below, compareFigures, exceeds, tone, withdrawable } from "./copyMath";
 
 describe("copyMath", () => {
   it("takes the minimum off what is held, exactly", () => {
-    // The float version showed 0.29999999999999716 here.
     expect(withdrawable("100.3", "100")).toBe("0.3");
     expect(withdrawable("100", "100")).toBe("0");
     expect(withdrawable("99.99999999", "100")).toBe("0");
@@ -32,7 +31,6 @@ describe("copyMath", () => {
     expect(compareFigures(null, "2", "other")).toBeGreaterThan(0);
     expect(compareFigures("2", null, "other")).toBeLessThan(0);
     expect(compareFigures(null, undefined, "other")).toBe(0);
-    // A satoshi apart still sorts: a float would call these equal past 2^53.
     expect(compareFigures("90071992547409.92", "90071992547409.93", "other")).toBeGreaterThan(0);
   });
 });

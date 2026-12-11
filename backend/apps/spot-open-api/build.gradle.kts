@@ -11,7 +11,7 @@ dependencies {
     implementation(project(":libs:domain:wallet"))
     implementation(project(":libs:domain:fee"))
     implementation(project(":libs:domain:spot"))
-    implementation(project(":libs:domain:copy")) // what a lead or a copy account's order must pass
+    implementation(project(":libs:domain:copy"))
     implementation(project(":libs:domain:marketdata"))
 
     implementation(libs.spring.boot.starter.web)
@@ -21,7 +21,6 @@ dependencies {
     implementation(libs.spring.boot.starter.websocket)
     implementation(libs.springdoc.openapi)
 
-    // @Getter on OpenApiErrorCode.
     compileOnly(libs.lombok)
     annotationProcessor(libs.lombok)
 

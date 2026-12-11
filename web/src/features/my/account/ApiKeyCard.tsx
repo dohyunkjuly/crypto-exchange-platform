@@ -14,12 +14,6 @@ import { CopyButton } from "../shared/CopyButton";
 import { Check, control } from "./CreateApiKey";
 import { SelectFilter } from "../shared/filters";
 
-/**
- * One key: the label, the masked key and what it may do at a glance; everything else behind
- * "Show details"; edit in place, behind the authenticator code, like creating one. Delete is an
- * icon: a row of "Delete" links reads like a list of things to click, and this is the one
- * button here that must not be clicked by accident.
- */
 export function ApiKeyCard({ apiKey: k, now, onDelete, editable = true }: {
   apiKey: ApiKey; now: Date; onDelete: () => void; editable?: boolean;
 }) {
@@ -58,9 +52,6 @@ export function ApiKeyCard({ apiKey: k, now, onDelete, editable = true }: {
   );
 }
 
-/** The create form's fields, filled from the key. The expiry is set afresh from the choice,
- *  counted from now, with the current one shown beside the field so nobody shortens or extends
- *  a key without seeing it. */
 function EditForm({ apiKey: k, onDone }: { apiKey: ApiKey; onDone: () => void }) {
   const t = useT();
   const locale = useLocale();

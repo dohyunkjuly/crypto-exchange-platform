@@ -4,7 +4,6 @@ export type OrderStatus =
   | "PENDING_TRIGGER" | "NEW" | "PARTIALLY_FILLED" | "PENDING_CANCEL"
   | "FILLED" | "CANCELED" | "REJECTED" | "EXPIRED";
 
-/** Amounts are decimal strings. A market order has no price; one sized in quote has no quantity. */
 export type Order = {
   id: string; symbol: string; base: string; quote: string; userId: number; userEmail: string | null;
   side: "BUY" | "SELL"; type: string; status: OrderStatus;
@@ -17,7 +16,6 @@ export type Fill = {
 export type Page = { items: Order[]; total: number; page: number; size: number };
 export type Detail = { order: Order; fills: Fill[] };
 
-/** `from` and `to` are instants; `to` is exclusive. */
 export type Filters = { customer: string; symbol: string; side: string; state: string; from: string; to: string };
 
 export function fetchOrders(f: Filters, page: number, size: number) {

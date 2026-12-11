@@ -75,9 +75,6 @@ class SubAccountServiceTest {
         assertThat(made.getPasswordHash()).as("nothing logs in as a sub").isNull();
         assertThat(made.isEmailVerified()).isTrue();
 
-        // Random on both sides, and nothing of the master's in it: an identifier, not a mailbox.
-        // The master's address, not its local part alone: eighteen random characters spell
-        // "ann" about once in 2,600 runs, and CI found that one.
         assertThat(made.getEmail()).matches("[a-z0-9]{8}_virtual@[a-z0-9]{10}\\.com");
         assertThat(made.getEmail()).doesNotContain("ann@").doesNotContain("example.com");
         assertThat(service.create(1L, "second", "ip").getEmail()).isNotEqualTo(made.getEmail());
@@ -127,7 +124,6 @@ class SubAccountServiceTest {
         assertThatThrownBy(() -> service.requireTransferable(1L, 1L, 2L)).isInstanceOf(TradingSuspendedException.class);
         master.setTradingSuspendedAt(null);
 
-        // Otherwise a suspended sub's funds would move to a sibling that still trades.
         sub.setTradingSuspendedAt(Instant.now());
         assertThatThrownBy(() -> service.requireTransferable(1L, 2L, 1L)).isInstanceOf(TradingSuspendedException.class);
         assertThatThrownBy(() -> service.requireTransferable(1L, 1L, 2L)).isInstanceOf(TradingSuspendedException.class);
@@ -139,7 +135,6 @@ class SubAccountServiceTest {
         User copy = user(3L, "c_virtual@x.com", UserType.SUB, 1L);
         copy.setSubPurpose(SubPurpose.COPY);
         when(users.findById(3L)).thenReturn(Optional.of(copy));
-        // Twenty copy accounts beside the one ordinary sub: the limit counts only the ordinary one.
         List<User> family = new java.util.ArrayList<>(Collections.nCopies(SubAccountService.MAX_SUB_ACCOUNTS, copy));
         family.add(sub);
         when(users.findByParentUserId(1L)).thenReturn(family);

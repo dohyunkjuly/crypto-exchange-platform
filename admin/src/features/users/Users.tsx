@@ -11,11 +11,6 @@ import { StatusWord } from "./StatusWord";
 
 const SIZE = 25;
 
-/**
- * Customers, newest first, searched on the server: unlike assets, this list is not bounded.
- * The search and the page live in the URL, so a refresh keeps them and a link means the one you
- * sent. Sub-accounts are not listed -- a sub is reached through its master.
- */
 export function Users() {
   const router = useRouter();
   const pathname = usePathname();

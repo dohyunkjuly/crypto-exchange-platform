@@ -35,8 +35,8 @@ class InboundBudgetTest {
         assertThat(budget.onMessage(t.plusSeconds(3))).isEqualTo(Verdict.DISCONNECT);
 
         InboundBudget calm = new InboundBudget(1, 3);
-        calm.onMessage(T0); calm.onMessage(T0);                 // over in second 0
-        assertThat(calm.onMessage(T0.plusSeconds(1))).isEqualTo(Verdict.ALLOW); // under in second 1 resets
+        calm.onMessage(T0); calm.onMessage(T0);
+        assertThat(calm.onMessage(T0.plusSeconds(1))).isEqualTo(Verdict.ALLOW);
         calm.onMessage(T0.plusSeconds(5)); 
         assertThat(calm.onMessage(T0.plusSeconds(5))).isEqualTo(Verdict.REFUSE);
     }

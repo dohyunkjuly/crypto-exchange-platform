@@ -17,11 +17,6 @@ const STATUSES: { id: KycStatus; label: string }[] = [
   { id: "REJECTED", label: "Rejected" }, { id: "EXPIRED", label: "Expired" },
 ];
 
-/**
- * The compliance queue. Waiting submissions oldest first -- a queue is worked from the back --
- * and each is decided in place, with a fresh authenticator code, because approving is what
- * opens trading. What is shown is what the customer typed; the documents are the provider's.
- */
 export function Kyc() {
   const admin = useAdmin();
   const router = useRouter();
@@ -107,8 +102,6 @@ export function Kyc() {
   );
 }
 
-/** How long it has waited -- what the queue is sorted by, and what a reviewer feels. Over a day
- *  it turns amber, over three red: a queue is judged by its oldest entry. */
 function Age({ iso }: { iso: string | null }) {
   const now = useNow();
   if (!iso) return <span className="text-dim">—</span>;
@@ -118,10 +111,6 @@ function Age({ iso }: { iso: string | null }) {
   return <span className={`pill ${tone} font-mono`} title={iso}>{label}</span>;
 }
 
-/**
- * Approve to a level with an expiry, or reject with a reason the customer will read. Either way
- * the code comes last, after the decision is typed: the form is the what, the code is the proof.
- */
 function Decide({ item, verdict, onClose, onDone }: {
   item: Submission; verdict: "approve" | "reject"; onClose: () => void; onDone: (message: string) => void;
 }) {

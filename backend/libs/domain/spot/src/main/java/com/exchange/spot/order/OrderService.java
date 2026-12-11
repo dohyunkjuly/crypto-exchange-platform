@@ -66,19 +66,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * Validates, resolves fees, locks funds and publishes a spot order. Shared by web-bff and
- * spot-open-api, so it takes and returns plain values rather than either app's DTOs and throws
- * code-less exceptions ({@code com.exchange.spot.order.exception}) that each app's own
- * {@code OrderExceptionAdvice} maps -- see AGENTS.md's "does more than one app need it?".
- *
- * <p><b>Does not check KYC or 2FA.</b> That gate is at each app's edge, because both apps
- * already load the user to authenticate and checking here would cost a read per order. A new
- * caller must apply it itself: {@code EligibilityService.requireCanTrade}. Placement only --
- * key creation stays gated in the domain, since minting a credential is not a hot path.
- *
- * <p>See docs/reference/order-types.md for the sizing and validation table this implements.
- */
+/** Does not check KYC or 2FA: each app's edge must call {@code EligibilityService.requireCanTrade} (docs/reference/trading-gate.md). */
 @Service
 public class OrderService {
 
@@ -105,15 +93,9 @@ public class OrderService {
     private final CommandOutboxService outbox;
     private final CommandPartitions commandPartitions;
     private final EnginePresence enginePresence;
-    /** Empty in an app with nothing to say about sub-accounts' orders. */
     private final Optional<SubAccountOrderHook> subAccountHook;
 
-    /**
-     * Placing, amending and cancelling are each a transaction that ENDS, and then a send.
-     * {@code @Transactional} would not do: it keeps the database connection until the method
-     * returns, so the send -- and the marking of the outbox row, which needs a connection of
-     * its own -- would happen while still holding one. See {@link CommandOutboxService}.
-     */
+    /** Not {@code @Transactional}: the transaction must end before the send. */
     private final TransactionTemplate transaction;
 
     public OrderService(SpotOrderRepository spotOrders, SpotSymbolRepository spotSymbols,
@@ -140,17 +122,14 @@ public class OrderService {
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
-    /** What a transaction decided to send, carried out of it so the sending happens after it. */
     private record Outgoing(SpotCommandOutbox row, SpotSymbol market,
                             com.exchange.contracts.spot.v1.Command direct) {
         static final Outgoing NOTHING = new Outgoing(null, null, null);
 
-        /** Through the outbox: committed with the order, sent by the publisher after the 202. */
         static Outgoing queued(SpotCommandOutbox row) {
             return new Outgoing(row, null, null);
         }
 
-        /** Straight to Kafka: a command that wrote nothing, so there is nothing to keep in step. */
         static Outgoing direct(SpotSymbol market, com.exchange.contracts.spot.v1.Command command) {
             return new Outgoing(null, market, command);
         }
@@ -170,29 +149,6 @@ public class OrderService {
         }
     }
 
-    /**
-     * @return the placed (or, on an idempotent replay, the original) order, as it was committed:
-     *         a caller that answers with the order must not read it back, which was a second
-     *         transaction on every order placed
-     * @throws SymbolNotFoundException no symbol matches {@code symbol}
-     * @throws SymbolNotTradingException the symbol isn't accepting new orders
-     * @throws MarketOrdersDisabledException a MARKET order on a symbol that disallows them
-     * @throws StopOrdersDisabledException a conditional order on a symbol that disallows them
-     * @throws TimeInForceNotSupportedException GTD, or a missing time in force
-     * @throws InvalidPriceException price missing or off-tick where required
-     * @throws InvalidStopPriceException stop price missing (and not trailing) or off-tick
-     * @throws InvalidQuantityException quantity/quoteOrderQty missing, off-step, or out of range
-     * @throws QuoteOrderQtyRequiredException a market-firing BUY without quoteOrderQty
-     * @throws QuoteOrderQtyNotSupportedException quoteOrderQty on a SELL or a fixed-price order
-     * @throws InvalidTrailingDeltaException trailingDeltaBps out of bounds or misplaced
-     * @throws FokWithExpireBothNotSupportedException FOK with EXPIRE_BOTH
-     * @throws NotionalOutOfRangeException price*quantity outside the symbol's allowed range
-     * @throws OrderLimitExceededException the account or symbol open-order cap is reached
-     * @throws AlgoOrderLimitExceededException the account or symbol open-conditional-order cap
-     *         is reached
-     * @throws ManualOrderNotAllowedException a sub-account that is not traded by hand
-     * @throws MarketNotAllowedException a sub-account that may not trade this market
-     */
     public OrderDetail placeOrder(Long userId, String symbol, Side side, OrderType orderType,
                            TimeInForce requestedTimeInForce, String priceDecimal,
                            String stopPriceDecimal, String quantityDecimal,
@@ -205,12 +161,6 @@ public class OrderService {
                 trailingDeltaBps);
     }
 
-    /**
-     * As above, for an account that may be a sub-account.
-     *
-     * @param masterId the account's master, whose fee a sub pays in full -- override or tier
-     *                 ({@code FeeQueryService}); null for a master
-     */
     public OrderDetail placeOrder(Long userId, Long masterId, String symbol, Side side, OrderType orderType,
                            TimeInForce requestedTimeInForce, String priceDecimal,
                            String stopPriceDecimal, String quantityDecimal,
@@ -225,19 +175,7 @@ public class OrderService {
         return placed.order();
     }
 
-    /**
-     * The copier's door (docs/reference/copy-trading.md): an order in a copy account, which
-     * {@link SubAccountOrderHook} refuses to everyone else, so it does not pass the hook.
-     *
-     * <p>{@code alongside} runs in the placing transaction, after the order and its command are
-     * written and before anything is sent: the copier's own record of the copy commits with the
-     * order or not at all, which is what makes a copy happen once. It must not start a
-     * transaction of its own or send anything.
-     *
-     * @param priceDecimal null for a market order
-     * @throws RuntimeException as {@link #placeOrder}, and whatever {@code alongside} throws:
-     *         either way nothing is written and nothing is sent
-     */
+    /** {@code alongside} runs in the placing transaction, before anything is sent: it must not open one or send. */
     public OrderDetail placeCopyOrder(Long userId, Long masterId, String symbol, Side side, OrderType orderType,
                                       TimeInForce timeInForce, String priceDecimal, String quantityDecimal,
                                       Consumer<OrderDetail> alongside) {
@@ -296,10 +234,6 @@ public class OrderService {
                 == com.exchange.contracts.spot.v1.SelfTradePreventionMode.SELF_TRADE_PREVENTION_MODE_EXPIRE_BOTH) {
             throw new FokWithExpireBothNotSupportedException();
         }
-        // MARKET is always IOC internally (it fills instantly or not at all) -- the
-        // engine enforces this by rejecting one that carries a time in force at all,
-        // so the persisted row and the published command both use this instead of
-        // whatever (nothing) the request carried.
         TimeInForce timeInForce = orderType == OrderType.MARKET
                 ? TimeInForce.IOC : requestedTimeInForce;
 
@@ -407,8 +341,7 @@ public class OrderService {
         }
         spotOrders.save(order);
 
-        // With the row and the lock, not after them: a command Kafka has for an order this
-        // transaction rolled back is the engine trading on funds nobody holds. CommandOutboxService.
+        // With the row and the lock: a command for a rolled-back order trades on funds nobody holds.
         return new Placed(new OrderDetail(order, spotSymbol.getSymbol()),
                 Outgoing.queued(outbox.enqueue(spotSymbol, orderId, userId,
                         placeCommand(orderId, spotSymbol.getSymbol(), userId, side, orderType,
@@ -416,37 +349,13 @@ public class OrderService {
                                 trailingDeltaBps, clientOrderId, selfTradePreventionMode))));
     }
 
-    /**
-     * Asks the engine to cancel an order. Writes nothing, unless the order's own place or
-     * amend has not reached the engine yet -- then the cancel is queued behind it in the
-     * outbox rather than sent past it, which the engine would answer with silence.
-     *
-     * <p>Unlike {@link #placeOrder}, this deliberately does <b>not</b> touch the row or unlock
-     * funds:
-     *
-     * <ol>
-     *   <li>A cancel is a <i>request</i>. Whether it beats an in-flight fill is decided by the
-     *       engine, on the partition, in command order. Writing CANCELED here would assert a
-     *       result this service does not know; {@code spot-settlement} writes it when the
-     *       {@code OrderCanceled} event says so, unlocking exactly what was still resting.
-     *   <li>It would corrupt concurrent fills. Fills go through
-     *       {@link SpotOrderRepository#applyFillAtomically}, a bulk UPDATE that bumps
-     *       {@code version} -- loading and saving here would either throw an optimistic-lock
-     *       failure on an ordinary race or write back a stale {@code filledQuantity}.
-     * </ol>
-     *
-     * @throws OrderNotFoundException      no such order, or it belongs to someone else
-     * @throws OrderNotCancelableException already in a terminal state
-     */
+    /** Never load and save the row here: it would race {@link SpotOrderRepository#applyFillAtomically}. */
     public void cancelOrder(Long userId, UUID orderId) {
         send(transaction.execute(status -> cancelInTransaction(userId, orderId)));
     }
 
     private Outgoing cancelInTransaction(Long userId, UUID orderId) {
-        // The ownership check lives HERE and cannot be skipped: the engine's
-        // cancelOrder cancels by order id alone and never compares user_id against the
-        // resting order's owner, so a command published without this check would let any
-        // authenticated user cancel anybody's order.
+        // The ownership check cannot be skipped: the engine cancels by order id alone and never compares user_id.
         SpotOrder order = spotOrders.findById(orderId)
                 .filter(o -> o.getUserId().equals(userId))
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
@@ -465,35 +374,13 @@ public class OrderService {
                 : Outgoing.direct(spotSymbol, command);
     }
 
-    /**
-     * No engine is running this market's partition: refuse now rather than queue an order
-     * nobody will match, with its funds locked, until one appears. Never asked of a cancel --
-     * a cancel waiting in Kafka is exactly what the trader wants.
-     */
     private void requireEngine(SpotSymbol spotSymbol) {
         if (!enginePresence.isLive(spotSymbol.getCommandPartition())) {
             throw new EngineUnavailableException();
         }
     }
 
-    /**
-     * Changes an open order's price, stop price or size; null keeps a value. Answers before
-     * the engine has decided anything: the outcome is an OrderAmended or OrderAmendRejected
-     * event. Which fields an order takes is the table in docs/reference/order-types.md.
-     *
-     * <p>Funds are never short. If the new terms could need more locked, that much is locked
-     * here, first -- sized for the worst fill that can land before the engine sees the amend
-     * ({@link OrderLock#additionalFor}). Settlement releases whatever turns out to be surplus,
-     * and all of it if the engine refuses. A decrease is released by settlement alone, once
-     * the engine confirms.
-     *
-     * @param quantityDecimal the new TOTAL size, filled part included
-     * @throws OrderNotFoundException      no such order, or it belongs to someone else
-     * @throws OrderNotAmendableException  terminal, a market order, or IOC/FOK
-     * @throws FieldNotAmendableException  a field this order cannot change
-     * @throws NothingToAmendException     nothing sent, or nothing different
-     * @throws AmendPendingException       an earlier amend has not been settled yet
-     */
+    /** Any extra lock is taken here, sized for the worst fill, before the engine sees the amend; only settlement releases (docs/reference/locked-funds.md). */
     public void amendOrder(Long userId, UUID orderId, String priceDecimal, String stopPriceDecimal,
                            String quantityDecimal, String quoteOrderQtyDecimal) {
         send(transaction.execute(status -> amendInTransaction(userId, orderId, priceDecimal,
@@ -517,8 +404,7 @@ public class OrderService {
         }
         SpotSymbol spotSymbol = spotSymbols.findById(order.getSymbolId())
                 .orElseThrow(() -> new SymbolNotFoundException(String.valueOf(order.getSymbolId())));
-        // An amend can cross the book and trade, so a market closed to new orders refuses it too;
-        // only a cancel is never refused.
+        // An amend can cross the book and trade, so a closed market refuses it; only a cancel is never refused.
         if (!spotSymbol.acceptsNewOrders()) {
             throw new SymbolNotTradingException();
         }
@@ -577,7 +463,6 @@ public class OrderService {
         }
 
         if (spotOrders.claimAmend(orderId, OrderStatus.CANCELABLE) == 0) {
-            // Lost a race since the read above: to another amend, or to a fill or a cancel.
             throw order.isAmendPending() || spotOrders.isAmendPending(orderId)
                     ? new AmendPendingException()
                     : new OrderNotAmendableException("order is no longer open");
@@ -613,8 +498,7 @@ public class OrderService {
         if (newQuoteQty != null) {
             amend.setNewQuoteOrderQty(newQuoteQty);
         }
-        // With the claim and the extra lock, as a place goes with its row: an amend Kafka has
-        // that this transaction rolled back would have settlement release a lock never taken.
+        // With the claim and the extra lock: otherwise settlement could release a lock never taken.
         return Outgoing.queued(outbox.enqueue(spotSymbol, orderId, userId,
                 com.exchange.contracts.spot.v1.Command.newBuilder()
                         .setCommandId(ByteString.copyFrom(Ulid.toBytes(commandId)))
@@ -624,7 +508,6 @@ public class OrderService {
                         .build()));
     }
 
-    /** @throws OrderNotFoundException no order of this user carries that id */
     public void amendOrderByClientId(Long userId, String clientOrderId, String priceDecimal,
                                      String stopPriceDecimal, String quantityDecimal,
                                      String quoteOrderQtyDecimal) {
@@ -637,7 +520,6 @@ public class OrderService {
                 .orElseThrow(() -> new OrderNotFoundException(clientOrderId)).getId();
     }
 
-    /** The parsed value, or null if none was sent or it is what the order already has. */
     private Long changed(String decimal, Long current, Supplier<RuntimeException> onInvalid) {
         if (decimal == null) {
             return null;
@@ -646,28 +528,10 @@ public class OrderService {
         return current != null && current == value ? null : value;
     }
 
-    /** By the client's own id: after a timed-out placement that is the only id a bot holds.
-     *  Scoped to the user by the lookup itself, so one client's id can never reach another's order.
-     *  @throws OrderNotFoundException no order of this user carries that id */
     public void cancelOrderByClientId(Long userId, String clientOrderId) {
         send(transaction.execute(status -> cancelInTransaction(userId, idOf(userId, clientOrderId))));
     }
 
-    /**
-     * Cancels this user's open orders matching every filter given; null means any, and
-     * {@code scope} picks the book, the trigger book or both. Returns how many matched.
-     *
-     * <p>One {@code CancelAllOrders} per market, carrying the filters, so the engine decides
-     * what matches when the command arrives -- which also catches an order placed after this
-     * read. The rows read here only say which markets to send to, and how many to report.
-     *
-     * <p>So the count is what was open at this moment, and the engine may cancel more than
-     * that; the order stream is what tells the user which orders actually went. It is also
-     * why a market where the read found nothing gets no command: an order placed there
-     * during this call survives, and the caller repeats the request. Ownership needs no
-     * per-order check -- {@code user_id} is on the command, and the engine only ever touches
-     * that user's orders.
-     */
     public int cancelAllOrders(Long userId, String symbol, Side side, OrderType type,
                                OpenOrderScope scope) {
         CancelledAll cancelled = transaction.execute(status ->
@@ -701,7 +565,6 @@ public class OrderService {
         Map<Long, SpotSymbol> symbols = spotSymbols.findAllById(symbolIds).stream()
                 .collect(Collectors.toMap(SpotSymbol::getId, Function.identity()));
 
-        // Queued behind anything of the user's still on its way, as a single cancel is.
         boolean queue = outbox.hasPendingForUser(userId);
         List<Outgoing> outgoing = new ArrayList<>();
         for (SpotSymbol market : symbols.values()) {
@@ -717,7 +580,6 @@ public class OrderService {
             String symbolCode, Long userId, Side side, OrderType type, OpenOrderScope scope) {
         com.exchange.contracts.spot.v1.CancelAllOrders.Builder cancelAll =
                 com.exchange.contracts.spot.v1.CancelAllOrders.newBuilder().setUserId(userId);
-        // Left unset, each field is UNSPECIFIED, which the engine reads as "any".
         if (side != null) {
             cancelAll.setSide(toProtoSide(side));
         }
@@ -731,15 +593,12 @@ public class OrderService {
         }
         return com.exchange.contracts.spot.v1.Command.newBuilder()
                 .setCommandId(ByteString.copyFrom(Ulid.toBytes(Ulid.randomUuid())))
-                // The market's partition, so it lands behind every order it must see.
                 .setSymbol(symbolCode)
                 .setTimestampUs(Instant.now().toEpochMilli() * 1_000)
                 .setCancelAllOrders(cancelAll)
                 .build();
     }
 
-    /** For a command that wrote nothing: there is no row to fall back on, so a failure is the
-     *  caller's to hear about. Nothing to roll back either -- the order simply stays as it was. */
     private void publishDirect(SpotSymbol market, com.exchange.contracts.spot.v1.Command command) {
         try {
             kafka.send(Topics.SPOT_COMMANDS, market.getCommandPartition(), market.getSymbol(),
@@ -759,16 +618,11 @@ public class OrderService {
                 com.exchange.contracts.spot.v1.CancelOrder.newBuilder()
                         .setOrderId(ByteString.copyFrom(Ulid.toBytes(orderId)))
                         .setUserId(userId);
-        // Carried only so the engine can echo it back on the event -- the engine matches
-        // on order_id, which this service has already resolved. See CancelOrder in
-        // commands.proto.
         if (clientOrderId != null) {
             cancelOrder.setClientOrderId(clientOrderId);
         }
         return com.exchange.contracts.spot.v1.Command.newBuilder()
                 .setCommandId(ByteString.copyFrom(Ulid.toBytes(Ulid.randomUuid())))
-                // Sent to the market's configured partition, as its PlaceOrder was, which
-                // is what guarantees the engine sees the place before the cancel.
                 .setSymbol(symbolCode)
                 .setTimestampUs(Instant.now().toEpochMilli() * 1_000)
                 .setCancelOrder(cancelOrder)
@@ -835,12 +689,6 @@ public class OrderService {
         }
     }
 
-    /**
-     * Delegated rather than resolved here, deliberately: the same rates are shown on the
-     * order form before anyone commits, and two implementations of "override beats tier"
-     * would eventually disagree -- displaying one rate while charging another, with nothing
-     * to fail. See {@code FeeQueryService}.
-     */
     private FeeRates resolveFees(Long userId, Long masterId) {
         return feeQuery.ratesFor(userId, masterId, FeeProduct.SPOT);
     }
@@ -860,8 +708,6 @@ public class OrderService {
                         .setQuantity(quantity)
                         .setMakerFeeBps(feeRates.makerBps())
                         .setTakerFeeBps(feeRates.takerBps())
-                        // EXPIRE_MAKER when unset (the usual spot default). Sent explicitly so
-                        // the command never relies on the engine's own fallback.
                         .setSelfTradePreventionMode(selfTradePreventionMode == null
                                 || selfTradePreventionMode == com.exchange.contracts.spot.v1
                                         .SelfTradePreventionMode.SELF_TRADE_PREVENTION_MODE_UNSPECIFIED

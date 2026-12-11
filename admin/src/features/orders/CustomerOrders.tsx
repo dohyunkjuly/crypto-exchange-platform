@@ -14,7 +14,6 @@ function load(key: string) {
                      Number(q.get("page")), SIZE);
 }
 
-/** One customer's open orders, or their finished ones, on their file. */
 export function CustomerOrders({ userId, state }: { userId: number; state: "open" | "closed" }) {
   const [page, setPage] = useState(0);
   const { data, error } = useLoad(load, new URLSearchParams({ customer: String(userId), state, page: String(page) }).toString());

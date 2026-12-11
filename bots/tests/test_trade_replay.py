@@ -24,12 +24,10 @@ PRICE = D("80000")
 
 
 def resting(order_id, side, price, held_since=0.0):
-    """Held since long ago unless said otherwise: old enough for the overlap sweep to touch."""
     return Order(order_id, "BTCUSDT", side, D(price), D("0.001"), OrderStatus.NEW, held_since)
 
 
 def listed(order_id, side="BUY", price="100", remaining="1", status="NEW", symbol="BTCUSDT"):
-    """An order as `GET /v1/orders/open` and the `order` inside an `orderUpdate` spell it."""
     return {"orderId": order_id, "symbol": symbol, "side": side, "price": price,
             "remainingQuantity": remaining, "status": status}
 
@@ -45,7 +43,7 @@ def balance_frame(asset, free, locked, version):
 
 
 class FakeSpot:
-    calls: list = []   # shared, so the ORDER of calls across the two accounts is recorded
+    calls: list = []
 
     def __init__(self, name):
         self.name = name
@@ -81,7 +79,6 @@ class FakeSpot:
 
 
 def controller(bids_base="1", asks_base="1", **config):
-    """Both accounts hold 80,000 USDT, and as much BTC as said."""
     FakeSpot.calls = []
     bids, asks = FakeSpot("bids"), FakeSpot("asks")
     made = Controller("BTCUSDT", bids, asks, feed=None, config=SimulatorConfig(**config))
@@ -151,7 +148,6 @@ class TestReplayOrder:
         assert price % MARKET.price_tick == 0
 
     def test_the_size_is_ours_not_the_feeds_small_and_always_a_legal_order(self):
-        """Both sides of a replay are ours and both pay the fee, so a whale's print is replayed small."""
         rng = random.Random(3)
         for _ in range(300):
             _, price, quantity = Controller._replay_order({"p": "80000", "q": "5000", "m": False}, MARKET,
@@ -235,7 +231,6 @@ class TestAccountState:
         assert made._open_orders(bids) == []
 
     async def test_a_placed_order_is_open_from_the_202_not_from_the_frame_that_follows(self):
-        """Counting resting orders between the two would place the same one twice."""
         made, bids, _ = controller()
         await made._place(bids, Side.BUY, D("100"), D("1"), TimeInForce.GTC)
 
@@ -249,7 +244,6 @@ class TestAccountState:
         assert made._open_orders(bids) == []
 
     async def test_a_cancel_the_exchange_refuses_is_forgotten_too_and_logged(self):
-        """It refuses only what is not open: holding it would mean cancelling it forever."""
         made, bids, _ = controller()
         hold(made, bids, resting("a", Side.BUY, "100"))
         bids.refuse_cancels = True
@@ -283,9 +277,8 @@ class TestReplay:
         assert [call[:2] for call in FakeSpot.calls] == [("asks", Side.SELL), ("bids", Side.BUY)]
 
     async def test_the_maker_rests_first_and_the_feeds_side_decides_which_of_the_two_that_is(self):
-        """The taker's order has to find the maker's on the book, so the maker's 202 comes first."""
         made, _, _ = controller(bids_base="1", asks_base="3")
-        await made._replay({"p": "80000", "q": "1", "m": True})     # the taker sold
+        await made._replay({"p": "80000", "q": "1", "m": True})
 
         assert [call[:3] for call in FakeSpot.calls] == [
             ("bids", Side.BUY, TimeInForce.GTC), ("asks", Side.SELL, TimeInForce.IOC)]
@@ -307,7 +300,6 @@ class TestReplay:
         assert bids.cancelled == ["stray-ask"]
 
     async def test_an_order_held_for_only_a_moment_is_not_swept_its_fill_may_still_be_on_its_way(self):
-        """The replay before this one rested it, and it has most likely been taken."""
         made, bids, _ = controller(bids_base="3", asks_base="1")
         hold(made, bids, resting("just-rested", Side.SELL, "79990", held_since=time.monotonic()))
         await made._replay({"p": "80000", "q": "1", "m": False})

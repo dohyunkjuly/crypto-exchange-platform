@@ -2,10 +2,6 @@
 
 import { create } from "qrcode";
 
-/**
- * Drawn from the code's matrix as SVG, synchronously, so there is no async render to wait on.
- * Always black on white with a quiet zone: scanners need that contrast whatever the theme.
- */
 export function QrCode({ value, label, size = 176 }: { value: string; label: string; size?: number }) {
   const { modules } = create(value, { errorCorrectionLevel: "M" });
   const quiet = 4;

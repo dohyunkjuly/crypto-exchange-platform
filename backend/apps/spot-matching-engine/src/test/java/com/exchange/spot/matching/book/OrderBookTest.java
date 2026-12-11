@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 
 class OrderBookTest {
 
-    private static final long ONE = 100_000_000L;      // 1.0 scaled by 1e8
+    private static final long ONE = 100_000_000L;
     private static final long P_63250 = 6_325_000_000_000L;
     private static final long P_63300 = 6_330_000_000_000L;
     private static final long P_63200 = 6_320_000_000_000L;
@@ -58,7 +58,6 @@ class OrderBookTest {
         return new Order(UUID.randomUUID(), userId, side, type, tif, price, qty, 0, 0, stp);
     }
 
-    /** A market order sized by quote-asset budget rather than base quantity. */
     private static Order marketQuote(long userId, Side side, long quoteBudget) {
         return marketQuote(userId, side, quoteBudget,
                 SelfTradePreventionMode.SELF_TRADE_PREVENTION_MODE_UNSPECIFIED);
@@ -104,7 +103,7 @@ class OrderBookTest {
             List<long[]> depth = book.bidDepth(10);
             assertEquals(2, depth.size());
             assertEquals(P_63250, depth.get(0)[0]);
-            assertEquals(3 * ONE, depth.get(0)[1]);   // two orders, one level
+            assertEquals(3 * ONE, depth.get(0)[1]);
             assertEquals(P_63200, depth.get(1)[0]);
         }
     }
@@ -118,7 +117,6 @@ class OrderBookTest {
         void price_improvement_goes_to_the_taker() {
             book.submit(limit(1, SIDE_SELL, P_63250, ONE));
 
-            // Willing to pay 63300, but the resting seller was there at 63250.
             MatchResult result = book.submit(limit(2, SIDE_BUY, P_63300, ONE));
 
             assertEquals(1, result.fills().size());
@@ -142,8 +140,8 @@ class OrderBookTest {
         @Test
         @DisplayName("price priority beats time priority across levels")
         void price_priority_across_levels() {
-            Order expensive = limit(1, SIDE_SELL, P_63300, ONE);   // rested first
-            Order cheap = limit(2, SIDE_SELL, P_63250, ONE);       // but cheaper
+            Order expensive = limit(1, SIDE_SELL, P_63300, ONE);
+            Order cheap = limit(2, SIDE_SELL, P_63250, ONE);
             book.submit(expensive);
             book.submit(cheap);
 
@@ -160,9 +158,9 @@ class OrderBookTest {
 
             MatchResult result = book.submit(limit(4, SIDE_BUY, P_63300, 3 * ONE));
 
-            assertEquals(2, result.fills().size());          // only two levels crossed
+            assertEquals(2, result.fills().size());
             assertEquals(2 * ONE, result.filledQuantity());
-            assertEquals(ONE, result.restingQuantity());     // remainder rests as a bid
+            assertEquals(ONE, result.restingQuantity());
             assertEquals(P_63300, book.bestBid());
         }
 
@@ -201,7 +199,7 @@ class OrderBookTest {
             assertEquals(ONE, result.filledQuantity());
             assertEquals(2 * ONE, result.canceledQuantity());
             assertEquals(0, result.restingQuantity());
-            assertNull(book.bestBid());                  // nothing rested
+            assertNull(book.bestBid());
         }
 
         @Test
@@ -214,7 +212,7 @@ class OrderBookTest {
             assertTrue(result.isRejected());
             assertEquals(RejectReason.REJECT_REASON_INSUFFICIENT_LIQUIDITY, result.rejection());
             assertTrue(result.fills().isEmpty());
-            assertEquals(ONE, book.askDepth(1).get(0)[1]);   // untouched
+            assertEquals(ONE, book.askDepth(1).get(0)[1]);
         }
 
         @Test
@@ -261,7 +259,6 @@ class OrderBookTest {
         void exact_budget_fills_exactly() {
             book.submit(limit(1, SIDE_SELL, P_63250, ONE));
 
-            // Spend exactly what one whole unit costs at the best ask.
             MatchResult result = book.submit(marketQuote(2, SIDE_BUY, P_63250));
 
             assertEquals(1, result.fills().size());
@@ -277,8 +274,6 @@ class OrderBookTest {
             book.submit(limit(1, SIDE_SELL, P_63250, ONE));
             book.submit(limit(2, SIDE_SELL, P_63300, ONE));
 
-            // Enough to clear the first level entirely (costs P_63250) plus half of the
-            // second (0.5 units at P_63300).
             long half = ONE / 2;
             long budget = P_63250 + Money.multiply(P_63300, half);
             MatchResult result = book.submit(marketQuote(3, SIDE_BUY, budget));
@@ -289,8 +284,8 @@ class OrderBookTest {
             assertEquals(half, result.fills().get(1).quantity());
             assertEquals(P_63300, result.fills().get(1).price());
             assertEquals(ONE + half, result.filledQuantity());
-            assertEquals(0, result.canceledQuantity());   // budget spent exactly
-            assertEquals(half, book.askDepth(1).get(0)[1]); // the rest of level two still rests
+            assertEquals(0, result.canceledQuantity());
+            assertEquals(half, book.askDepth(1).get(0)[1]);
         }
 
         @Test
@@ -302,7 +297,7 @@ class OrderBookTest {
 
             assertTrue(result.fills().isEmpty());
             assertEquals(1L, result.canceledQuantity());
-            assertEquals(P_63250, book.bestAsk());   // the resting order was never touched
+            assertEquals(P_63250, book.bestAsk());
         }
 
         @Test
@@ -313,7 +308,7 @@ class OrderBookTest {
             MatchResult result = book.submit(marketQuote(2, SIDE_BUY, 2 * P_63250));
 
             assertEquals(ONE, result.filledQuantity());
-            assertEquals(P_63250, result.canceledQuantity());   // half the budget, unspent
+            assertEquals(P_63250, result.canceledQuantity());
             assertTrue(book.isEmpty());
         }
 
@@ -327,7 +322,7 @@ class OrderBookTest {
             book.submit(makerB);
 
             long half = ONE / 2;
-            long budget = Money.multiply(P_63250, ONE + half);   // 1.5 units at this price
+            long budget = Money.multiply(P_63250, ONE + half);
 
             MatchResult result = book.submit(marketQuote(1, SIDE_BUY, budget));
 
@@ -337,7 +332,7 @@ class OrderBookTest {
             assertEquals(makerB.id(), result.fills().get(1).makerOrderId());
             assertEquals(half, result.fills().get(1).quantity());
             assertEquals(0, result.canceledQuantity());
-            assertEquals(half, book.askDepth(1).get(0)[1]);   // B's remainder still rests
+            assertEquals(half, book.askDepth(1).get(0)[1]);
         }
 
         @Test
@@ -367,7 +362,7 @@ class OrderBookTest {
 
             assertTrue(result.isRejected());
             assertEquals(RejectReason.REJECT_REASON_WOULD_TAKE, result.rejection());
-            assertEquals(ONE, book.askDepth(1).get(0)[1]);   // book untouched
+            assertEquals(ONE, book.askDepth(1).get(0)[1]);
         }
 
         @Test
@@ -413,7 +408,6 @@ class OrderBookTest {
 
             assertEquals(1, result.expiredMakers().size());
             Order expired = result.expiredMakers().get(0);
-            // The whole order, not just an id -- everything OrderCanceled needs.
             assertEquals(own.id(), expired.id());
             assertEquals(1, expired.userId());
             assertEquals(P_63250, expired.price());
@@ -428,7 +422,7 @@ class OrderBookTest {
 
         @Test
         void own_orders_do_not_count_as_liquidity_for_fok_under_expire_maker() {
-            book.submit(limit(1, SIDE_SELL, P_63250, 3 * ONE));   // same user
+            book.submit(limit(1, SIDE_SELL, P_63250, 3 * ONE));
 
             MatchResult result = book.submit(
                     order(1, SIDE_BUY, ORDER_TYPE_LIMIT, TIME_IN_FORCE_FOK, P_63250, 3 * ONE,
@@ -463,23 +457,19 @@ class OrderBookTest {
         @DisplayName("FOK under EXPIRE_TAKER is rejected as SELF_TRADE when its own order "
                 + "blocks liquidity past it, even after a partial amount from others")
         void fok_precheck_matches_where_expire_taker_actually_stops() {
-            Order beforeSelf = limit(2, SIDE_SELL, P_63200, ONE);      // other user, reachable
-            Order ownMaker = limit(1, SIDE_SELL, P_63250, ONE);        // same user: the wall
-            Order afterSelf = limit(2, SIDE_SELL, P_63300, 5 * ONE);   // other user, NOT reachable
+            Order beforeSelf = limit(2, SIDE_SELL, P_63200, ONE);
+            Order ownMaker = limit(1, SIDE_SELL, P_63250, ONE);
+            Order afterSelf = limit(2, SIDE_SELL, P_63300, 5 * ONE);
             book.submit(beforeSelf);
             book.submit(ownMaker);
             book.submit(afterSelf);
 
-            // Naively summing all other-user liquidity (1 + 5) would say 6 is available,
-            // enough for this 2-unit FOK -- but match() halts the instant it reaches
-            // ownMaker, so only the 1 unit before it is ever actually reachable.
             MatchResult result = book.submit(order(1, SIDE_BUY, ORDER_TYPE_LIMIT,
                     TIME_IN_FORCE_FOK, P_63300, 2 * ONE,
                     SelfTradePreventionMode.SELF_TRADE_PREVENTION_MODE_EXPIRE_TAKER));
 
             assertTrue(result.isRejected());
             assertEquals(RejectReason.REJECT_REASON_SELF_TRADE, result.rejection());
-            // Rejected before anything mutated -- the book is exactly as it was.
             assertNotNull(book.find(beforeSelf.id()));
             assertNotNull(book.find(ownMaker.id()));
             assertNotNull(book.find(afterSelf.id()));
@@ -546,7 +536,7 @@ class OrderBookTest {
 
             assertTrue(result.fills().isEmpty());
             assertTrue(result.takerExpiredBySelfTrade());
-            assertEquals(budget, result.canceledQuantity());   // the whole budget, in quote terms
+            assertEquals(budget, result.canceledQuantity());
             assertNotNull(book.find(ownMaker.id()), "the resting order survives");
         }
 
@@ -649,7 +639,7 @@ class OrderBookTest {
         void new_total_includes_the_filled_part() {
             Order order = limit(1, SIDE_SELL, P_63250, 3 * ONE);
             book.submit(order);
-            book.submit(limit(2, SIDE_BUY, P_63250, ONE));          // fills 1 of 3
+            book.submit(limit(2, SIDE_BUY, P_63250, ONE));
 
             AmendResult result = book.amend(order.id(), null, 2 * ONE);
 
@@ -743,7 +733,7 @@ class OrderBookTest {
         void cancel_racing_a_fill() {
             Order maker = limit(1, SIDE_SELL, P_63250, ONE);
             book.submit(maker);
-            book.submit(limit(2, SIDE_BUY, P_63250, ONE));   // fills it
+            book.submit(limit(2, SIDE_BUY, P_63250, ONE));
 
             assertNull(book.cancel(maker.id()));
         }
@@ -809,7 +799,6 @@ class OrderBookTest {
             assertNotNull(book.find(plain.id()));
         }
 
-        /** Both filters are AND-ed, so an order that matches only one of them stays. */
         @Test
         void a_filtered_cancel_all_needs_every_filter_to_match() {
             Order buyMaker = order(1, SIDE_BUY, ORDER_TYPE_LIMIT_MAKER, TIME_IN_FORCE_GTC, P_63200, ONE);
@@ -823,14 +812,11 @@ class OrderBookTest {
             assertEquals(2, book.restingOrderCount());
         }
 
-        /** Cancel-all reads a per-owner view of the book. These three are every way an order
-         *  can leave without {@code cancel} being called -- each one a chance for that view to
-         *  keep a ghost the book itself no longer has. */
         @Test
         void a_filled_order_is_gone_from_its_owners_cancel_all() {
             Order maker = limit(1, SIDE_SELL, P_63250, ONE);
             book.submit(maker);
-            book.submit(limit(2, SIDE_BUY, P_63250, ONE));   // fills it
+            book.submit(limit(2, SIDE_BUY, P_63250, ONE));
 
             assertTrue(book.cancelAllFor(1).isEmpty());
             assertTrue(book.isEmpty());
@@ -841,7 +827,6 @@ class OrderBookTest {
             Order maker = limit(1, SIDE_SELL, P_63250, ONE,
                     SelfTradePreventionMode.SELF_TRADE_PREVENTION_MODE_EXPIRE_MAKER);
             book.submit(maker);
-            // IOC, so the taker that expired it does not rest and leaves the book empty.
             book.submit(order(1, SIDE_BUY, ORDER_TYPE_LIMIT, TIME_IN_FORCE_IOC, P_63250, ONE,
                     SelfTradePreventionMode.SELF_TRADE_PREVENTION_MODE_EXPIRE_MAKER));
 
@@ -854,7 +839,6 @@ class OrderBookTest {
             Order original = limit(1, SIDE_BUY, P_63200, ONE);
             book.submit(original);
 
-            // A new price replaces the order rather than keeping its queue place.
             book.amend(original.id(), P_63250, null);
 
             List<Order> removed = book.cancelAllFor(1);

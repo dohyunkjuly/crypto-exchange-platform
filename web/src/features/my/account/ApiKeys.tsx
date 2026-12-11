@@ -12,13 +12,11 @@ import { fetchApiKeys, fetchKyc, fetchMfa, revokeApiKey } from "../shared/api";
 import { ApiKeyCard } from "./ApiKeyCard";
 import { apiKeyBlockers, keyStatus, type Blocker } from "./apiKeyMath";
 
-/** Now, fixed for the component's life so render stays pure. */
 export function useNow(): Date {
   const [now] = useState(() => new Date());
   return now;
 }
 
-/** What still stands between this user and a key; empty once there is nothing. Undefined while loading. */
 export function useApiKeyBlockers(now: Date): Blocker[] | undefined {
   const kyc = useQuery({ queryKey: ["kyc"], queryFn: ({ signal }) => fetchKyc(signal) });
   const mfa = useQuery({ queryKey: ["mfa"], queryFn: ({ signal }) => fetchMfa(signal) });
@@ -33,11 +31,9 @@ export function ApiKeys() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* What stands in the way, if anything, at the very top: one bar, one link. */}
       {blockers && blockers.length > 0 && <Requirements blockers={blockers} />}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-xl font-semibold">{t("apiKeys.title")}</h1>
-        {/* Its own page, like Manage for the password and the authenticator. */}
         {ready
           ? <LocaleLink href="/my/account/api/create" className="inline-flex h-10 items-center rounded-lg bg-text px-4 text-base font-medium text-bg hover:opacity-85">{t("apiKeys.create")}</LocaleLink>
           : <Button disabled>{t("apiKeys.create")}</Button>}
@@ -48,8 +44,6 @@ export function ApiKeys() {
   );
 }
 
-/** What a key can do and what it costs to hold one, stated where someone is about to make one.
- *  The sub-account screen has its own set: its keys are minted by a master, not by their owner. */
 export function ApiKeyRules({ keys }: { keys: string[] }) {
   const t = useT();
   return (
@@ -59,8 +53,6 @@ export function ApiKeyRules({ keys }: { keys: string[] }) {
   );
 }
 
-/** The first thing in the way, as one alert bar with the link that clears it. KYC before 2FA,
- *  since that is the order a person works through them. */
 export function Requirements({ blockers }: { blockers: Blocker[] }) {
   const t = useT();
   const kyc = blockers.includes("kyc");
@@ -87,7 +79,6 @@ function KeyTable({ now }: { now: Date }) {
 
   if (keys.error) return <p role="alert" className="py-8 text-center text-base text-muted">{describe(keys.error)}</p>;
   if (keys.isPending) return <p className="py-8 text-center text-base text-dim" aria-busy>{t("common.loading")}</p>;
-  // Deleting is the server's revoke: the row stays for the audit trail and simply leaves this list.
   const listed = keys.data.filter((k) => keyStatus(k, now) !== "revoked");
 
   return (

@@ -25,14 +25,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/**
- * The three-part rule: an override beats a tier, an override only counts inside its window,
- * and a user with no tier row pays level 0.
- *
- * <p>Worth testing directly rather than through order placement, because these rates are now
- * shown to the user before they commit and charged to them afterwards. A resolution that is
- * wrong in one direction overcharges silently; wrong in the other, the exchange eats it.
- */
 @ExtendWith(MockitoExtension.class)
 class FeeQueryServiceTest {
 
@@ -51,8 +43,6 @@ class FeeQueryServiceTest {
         return new FeeQueryService(overrides, userTiers, tiers);
     }
 
-    /** An override is a negotiated rate, so it wins outright -- and the tier table is not
-     *  even consulted, which is what stops a stale tier row shadowing it. */
     @Test
     void anEffectiveOverrideBeatsTheTierEntirely() {
         when(overrides.findByUserIdAndProduct(USER, FeeProduct.SPOT))
@@ -65,8 +55,6 @@ class FeeQueryServiceTest {
         verify(tiers, never()).findByProductAndLevel(eq(FeeProduct.SPOT), anyInt());
     }
 
-    /** An override belongs to no published rung, so naming one would show a schedule that
-     *  does not apply to this account. */
     @Test
     void anOverriddenUserHasNoTierToName() {
         when(overrides.findByUserIdAndProduct(USER, FeeProduct.SPOT))
@@ -78,8 +66,6 @@ class FeeQueryServiceTest {
         assertThat(summary.tierName()).isNull();
     }
 
-    /** An expired grant is not a rate. Honouring one would keep charging a promotional fee
-     *  after the promotion, indefinitely and invisibly. */
     @Test
     void anExpiredOverrideIsIgnoredAndTheTierApplies() {
         UserFeeOverride expired = new UserFeeOverride(USER, FeeProduct.SPOT, -5, 3);
@@ -96,10 +82,6 @@ class FeeQueryServiceTest {
         assertThat(summary.custom()).isFalse();
     }
 
-    /** Nearly every user is in this state: no override, no tier row, so the published base
-     *  rung applies. Getting the default wrong would misprice the whole exchange. */
-    /** A sub-account pays exactly what its master pays: the master's override, and nothing of
-     *  its own is even read. */
     @Test
     void aSubPaysItsMastersOverride() {
         long master = 7L;
@@ -115,7 +97,6 @@ class FeeQueryServiceTest {
         verifyNoInteractions(userTiers);
     }
 
-    /** With no override on the master, a sub pays the master's tier -- never one of its own. */
     @Test
     void aSubPaysItsMastersTier() {
         long master = 7L;
@@ -156,8 +137,6 @@ class FeeQueryServiceTest {
         assertThat(summary.tierName()).isEqualTo("VIP 3");
     }
 
-    /** A missing base rung is a broken deployment, not a free trade. Defaulting to zero
-     *  would charge nobody anything and nothing would say so. */
     @Test
     void aMissingTierFailsRatherThanChargingNothing() {
         when(overrides.findByUserIdAndProduct(USER, FeeProduct.SPOT)).thenReturn(Optional.empty());
@@ -168,8 +147,6 @@ class FeeQueryServiceTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
-    /** The order path and the order form must never resolve differently -- so one is
-     *  literally the other, and this pins that rather than trusting it. */
     @Test
     void ratesForIsTheSameResolutionAsSummaryFor() {
         when(overrides.findByUserIdAndProduct(USER, FeeProduct.SPOT)).thenReturn(Optional.empty());

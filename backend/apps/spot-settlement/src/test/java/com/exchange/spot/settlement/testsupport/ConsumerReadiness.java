@@ -26,34 +26,11 @@ import java.util.Objects;
 import org.springframework.context.ApplicationContext;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 
-/**
- * Waits until the settlement consumer actually owns partitions before a test publishes.
- *
- * <p>These tests run the consumer with {@code auto-offset-reset=latest}, deliberately: the
- * shared dev broker carries events from every earlier test, and some are for symbols that
- * were never persisted -- which settlement treats as an abort-the-batch condition, so
- * {@code earliest} would wedge on them and never reach this test's own events.
- *
- * <p>The consequence is that <b>"latest" is resolved at assignment time</b>. Publish before
- * the group has joined and been assigned its partitions, and the offset it starts from is
- * already past the events just written -- they are never delivered, nothing settles, and
- * the failure surfaces much later as a balance or fill count that never moved.
- *
- * <p>This replaced a fixed {@code Thread.sleep(5_000)}, which was a guess at how long a
- * rebalance takes. It held on a warm laptop and not on a loaded CI runner, which is the
- * worst shape a test failure can have: green locally, red in CI, and pointing at an
- * assertion unrelated to the cause.
- */
 public final class ConsumerReadiness {
 
     private ConsumerReadiness() {
     }
 
-    /**
-     * @param timeout how long to allow for the group to join. Generous on purpose -- the
-     *                cost of waiting is seconds, the cost of not waiting is a test that
-     *                fails for a reason it does not name.
-     */
     public static void awaitAssignment(ApplicationContext ctx, Duration timeout)
             throws InterruptedException {
         KafkaListenerEndpointRegistry registry =
@@ -67,17 +44,9 @@ public final class ConsumerReadiness {
                     .filter(Objects::nonNull)
                     .mapToLong(Collection::size)
                     .sum();
-            // Non-empty is enough rather than a specific count: the group is brand new and
-            // has exactly one member, so Kafka hands it every partition in one assignment.
-            // Checking a count would also mean hardcoding one, and the topic has 8
-            // partitions on a dev broker but 1 on a freshly auto-created CI broker.
             if (assigned > 0) {
-                // Logged because this is the number the old fixed sleep was guessing at.
-                // When a CI run fails here again, the first question is how long it took.
                 System.out.printf("ASSIGNMENT_MS %d partitions=%d%n",
                         System.currentTimeMillis() - startedAt, assigned);
-                // Assignment fires before the consumer's first fetch; a beat avoids
-                // racing it.
                 Thread.sleep(500);
                 return;
             }
@@ -88,23 +57,6 @@ public final class ConsumerReadiness {
                 + "this point");
     }
 
-    /**
-     * Blocks until the consumer is provably consuming: assigned, its {@code latest} position
-     * resolved, and a batch acknowledged.
-     *
-     * <p>{@link #awaitAssignment} is not enough on its own. With {@code auto-offset-reset=latest}
-     * the fetch position is resolved on the first poll <em>after</em> assignment, so anything
-     * published in that gap is behind the resolved position and never delivered. The 500 ms
-     * sleep in {@code awaitAssignment} covered the gap on a laptop and not on a loaded CI
-     * runner, where the whale test then timed out with zero progress.
-     *
-     * <p>So this publishes a marker -- an {@code ORDER_ACCEPTED}, which settlement ignores
-     * whatever order it names -- keyed by the same symbol as the real events so it lands on
-     * the same partition, and waits until the group's committed offset has moved past it.
-     * That only happens once the position is resolved and a batch has been acknowledged. If
-     * the first marker fell into the gap, it is republished; a marker sent after resolution
-     * is always seen, so this converges instead of guessing.
-     */
     public static void awaitLive(ApplicationContext ctx, String bootstrap, String group,
                                  String symbolCode, Duration timeout) throws Exception {
         awaitAssignment(ctx, timeout);
@@ -134,7 +86,6 @@ public final class ConsumerReadiness {
                 markers++;
                 TopicPartition tp = new TopicPartition(Topics.SPOT_EVENTS, sent.partition());
 
-                // Give this marker a few seconds to be consumed before sending another.
                 long attemptDeadline = Math.min(deadline, System.currentTimeMillis() + 3_000);
                 while (System.currentTimeMillis() < attemptDeadline) {
                     Map<TopicPartition, OffsetAndMetadata> committed = admin
@@ -154,18 +105,6 @@ public final class ConsumerReadiness {
                 + "published now would be delivered either");
     }
 
-    /**
-     * Blocks until the group has acknowledged past {@code offset} on {@code tp}.
-     *
-     * <p>The only reliable "this batch is done" signal. Settlement commits each order's fills
-     * and each balance row's changes concurrently, so any one row can be final while another
-     * from the same batch is not -- a test that waits on the taker's balance and then reads the
-     * taker's order races the fill that is still committing. The acknowledgement only happens
-     * once every wave in the batch has finished.
-     *
-     * @param progress how far settlement got, for the timeout message: zero progress means the
-     *                 events were never delivered, partial progress means the budget was too small
-     */
     public static void awaitSettledPast(String bootstrap, String group, TopicPartition tp,
                                         long offset, Duration timeout, Supplier<String> progress)
             throws Exception {
@@ -185,14 +124,8 @@ public final class ConsumerReadiness {
                 + timeout + " -- progress at timeout: " + progress.get());
     }
 
-    /**
-     * Skips when the real spot-settlement is consuming the same broker, as it is under
-     * {@code docker compose --profile full}. It settles this test's events too, under its own
-     * group and against the same database: two writers racing on one order's rows, which shows
-     * up as deadlocks and duplicate keys that fail the batch. CI starts infrastructure only.
-     */
     public static void abortIfSettlementAppIsRunning(String bootstrap) throws Exception {
-        String appGroup = "spot-settlement"; // application.yml's group-id
+        String appGroup = "spot-settlement";
         try (AdminClient admin = AdminClient.create(
                 Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrap))) {
             ConsumerGroupDescription group = admin.describeConsumerGroups(List.of(appGroup))

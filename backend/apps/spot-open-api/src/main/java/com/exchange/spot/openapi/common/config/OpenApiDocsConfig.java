@@ -8,12 +8,6 @@ import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * What springdoc publishes at {@code /v3/api-docs} and {@code /swagger-ui.html}: the REST half of
- * the contract, generated from the controllers so it cannot drift from them. The signing scheme
- * is described as four API-key headers; the worked examples are in api-docs/,
- * since a generated page cannot show a signature being computed.
- */
 @Configuration
 public class OpenApiDocsConfig {
 

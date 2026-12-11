@@ -10,8 +10,7 @@ and the map: [CONTRIBUTING.md](CONTRIBUTING.md). What it is, for an outsider: [R
 - **Check the existing style before you implement.** Match the file next to the one you are
   editing. The few style rules whose reason is not visible in the code are in
   [docs/STYLE.md](docs/STYLE.md).
-- **Comments are short and say why**, never what. A paragraph is a design decision: write it
-  once on the class, and point to a reference doc instead of repeating it.
+- **Keep the comment only if necessary.** Keep one only if removing it could let someone silently break the system.
 - **Tests prove what they claim.** Cover the failure cases, and break the thing a test guards
   to see it fail.
 - **Verify before you say it works:** `cd backend && ./gradlew build`, then

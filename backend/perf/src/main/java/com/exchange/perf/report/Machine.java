@@ -3,7 +3,6 @@ package com.exchange.perf.report;
 import java.io.IOException;
 import java.util.Locale;
 
-/** The machine a run happened on, in one sentence, so two reports can be told apart. */
 final class Machine {
 
     private Machine() {

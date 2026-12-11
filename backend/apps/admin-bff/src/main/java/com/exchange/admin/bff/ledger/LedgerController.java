@@ -9,10 +9,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Every balance movement, as the ledger recorded it. Read only; the ledger is append-only
- * everywhere. The work is {@link LedgerService}'s.
- */
 @RestController
 @RequestMapping("/admin/ledger")
 public class LedgerController {
@@ -23,10 +19,6 @@ public class LedgerController {
         this.service = service;
     }
 
-    /**
-     * @param customer an email or a customer id
-     * @param from inclusive; {@code to} is exclusive
-     */
     @GetMapping
     public Chunk<Row> list(@RequestParam(required = false) String customer, @RequestParam(required = false) String asset,
                            @RequestParam(required = false) LedgerEntryType type,

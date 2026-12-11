@@ -2,7 +2,6 @@ package com.exchange.spot.matching.snapshot;
 
 import com.exchange.spot.matching.engine.MatchingEngine;
 
-import com.exchange.contracts.spot.v1.BookSnapshot;
 import com.exchange.contracts.spot.v1.ConditionalOrder;
 import com.exchange.contracts.spot.v1.RestingOrder;
 import com.exchange.contracts.spot.v1.SymbolSnapshot;
@@ -13,12 +12,6 @@ import com.google.protobuf.ByteString;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Converts engine state to and from {@link BookSnapshot}.
- *
- * <p>Kept out of {@link MatchingEngine} so the engine stays a state machine and this stays
- * a pure translation — and so a round-trip test can run without touching either.
- */
 public final class SnapshotCodec {
 
     private SnapshotCodec() {
@@ -34,7 +27,6 @@ public final class SnapshotCodec {
                 .setLastTradePrice(lastTradePrice)
                 .addAllRecentCommandIds(recentCommandIds);
 
-        // Order is preserved: position in this list IS time priority.
         for (Order order : resting) {
             builder.addResting(RestingOrder.newBuilder()
                     .setOrderId(MatchingEngine.toBytes(order.id()))
@@ -76,8 +68,6 @@ public final class SnapshotCodec {
             builder.addPending(conditional);
         }
 
-        // Actively-trailing orders share the same ConditionalOrder shape, distinguished
-        // by extreme_price being set -- see trailingFrom.
         for (TrailingOrder order : trailing) {
             ConditionalOrder.Builder conditional = ConditionalOrder.newBuilder()
                     .setOrderId(MatchingEngine.toBytes(order.id()))
@@ -85,7 +75,7 @@ public final class SnapshotCodec {
                     .setSide(order.side())
                     .setOrderType(order.type())
                     .setTimeInForce(order.timeInForce())
-                    .setStopPrice(order.effectiveStopPrice())   // informational only
+                    .setStopPrice(order.effectiveStopPrice())
                     .setLimitPrice(order.limitPrice())
                     .setMakerFeeBps(order.makerFeeBps())
                     .setTakerFeeBps(order.takerFeeBps())
@@ -124,8 +114,6 @@ public final class SnapshotCodec {
         return orders;
     }
 
-    /** Plain and activation-gated pending orders only -- see {@link #trailingFrom} for
-     *  an order that had already started tracking when the snapshot was taken. */
     public static List<PendingOrder> pendingFrom(SymbolSnapshot snapshot) {
         List<PendingOrder> orders = new ArrayList<>(snapshot.getPendingCount());
         for (ConditionalOrder conditional : snapshot.getPendingList()) {
@@ -152,8 +140,6 @@ public final class SnapshotCodec {
         return orders;
     }
 
-    /** Orders that had already started trailing when the snapshot was taken --
-     *  {@code extreme_price} is what distinguishes these from {@link #pendingFrom}. */
     public static List<TrailingOrder> trailingFrom(SymbolSnapshot snapshot) {
         List<TrailingOrder> orders = new ArrayList<>();
         for (ConditionalOrder conditional : snapshot.getPendingList()) {

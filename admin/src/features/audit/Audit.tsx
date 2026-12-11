@@ -12,11 +12,6 @@ import { fetchActions, fetchAudit, type Entry, type Filter, type Page } from "./
 const SIZE = 50;
 const KEYS: (keyof Filter)[] = ["adminId", "action", "targetType", "targetId", "from", "to"];
 
-/**
- * Every admin write, newest first, read back (docs/reference/admin.md). The filters live in the
- * URL, so "everything ops@ did on Tuesday" is a link. Before and after are the fields that
- * changed, shown as stored -- a reader who wants them pretty has the JSON.
- */
 export function Audit() {
   const router = useRouter();
   const pathname = usePathname();
@@ -97,7 +92,6 @@ export function Audit() {
   );
 }
 
-/** A customer id is a link to the customer; anything else is what it is. */
 function TargetLink({ entry: e }: { entry: Entry }) {
   if (!e.targetType) return <span className="text-dim">—</span>;
   const label = `${e.targetType} ${e.targetId ?? ""}`.trim();
@@ -106,7 +100,6 @@ function TargetLink({ entry: e }: { entry: Entry }) {
     : <span className="font-mono text-muted">{label}</span>;
 }
 
-/** before → after, as stored; a login has neither and shows nothing. */
 function Change({ entry: e }: { entry: Entry }) {
   if (!e.before && !e.after) return <span className="text-dim">—</span>;
   return (

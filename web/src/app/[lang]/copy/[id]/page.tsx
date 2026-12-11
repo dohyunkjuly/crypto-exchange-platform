@@ -9,7 +9,6 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/copy/[id]"
 
 export default async function Page({ params, searchParams }: PageProps<"/[lang]/copy/[id]">) {
   const { id } = await params;
-  // `?copy=1`: "Copy again" from a closed copy account lands on the form, not the profile.
   const { copy } = await searchParams;
   return <LeaderProfile id={id} startCopying={copy === "1"} />;
 }

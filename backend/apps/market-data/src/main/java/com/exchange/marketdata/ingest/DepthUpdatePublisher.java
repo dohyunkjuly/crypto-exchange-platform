@@ -10,14 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
-/**
- * Publishes level changes to {@code exchange.spot.depth.v1}, keyed by symbol.
- *
- * <p>After the book is written, never before: a change on the wire that the store does not
- * hold would let a client resync from a REST snapshot that is behind the feed, which the
- * sequence check cannot detect. Fire-and-forget, logged on failure and never retried into the
- * write path -- the topic is allowed to drop, and a stuck write is the worse failure.
- */
 @Component
 public class DepthUpdatePublisher implements LevelChangeSink {
 

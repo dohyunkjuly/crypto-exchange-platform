@@ -37,13 +37,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * A master's sub-accounts, signed with the master's key: docs/reference/sub-accounts.md.
- * A sub-account's own key sees nothing here (2111): it is an account like any other, and
- * manages nothing. No key creation over the API, as for the master's own keys -- that is
- * the web UI's, behind a TOTP. Writes need TRADE: a transfer moves money the way an order
- * does, and READ is what a monitoring key is given.
- */
 @RestController
 @RequestMapping("/v1/sub-accounts")
 public class SubAccountController {

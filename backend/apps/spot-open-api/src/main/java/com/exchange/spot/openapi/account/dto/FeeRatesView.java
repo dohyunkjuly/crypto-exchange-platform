@@ -5,9 +5,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
-/** Open-api's own copy of web-bff's view of the same thing: a contract must not move when a UI
- *  view does. Basis points are the exact value; the percentage is a rendering of it. A negative
- *  rate is a rebate. Tier fields are absent for a negotiated ({@code custom}) rate. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record FeeRatesView(int makerBps, int takerBps, String makerPercent, String takerPercent,
                            Integer tierLevel, String tierName, boolean custom) {

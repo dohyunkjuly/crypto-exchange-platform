@@ -24,7 +24,6 @@ public class AdminAuditEntry {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Null when nobody was identified: a failed login. */
     private Long adminId;
 
     @Enumerated(EnumType.STRING)

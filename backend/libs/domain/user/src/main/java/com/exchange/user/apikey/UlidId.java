@@ -13,11 +13,6 @@ import org.hibernate.generator.BeforeExecutionGenerator;
 import org.hibernate.generator.EventType;
 import org.hibernate.generator.EventTypeSets;
 
-/**
- * A ULID drawn when the row is first inserted, as orders, trades and ledger lines are keyed:
- * time-ordered, never counted, and never colliding in practice, so no lookup or retry. Generated
- * before the insert, so Hibernate persists rather than merges.
- */
 @IdGeneratorType(UlidId.Generator.class)
 @Retention(RUNTIME)
 @Target(FIELD)

@@ -7,18 +7,6 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Applies every {@link BalanceMutation} in one {@code (userId, assetId)} group as a
- * SINGLE aggregate call to {@link BalanceService#applyBatch} -- not one {@code
- * BalanceService} call per mutation, the same reason {@code OrderEffectService}
- * aggregates one order's fills into one write: a repeated taker's own balance sees one
- * movement per trade, so a large order fragmenting into many fills against many
- * counterparties can mean thousands of mutations against the very same row, and each
- * one used to be its own round trip to the database. {@code applyBatch}'s own javadoc
- * covers why this changes nothing about correctness -- same {@link
- * com.exchange.wallet.balance.Balance} methods, same invariants, same one-{@code
- * LedgerEntry}-per-mutation audit fidelity, just without a round trip between each one.
- */
 @Service
 public class BalanceEffectService {
 

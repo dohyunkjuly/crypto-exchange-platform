@@ -9,22 +9,7 @@ import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 
-/**
- * Auto-wraps every successful controller response into {@link HttpApiResponse}, so a
- * controller can keep returning its DTO directly (per SPRING_BOOT_GUIDE.md) while the
- * client still always sees the same status/code/data/message envelope {@code
- * HttpApiExceptionHandler} uses for failures.
- *
- * <p>{@code basePackages = "com.exchange"} scopes this to our own controllers only --
- * Actuator ({@code /actuator/health}) and springdoc ({@code /v3/api-docs}) live outside it,
- * and wrapping their bodies would corrupt shapes other tooling depends on being exact.
- *
- * <p>The {@code instanceof} guard matters for a different reason: this advice is
- * consulted for responses written by ANY matched controller's request, including one an
- * {@code @ExceptionHandler} in another advice produced -- so a response {@code
- * HttpApiExceptionHandler} already built as an {@code HttpApiResponse} must pass through
- * unchanged, not get wrapped a second time.
- */
+/** Scoped to {@code com.exchange}: wrapping Actuator or springdoc bodies would corrupt them. */
 @RestControllerAdvice(basePackages = "com.exchange")
 public class HttpApiResponseBodyAdvice implements ResponseBodyAdvice<Object> {
 

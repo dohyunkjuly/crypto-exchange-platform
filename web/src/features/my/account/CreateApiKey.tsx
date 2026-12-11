@@ -17,10 +17,6 @@ import { BackLink } from "../shared/BackLink";
 import { CopyButton } from "../shared/CopyButton";
 import { SelectFilter } from "../shared/filters";
 
-/**
- * Creating a key on its own page, like Manage for the password and the authenticator: the form,
- * the authenticator code in a pop-up, then the secret, shown this once.
- */
 export function CreateApiKey() {
   const t = useT();
   const locale = useLocale();
@@ -36,8 +32,6 @@ export function CreateApiKey() {
       {blockers === undefined ? <p className="text-base text-dim" aria-busy>{t("common.loading")}</p>
         : blockers.length > 0 ? <Requirements blockers={blockers} />
           : <CreateForm onCreated={setCreated} onCancel={back} />}
-      {/* A modal: the page behind it is done. Any way of closing it means "I've saved it", so
-          the secret is shown this once whichever way the modal goes. */}
       {created && <CreatedKey created={created} onDone={back} />}
     </div>
   );
@@ -45,8 +39,6 @@ export function CreateApiKey() {
 
 export const control = "rounded-lg border border-border bg-surface-raised px-3 py-2 text-base text-text outline-none focus:border-border-strong";
 
-/** `create`: what mints the key. The master's own by default; a sub-account's goes to the
- *  sub's endpoint and, since a sub never withdraws, offers no withdraw box. */
 export function CreateForm({ onCreated, onCancel, create: mint = createApiKey, withdrawable = true }: {
   onCreated: (key: CreatedApiKey) => void; onCancel: () => void;
   create?: (key: NewApiKey) => Promise<CreatedApiKey>; withdrawable?: boolean;
@@ -58,10 +50,8 @@ export function CreateForm({ onCreated, onCancel, create: mint = createApiKey, w
   const [ips, setIps] = useState("");
   const [expiry, setExpiry] = useState<Expiry>("90");
   const [label, setLabel] = useState("");
-  // The code is asked for last, in a pop-up, like the password change: the form is the what, this is the proof.
   const [asking, setAsking] = useState(false);
   const allowlist = parseAllowlist(ips);
-  // The server refuses withdrawals without an allowlist (2005); the box follows the list.
   const canWithdraw = withdraw && allowlist.length > 0;
   const create = useMutation({
     mutationFn: mint,

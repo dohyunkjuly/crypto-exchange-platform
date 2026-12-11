@@ -4,7 +4,6 @@ import com.exchange.common.crypto.Sha256;
 import java.security.SecureRandom;
 import java.util.Base64;
 
-/** The raw value goes to the browser once; only its SHA-256 is ever stored. As web-bff's. */
 public final class AdminSessionToken {
 
     private static final SecureRandom RANDOM = new SecureRandom();

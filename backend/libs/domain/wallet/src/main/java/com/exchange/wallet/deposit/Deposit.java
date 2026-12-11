@@ -17,16 +17,7 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * An incoming on-chain transfer, from first sighting to credited balance.
- *
- * <p>The unique key over (assetNetworkId, txHash, txOutputIndex) is the safety story: a
- * chain watcher polls, restarts and replays, seeing the same transaction many times.
- * Without it, every sighting is a fresh credit.
- *
- * <p>{@code txOutputIndex} exists because UTXO chains can pay us twice in one transaction,
- * so the hash alone is not unique. It is 0 on account-based chains.
- */
+/** Unique over (assetNetworkId, txHash, txOutputIndex): a watcher replays, and each sighting would be a credit. */
 @Entity
 @Table(name = "wallet_deposits")
 @Getter
@@ -65,7 +56,6 @@ public class Deposit {
     @Column(length = 128)
     private String fromAddress;
 
-    /** Scaled by 1e8. */
     @Column(nullable = false)
     @Setter(AccessLevel.NONE)
     private long amount;
@@ -73,15 +63,10 @@ public class Deposit {
     @Column(nullable = false)
     private int confirmations;
 
-    /**
-     * Snapshotted when the deposit was first seen. Raising the platform requirement later
-     * must not change the rule for a deposit already in flight.
-     */
     @Column(nullable = false)
     @Setter(AccessLevel.NONE)
     private int requiredConfirmations;
 
-    /** Kept so a reorg can be detected — the case {@link DepositStatus#ORPHANED} is for. */
     private Long blockNumber;
 
     @Column(length = 128)
@@ -91,7 +76,6 @@ public class Deposit {
     @Column(nullable = false, length = 24)
     private DepositStatus status = DepositStatus.DETECTED;
 
-    /** The credit. Null until CREDITED; the link reconciliation checks. */
     private Long ledgerEntryId;
 
     @Column(nullable = false)

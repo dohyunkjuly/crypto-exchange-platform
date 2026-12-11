@@ -23,17 +23,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Register, log in, log out. web-bff's own -- open-api has no login flow at all (a bot
- * authenticates with a signed API key, not a session), so this has exactly one caller and
- * belongs here rather than in libs/domain/user alongside the entities/repositories it
- * fronts.
- */
 @Service
 public class AuthService {
 
-    /** How long a session lives from creation, regardless of activity. No sliding window
-     *  in this pass. */
     private static final Duration SESSION_TTL = Duration.ofDays(30);
 
     private static final Duration LOGIN_FAILURE_WINDOW = Duration.ofMinutes(15);
@@ -61,7 +53,6 @@ public class AuthService {
         this.emailVerification = emailVerification;
     }
 
-    /** @throws ApiException {@link BffHttpErrorCode#EMAIL_ALREADY_REGISTERED} */
     @Transactional
     public User register(String email, String rawPassword, String name, String ipAddress) {
         if (users.existsByEmail(email)) {
@@ -79,29 +70,18 @@ public class AuthService {
                 .ipAddress(ipAddress)
                 .build());
 
-        // In the same transaction as the account: if the mail cannot be handed off, the
-        // registration rolls back rather than leaving someone with an account they can
-        // never verify and an address they cannot re-register.
         emailVerification.send(user, ipAddress);
         return user;
     }
 
-    /**
-     * @throws ApiException {@link BffHttpErrorCode#TOO_MANY_ATTEMPTS} too many recent failures
-     *         against this email or IP; {@link BffHttpErrorCode#INVALID_CREDENTIALS} wrong
-     *         password, unknown email, or a non-active account -- deliberately the same
-     *         code for all three, so the response can't be used to enumerate registered
-     *         emails or account status
-     */
+    /** One code for wrong password, unknown email and inactive account, so nothing can be enumerated. */
     @Transactional
     public LoginOutcome login(String email, String rawPassword, String ipAddress,
                              String userAgent) {
         Instant now = Instant.now();
         Instant windowStart = now.minus(LOGIN_FAILURE_WINDOW);
 
-        // LOGIN_FAILED specifically, not every failure. Counting all of them meant a
-        // flow anyone can trigger by knowing an address -- five wrong password-reset
-        // codes -- locked that account out of logging in for fifteen minutes.
+        // LOGIN_FAILED only: counting every failure would let five wrong reset codes lock the account's login.
         long emailFailures = authEvents.countByEmailAttemptedAndEventTypeAndOutcomeAndCreatedAtAfter(
                 email, AuthEventType.LOGIN_FAILED, AuthOutcome.FAILURE, windowStart);
         long ipFailures = authEvents.countByIpAddressAndEventTypeAndOutcomeAndCreatedAtAfter(
@@ -128,23 +108,12 @@ public class AuthService {
             throw new ApiException(BffHttpErrorCode.INVALID_CREDENTIALS);
         }
 
-        // The password was right, which for an account with a second factor is now only
-        // half the answer. No session exists until the code checks out, so a stolen
-        // password on its own opens nothing -- including read access to balances.
         if (user.isMfaEnabled()) {
             return LoginOutcome.mfaRequired(challenges.issue(user.getId()));
         }
         return LoginOutcome.authenticated(mintSession(user, email, ipAddress, userAgent));
     }
 
-    /**
-     * The second half of a login: the code that turns a challenge into a session.
-     *
-     * @throws ApiException            the challenge is unknown, expired, or was burned by
-     *                                 too many wrong codes
-     * @throws com.exchange.user.mfa.exception.MfaExceptions.InvalidMfaCodeException the code is wrong,
-     *                                 expired, or already spent
-     */
     @Transactional
     public LoginResult completeMfaLogin(String challengeToken, String code, String ipAddress,
                                         String userAgent) {
@@ -154,8 +123,7 @@ public class AuthService {
         try {
             mfa.challenge(userId, code, ipAddress);
         } catch (RuntimeException e) {
-            // Counts toward the cap, so a challenge is not an unlimited guessing window
-            // against six digits.
+            // Counts toward the cap, so a challenge is not an unlimited guessing window.
             challenges.registerFailure(challengeToken);
             throw e;
         }
@@ -167,9 +135,6 @@ public class AuthService {
         return mintSession(user, user.getEmail(), ipAddress, userAgent);
     }
 
-    /** Package-private so {@code GoogleAuthService} mints sessions the same way, with the
-     *  same LOGIN_SUCCEEDED audit trail, rather than growing a second implementation that
-     *  drifts. */
     LoginResult mintSession(User user, String email, String ipAddress, String userAgent) {
         SessionToken token = SessionToken.generate();
         UserSession session = new UserSession(user.getId(), token.hash(), ipAddress,
@@ -190,7 +155,6 @@ public class AuthService {
         return new LoginResult(user, token.raw(), session.getExpiresAt());
     }
 
-    /** Idempotent: a missing or already-revoked token is not an error. */
     @Transactional
     public void logout(String rawSessionToken, String ipAddress) {
         sessions.findByTokenHash(SessionToken.hash(rawSessionToken)).ifPresent(session -> {
@@ -216,9 +180,6 @@ public class AuthService {
                 .build());
     }
 
-    /** Called on every authenticated request. Empty means "not authenticated" -- an
-     *  unknown token, an expired/revoked session, or an account that stopped being active
-     *  after the session was issued. */
     @Transactional
     public Optional<User> validateSession(String rawSessionToken) {
         Optional<UserSession> maybeSession =

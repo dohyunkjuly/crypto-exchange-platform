@@ -1,19 +1,10 @@
 package com.exchange.wallet.balance.exception;
 
-/**
- * Every way balances can be refused, in one place. Plain exceptions with no error
- * code: each app maps them to its own (docs/reference/error-codes.md). One file so the full
- * list reads at a glance; one class each so an advice can still dispatch on the type.
- */
 public final class BalanceExceptions {
 
     private BalanceExceptions() {
     }
 
-    /**
-     * Thrown rather than returning false, because every caller must handle it and a boolean is
-     * too easy to ignore. Carries the numbers so the log line is useful without a second query.
-     */
     public static class InsufficientBalanceException extends RuntimeException {
 
         private final Long userId;

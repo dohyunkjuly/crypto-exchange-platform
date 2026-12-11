@@ -29,7 +29,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
-/** The dev faucet: it funds a named account, once per reference, and refuses nonsense. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -57,7 +56,6 @@ class DevFundingControllerIT {
     @Autowired
     private JdbcTemplate jdbc;
 
-    /** Every user a test signed up, so the @AfterEach can delete them again. */
     private final List<Long> createdUserIds = new ArrayList<>();
 
     @AfterEach
@@ -76,7 +74,6 @@ class DevFundingControllerIT {
         return headers;
     }
 
-    /** A registered account, unverified and with no second factor: funding is not gated. */
     private String signUp() {
         String email = "faucet-" + UUID.randomUUID() + "@example.com";
         ResponseEntity<Map> registered = rest.exchange(url("/bff/auth/register"), HttpMethod.POST,
@@ -105,8 +102,6 @@ class DevFundingControllerIT {
         Map<?, ?> balance = (Map<?, ?>) funded.getBody().get("data");
         assertThat(balance.get("asset")).isEqualTo("USDT");
         assertThat(balance.get("available")).isEqualTo("1500.25");
-        // Ledgered as what it stands in for. As a TRADE_CREDIT it would count as trade proceeds
-        // in anything that reads the ledger by type.
         assertThat(jdbc.queryForObject("SELECT entry_type FROM wallet_ledger_entries WHERE reference_id = 'dev-faucet' "
                 + "AND user_id = (SELECT id FROM user_users WHERE email = ?)", String.class, email)).isEqualTo("DEPOSIT");
     }

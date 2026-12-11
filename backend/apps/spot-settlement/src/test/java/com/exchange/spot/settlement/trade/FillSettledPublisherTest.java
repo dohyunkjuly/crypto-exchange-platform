@@ -28,14 +28,6 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/**
- * What goes on the wire for a settled fill, and when.
- *
- * <p>The assertion that matters most is what is <em>absent</em>. A trade row holds both
- * parties' ids, both orders and both fees, and a single careless message would hand one user
- * the other's position -- a breach that looks like nothing from the inside, since the frames
- * are well formed and arrive on time.
- */
 @ExtendWith(MockitoExtension.class)
 class FillSettledPublisherTest {
 
@@ -65,8 +57,6 @@ class FillSettledPublisherTest {
         publisher.shutdown();
     }
 
-    /** Same commit boundary as every other announcement: a trade saved is not a trade
-     *  committed, and the transaction it is in can still roll back. */
     @Test
     void nothingIsSentBeforeTheTransactionCommits() {
         publisher.publishAfterCommit(SYMBOL, List.of(trade(true, 700L, -200L)));
@@ -84,8 +74,6 @@ class FillSettledPublisherTest {
         verify(kafka, never()).send(anyString(), anyString(), any());
     }
 
-    /** One fill, two people, two messages -- each keyed to its own recipient so it lands in
-     *  the partition holding everything else about that account. */
     @Test
     void onefillProducesOneMessagePerParticipant() {
         publisher.publishAfterCommit(SYMBOL, List.of(trade(true, 700L, -200L)));
@@ -96,10 +84,6 @@ class FillSettledPublisherTest {
         verify(kafka, timeout(2_000)).send(eq(Topics.SPOT_SETTLEMENTS), eq("22"), any());
     }
 
-    /**
-     * The breach test. Each message describes one side and the other appears nowhere -- not
-     * their user id, not their order id, not their fee.
-     */
     @Test
     void neitherSideLearnsAnythingAboutTheOther() throws Exception {
         SpotTrade trade = trade(true, 700L, -200L);
@@ -110,10 +94,6 @@ class FillSettledPublisherTest {
         Settlement buyers = sentTo("11");
         Settlement sellers = sentTo("22");
 
-        // Asserted field by field rather than by scanning the rendered message for the other
-        // user's id: ids are small numbers and match digits anywhere, so a scan for "22" hits
-        // the timestamp. These are the assertions that actually catch the bug -- reusing one
-        // message for both sides would put the buyer's order and fee in the seller's copy.
         assertThat(buyers.getUserId()).isEqualTo(BUYER);
         assertThat(buyers.getFillSettled().getOrderId()).isEqualTo(bytes(trade.getBuyerOrderId()));
         assertThat(buyers.getFillSettled().getOrderId())
@@ -128,19 +108,11 @@ class FillSettledPublisherTest {
                 .isNotEqualTo(bytes(trade.getBuyerOrderId()));
         assertThat(sellers.getFillSettled().getFee()).isEqualTo(-200L);
 
-        // And the structural guarantee behind all of it: FillSettled has no field for a
-        // counterparty, so there is nothing to leak even by accident. This fails to compile
-        // if anyone adds one.
         assertThat(buyers.getFillSettled().getAllFields().keySet())
                 .extracting(com.google.protobuf.Descriptors.FieldDescriptor::getName)
                 .doesNotContain("maker_user_id", "taker_user_id", "counterparty_id");
     }
 
-    /**
-     * The maker flag is the buyer's, so the seller's is its opposite. Read straight across and
-     * a taker is reported as a maker -- and since the two pay different rates, the fee beside
-     * it then contradicts the flag.
-     */
     @Test
     void themakerFlagIsInvertedForTheSeller() throws Exception {
         publisher.publishAfterCommit(SYMBOL, List.of(trade(true, -200L, 700L)));
@@ -163,8 +135,6 @@ class FillSettledPublisherTest {
         assertThat(sentTo("22").getFillSettled().getFeeAssetId()).isEqualTo(QUOTE_ASSET);
     }
 
-    /** A redelivered batch inserts nothing, so there is nothing to announce. Announcing would
-     *  tell a client one fill happened twice. */
     @Test
     void nothingInsertedMeansNothingAnnounced() {
         publisher.publishAfterCommit(SYMBOL, List.of());
@@ -182,14 +152,11 @@ class FillSettledPublisherTest {
         verify(kafka, timeout(2_000).times(6)).send(anyString(), anyString(), any());
     }
 
-    // --- helpers ---
-
     private void commit() {
         TransactionSynchronizationManager.getSynchronizations()
                 .forEach(TransactionSynchronization::afterCommit);
     }
 
-    /** The message sent to one recipient, waiting for the executor to get there. */
     private Settlement sentTo(String key) throws Exception {
         ArgumentCaptor<byte[]> payload = ArgumentCaptor.forClass(byte[].class);
         verify(kafka, timeout(2_000).atLeastOnce())

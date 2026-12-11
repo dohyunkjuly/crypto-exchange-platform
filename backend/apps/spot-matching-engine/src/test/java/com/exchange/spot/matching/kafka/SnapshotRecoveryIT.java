@@ -24,10 +24,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/**
- * Proves recovery uses the snapshot rather than replaying from the beginning, and that a
- * restored book still matches correctly.
- */
 class SnapshotRecoveryIT {
 
     private static final String BOOTSTRAP = "localhost:9092";
@@ -36,9 +32,6 @@ class SnapshotRecoveryIT {
 
     @BeforeAll
     static void requireInfrastructure() {
-        // Both, now: the pointer goes on Kafka and the snapshot itself goes to object
-        // storage, so a run with only one of them up would fail on a missing snapshot and
-        // look like a recovery bug.
         requirePort("kafka", 9092);
         requirePort("minio", 9000);
         EngineTestGuards.abortIfEngineAppIsRunning();
@@ -58,15 +51,13 @@ class SnapshotRecoveryIT {
         String symbol = "SNAP" + System.nanoTime();
         String group = "snapshot-it-" + UUID.randomUUID();
 
-        // snapshot-every=1 so a snapshot exists after the very first command.
         try (ConfigurableApplicationContext first = startEngine(group, 1)) {
             send(symbol, place(symbol, 1, Side.SIDE_SELL, PRICE, 3 * ONE));
             send(symbol, place(symbol, 2, Side.SIDE_BUY, PRICE, ONE));
             assertEquals(2, awaitEvents(symbol, 2, Duration.ofSeconds(30)).size());
-            Thread.sleep(2_000);   // let the snapshot land
+            Thread.sleep(2_000);
         }
 
-        // A snapshot for the partition this symbol hashes to must now exist.
         assertTrue(anySnapshotExists(), "the engine should have written a snapshot");
 
         try (ConfigurableApplicationContext second = startEngine(group, 1)) {
@@ -75,7 +66,6 @@ class SnapshotRecoveryIT {
             assertEquals(2, awaitEvents(symbol, 3, Duration.ofSeconds(5)).size(),
                     "recovery must not re-publish");
 
-            // 2.0 remains on that resting sell. If the snapshot restored it, this fills.
             send(symbol, place(symbol, 3, Side.SIDE_BUY, PRICE, 2 * ONE));
             List<Event> events = awaitEvents(symbol, 3, Duration.ofSeconds(30));
 
@@ -87,8 +77,6 @@ class SnapshotRecoveryIT {
         }
     }
 
-    /** The producer here is deliberately not idempotent, so the same bytes twice really are
-     *  two records in the log -- the case a relay re-sending after a crash would produce. */
     @Test
     @DisplayName("a command re-sent after a restart is skipped: the snapshot carries what was already done")
     void a_repeat_after_a_restart_is_skipped() throws Exception {
@@ -100,13 +88,12 @@ class SnapshotRecoveryIT {
             send(symbol, place(symbol, 1, Side.SIDE_SELL, PRICE, 3 * ONE));
             send(symbol, takes);
             assertEquals(2, awaitEvents(symbol, 2, Duration.ofSeconds(30)).size());
-            Thread.sleep(2_000);   // let the snapshot land
+            Thread.sleep(2_000);
         }
 
         try (ConfigurableApplicationContext second = startEngine(group, 1)) {
             Thread.sleep(5_000);
-            send(symbol, takes);   // the same command again, byte for byte
-            // A fresh order afterwards proves the engine is alive and processing.
+            send(symbol, takes);
             send(symbol, place(symbol, 3, Side.SIDE_BUY, PRICE, ONE));
 
             List<Event> events = awaitEvents(symbol, 4, Duration.ofSeconds(10));

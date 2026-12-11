@@ -9,12 +9,6 @@ import { Icon, type IconName } from "./Icon";
 
 type Section = { href: string; label: string; icon: IconName; least: Admin["role"] };
 
-/**
- * What an admin may open, grouped the way the work is. A role is a floor, not a set of
- * permissions to compose (docs/reference/admin.md), so a section names the least role that may
- * see it. Hiding a link is a courtesy; admin-bff refuses the call either way. A section appears
- * here when its page exists -- a link to nothing is worse than no link.
- */
 const GROUPS: { name: string; sections: Section[] }[] = [
   { name: "Overview", sections: [{ href: "/dashboard", label: "Dashboard", icon: "home", least: "VIEWER" }] },
   { name: "Money", sections: [
@@ -40,17 +34,6 @@ const GROUPS: { name: string; sections: Section[] }[] = [
 ];
 const RANK = { VIEWER: 0, OPERATOR: 1, SUPERADMIN: 2 };
 
-/**
- * Every operated screen sits in here: where you are, what you may open, a way to jump straight to
- * a customer, and a way out.
- *
- * <p>Renders nothing until admin-bff has said who this is. A staff screen that paints first and
- * redirects afterwards shows the shape of the exchange to whoever has the tab open.
- *
- * @param title the page's heading; omitted where the page's own content is the heading (a
- *              customer file leads with the customer)
- * @param actions the page's buttons, on the heading's row
- */
 export function Shell({ title, actions, children }: {
   title?: string; actions?: React.ReactNode; children: React.ReactNode;
 }) {
@@ -79,7 +62,6 @@ export function Shell({ title, actions, children }: {
       <nav aria-label="Sections" className="hidden md:flex w-60 shrink-0 border-r border-border bg-bg px-3 py-3 flex-col">
         {sections}
       </nav>
-      {/* On a phone the sections are a drawer: a sidebar would take half the screen from every page. */}
       {menu && (
         <div className="md:hidden fixed inset-0 z-40 flex">
           <div aria-hidden className="absolute inset-0 bg-[rgba(31,35,40,0.35)]" onClick={() => setMenu(false)} />
@@ -113,7 +95,6 @@ export function Shell({ title, actions, children }: {
   );
 }
 
-/** The sidebar's contents, the same in the sidebar and in the phone's drawer. */
 function Sections({ groups, current, admin, onNavigate }: {
   groups: { name: string; sections: Section[] }[]; current?: string; admin: Admin; onNavigate: () => void;
 }) {
@@ -159,11 +140,6 @@ function Crumbs({ group, section, deeper }: { group?: string; section?: Section;
   );
 }
 
-/**
- * Straight to a customer from anywhere: an id opens their file, anything else searches. The
- * console's most frequent question is "this one person", and it should not start with a menu.
- * "/" focuses it, as it does in most tools staff already use.
- */
 function JumpBox() {
   const router = useRouter();
   const [value, setValue] = useState("");

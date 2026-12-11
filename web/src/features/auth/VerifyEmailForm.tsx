@@ -11,8 +11,6 @@ import { BffCode, BffError } from "@/lib/bff/errors";
 import { useLocale, useT } from "@/lib/i18n";
 import { localePath } from "@/lib/i18n/locales";
 
-/** Behind the session gate: typing the code into a logged-in session is what proves the same
- *  person holds both the account and the mailbox. */
 export function VerifyEmailForm() {
   const t = useT();
   const locale = useLocale();

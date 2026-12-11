@@ -9,16 +9,6 @@ import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * This app's market socket: the shared handler with this app's guards and codes. Its own class
- * rather than {@code WebSocketConfig}, which depends on the handler -- a bean method there would
- * be a cycle.
- *
- * <p>Fifty subscriptions is a watchlist's worth of channel-and-symbol pairs (a trading page uses
- * two per market, so the number is deliberately above the twenty symbols this was before channels
- * existed). The send buffer drops a stalled browser rather than holding up the Kafka thread
- * fanning out to everyone else.
- */
 @Configuration
 public class MarketSocketConfig {
 

@@ -20,29 +20,11 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Reading a user's own fills back.
- *
- * <p>Separate from the public tape in {@code libs/domain/marketdata}, and deliberately so:
- * that one answers "what has this market been doing" for anybody, this one answers "what did
- * I pay" for exactly one person. They read different stores, have different audiences and
- * carry different fields; the only thing they share is the word "trade".
- *
- * <p>Lives here rather than in web-bff because spot-open-api needs the identical query for
- * its own {@code /v1/myTrades} -- the "does more than one app need it?" test in
- * AGENTS.md. It therefore throws plain exceptions with no error code attached.
- *
- * <p><b>Every query is scoped by {@code userId}, and the projection discards the
- * counterparty before returning.</b> Both halves matter. A row reached through either side
- * still holds the other person's id and fee, so a service that returned {@code SpotTrade}
- * would leave every caller one careless mapper away from publishing it -- the same mistake
- * the type system cannot catch, because a leaked field still compiles.
- */
+/** The projection drops the counterparty: never return SpotTrade. */
 @Service
 @Transactional(readOnly = true)
 public class TradeQueryService {
 
-    /** A page a user can actually read, and a bound on how much a single request costs. */
     public static final int MAX_PAGE_SIZE = 500;
 
     private final SpotTradeRepository spotTrades;
@@ -58,17 +40,6 @@ public class TradeQueryService {
         this.spotOrders = spotOrders;
     }
 
-    /**
-     * This user's fills, newest first. Across every market when {@code symbol} is null, or
-     * one market's trade-history panel when it is given.
-     *
-     * <p>An unknown symbol yields an empty page rather than an error: a user asking about a
-     * market they have never traded and one that does not exist get the same honest answer,
-     * "you have no fills here", and distinguishing them would tell an unauthenticated
-     * scraper which symbols are real.
-     *
-     * <p>{@code side} is what this user did; null means both.
-     */
     public List<UserTrade> history(Long userId, String symbol, UserTrade.Side side,
                                    TimeRange range, int page, int size) {
         PageRequest request = PageRequest.of(Math.max(page, 0), clamp(size));
@@ -84,7 +55,6 @@ public class TradeQueryService {
                 range.from(), range.to(), request));
     }
 
-    /** Names resolved in bulk -- three queries for a page, not three per row. */
     private List<UserTrade> project(Long userId, List<SpotTrade> trades) {
         if (trades.isEmpty()) {
             return List.of();
@@ -102,7 +72,6 @@ public class TradeQueryService {
         Map<Long, Asset> assetsById = assets.findAllById(feeAssetIds).stream()
                 .collect(Collectors.toMap(Asset::getId, Function.identity()));
 
-        // Only this user's own order ids: the counterparty's order type is theirs to know.
         Set<UUID> orderIds = trades.stream().map(trade -> ownOrderId(userId, trade))
                 .collect(Collectors.toCollection(HashSet::new));
         Map<UUID, OrderType> orderTypes = spotOrders.findAllById(orderIds).stream()
@@ -113,18 +82,6 @@ public class TradeQueryService {
                 .toList();
     }
 
-    /**
-     * The side-picking, in one place.
-     *
-     * <p>A {@code SpotTrade} records a buyer and a seller, plus {@code buyerIsMaker}. So the
-     * user's role is the buyer's flag when they bought and its opposite when they sold --
-     * the step most likely to be written backwards, and one that fails by showing somebody
-     * the wrong fee rather than by throwing.
-     *
-     * <p>A row where the same user is both sides cannot exist -- {@code SpotTrade}'s
-     * constructor rejects it outright, so there is no ambiguous case to resolve here and no
-     * fallback pretending to.
-     */
     private static UserTrade toUserTrade(Long userId, SpotTrade trade,
                                          Map<Long, String> symbolNames,
                                          Map<Long, Asset> assetsById,

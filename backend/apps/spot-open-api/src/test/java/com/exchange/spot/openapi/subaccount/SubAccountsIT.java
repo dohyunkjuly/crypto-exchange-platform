@@ -38,11 +38,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * The master's key manages its subs; a sub's own key is an ordinary account that manages
- * nothing; and a sub's key trades, gated by its master. Uses the dev seeder's alice as the
- * master, as OrdersIT does.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=" + SubAccountsIT.ENCRYPTION_KEY,
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
@@ -85,7 +80,7 @@ class SubAccountsIT {
     @AfterEach
     void cleanUp() {
         if (alice == null) {
-            return; // the test was skipped before it made anything
+            return;
         }
         minted.forEach(keys::delete);
         for (Long subId : subIds) {
@@ -109,14 +104,12 @@ class SubAccountsIT {
         assertThat(created.getStatusCode().value()).as(created.getBody().toString()).isEqualTo(201);
         long subId = created.getBody().get("data").get("subAccountId").asLong();
         subIds.add(subId);
-        // Drawn at random, never counted: the next account made is not the next number.
         long next = call(masterKey, HttpMethod.POST, "/v1/sub-accounts", "{\"label\":\"bot 1b\"}")
                 .getBody().get("data").get("subAccountId").asLong();
         subIds.add(next);
         assertThat(String.valueOf(subId)).hasSize(10);
         assertThat(Math.abs(next - subId)).isGreaterThan(1);
 
-        // Fund the master, then move some down. The same transferId twice is one transfer.
         long usdt = assets.getBySymbol("USDT").getId();
         balances.credit(alice.getId(), usdt, 100_00000000L, ReferenceType.ADMIN, "sub-it", "sub-it:" + UUID.randomUUID());
         String transfer = "{\"fromUserId\":" + alice.getId() + ",\"toUserId\":" + subId + ",\"asset\":\"USDT\","
@@ -129,12 +122,10 @@ class SubAccountsIT {
                 .getBody().get("data");
         assertThat(subBalances.get(0).get("available").asText()).isEqualTo("40");
 
-        // The sub's own key: an account like any other, and 2111 on anything here.
         UserApiKey subKey = mint(subId, true);
         assertThat(call(subKey, HttpMethod.GET, "/v1/sub-accounts", "").getBody().get("code").asInt()).isEqualTo(2111);
         assertThat(call(subKey, HttpMethod.GET, "/v1/wallet/balances", "").getBody().get("data").get(0)
                 .get("available").asText()).isEqualTo("40");
-        // Gated by its master, who may trade: a resting order far from any price.
         String order = "{\"symbol\":\"BTCUSDT\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\","
                 + "\"price\":\"1000.00\",\"quantity\":\"0.02\"}";
         ResponseEntity<JsonNode> placed = call(subKey, HttpMethod.POST, "/v1/orders", order);
@@ -142,17 +133,14 @@ class SubAccountsIT {
         String orderId = placed.getBody().get("data").get("orderId").asText();
         assertThat(call(subKey, HttpMethod.DELETE, "/v1/orders/" + orderId, "").getStatusCode().value()).isEqualTo(202);
 
-        // Frozen by the master: the sub's next order is 2110, its cancels still work, and no funds reach it.
         assertThat(call(masterKey, HttpMethod.PATCH, "/v1/sub-accounts/" + subId + "/frozen", "{\"frozen\":true}")
                 .getBody().get("data").get("frozen").asBoolean()).isTrue();
         assertThat(call(subKey, HttpMethod.POST, "/v1/orders", order).getBody().get("code").asInt()).isEqualTo(2110);
-        // Built afresh, not edited from the one above: a random ten-digit id can contain any digits.
         String toFrozen = "{\"fromUserId\":" + alice.getId() + ",\"toUserId\":" + subId + ",\"asset\":\"USDT\","
                 + "\"amount\":\"1\",\"transferId\":\"" + UUID.randomUUID() + "\"}";
         assertThat(call(masterKey, HttpMethod.POST, "/v1/sub-accounts/transfers", toFrozen)
                 .getBody().get("code").asInt()).isEqualTo(2114);
 
-        // A read-only master key lists but cannot move money.
         UserApiKey readOnly = mint(alice.getId(), false);
         assertThat(call(readOnly, HttpMethod.GET, "/v1/sub-accounts", "").getStatusCode().value()).isEqualTo(200);
         assertThat(call(readOnly, HttpMethod.POST, "/v1/sub-accounts/transfers", transfer).getStatusCode().value())

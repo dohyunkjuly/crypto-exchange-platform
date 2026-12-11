@@ -49,7 +49,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.dao.DataIntegrityViolationException;
 
-/** Each follower gets one copy; what cannot be copied is recorded, counted, and at the limit closes the account. */
 class CopyServiceTest {
 
     private static final long ONE = 100_000_000L;
@@ -76,7 +75,6 @@ class CopyServiceTest {
             CopyMode.FIXED_RATIO, null, 1000);
     private final SpotSymbol market = Mockito.spy(new SpotSymbol("BTCUSDT", BTC, USDT, 1_000_000L, 100_000L,
             100_000L, 1_000 * ONE, 10 * ONE, 0));
-    // Half the leader's USDT bought 5 at 100.
     private final CopyLeadOrder lead = new CopyLeadOrder(Ulid.randomUuid(), leaderId, 10L, Side.BUY,
             CopyLeadOrder.WHOLE / 2, 500 * ONE, 5 * ONE);
 
@@ -136,8 +134,6 @@ class CopyServiceTest {
                     return made;
                 });
 
-        // The first follower on the list lands in the first wave about one time in five when the
-        // order is shuffled, and every time when it is not.
         boolean everOutOfFirstWave = false;
         for (int run = 0; run < 10; run++) {
             started.clear();
@@ -262,7 +258,6 @@ class CopyServiceTest {
         Mockito.verify(follows).countFailure(follow.getId());
 
         Mockito.reset(copyOrders);
-        // doThrow, not when: the call inside when() would run the stub above and throw.
         Mockito.doThrow(new IllegalStateException("database is down")).when(orderService)
                 .placeCopyOrder(any(), any(), any(), any(), any(), any(), any(), any(), any());
         assertThatThrownBy(() -> service.copy(lead)).isInstanceOf(IllegalStateException.class);
@@ -360,7 +355,6 @@ class CopyServiceTest {
         Mockito.when(balances.findByUserIdAndAssetId(ACCOUNT, assetId)).thenReturn(Optional.of(balance));
     }
 
-    /** The order path, run as it runs: the record is written inside it. */
     @SuppressWarnings("unchecked")
     private UUID placing() {
         UUID orderId = Ulid.randomUuid();

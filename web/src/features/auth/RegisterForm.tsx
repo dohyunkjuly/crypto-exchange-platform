@@ -17,8 +17,6 @@ import { GoogleSignInButton } from "./GoogleSignInButton";
 import { BffCode, BffError } from "@/lib/bff/errors";
 import { completeMfaLogin } from "./api";
 
-/** Registering by password does not sign you in, so it lands on sign-in with the address
- *  prefilled. Google creates the account AND signs in, hence the outcome handling here too. */
 export function RegisterForm() {
   const t = useT();
   const locale = useLocale();
@@ -40,9 +38,6 @@ export function RegisterForm() {
     onSuccess: signedIn,
   });
 
-  // Register, then sign straight in and land on verification. The account exists unverified
-  // (the backend verifies inside a session, deliberately), so the funnel is what makes the
-  // code unavoidable -- RequireSession keeps an unverified user on that page.
   const submit = useMutation({
     mutationFn: async (a: { email: string; password: string; name: string }) => {
       await register(a.email, a.password, a.name);

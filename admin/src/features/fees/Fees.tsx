@@ -10,16 +10,11 @@ import { addLevel, changeLevel, fetchFees, type Level, type LevelBody } from "./
 
 const load = () => fetchFees();
 
-/** Basis points as staff read them: the bps, and the percentage a customer sees. */
 export function bps(value: number) {
   const pct = (value / 100).toFixed(2);
   return <><span className="font-mono">{value}</span> <span className="text-muted">bps · {pct}%</span></>;
 }
 
-/**
- * The spot fee schedule, one row per level. A change applies to new orders; an order keeps the
- * rate it was accepted with.
- */
 export function Fees() {
   const admin = useAdmin();
   const [reload, setReload] = useState(0);
@@ -70,7 +65,6 @@ export function Fees() {
   );
 }
 
-/** One level's name, volume and rates, then the code. A new level goes on top. */
 function LevelDialog({ level, nextLevel, onClose, onDone }: {
   level: Level | null; nextLevel: number; onClose: () => void; onDone: (saved: Level, added: boolean) => void;
 }) {

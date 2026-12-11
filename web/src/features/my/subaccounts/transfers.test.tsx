@@ -37,7 +37,6 @@ describe("matchesTransfer", () => {
     const into2 = { sub: "2", asset: "", direction: "in" } as const;
     expect(matchesTransfer(tx(MASTER, 2), into2, MASTER)).toBe(true);
     expect(matchesTransfer(tx(2, MASTER), into2, MASTER)).toBe(false);
-    // Sub to sub: into 2 is out of 3, and each answers for itself.
     expect(matchesTransfer(tx(3, 2), into2, MASTER)).toBe(true);
     expect(matchesTransfer(tx(3, 2), { sub: "3", asset: "", direction: "in" }, MASTER)).toBe(false);
   });
@@ -45,7 +44,6 @@ describe("matchesTransfer", () => {
   it("with no sub named, direction is the master's own", () => {
     expect(matchesTransfer(tx(MASTER, 2), { sub: "", asset: "", direction: "out" }, MASTER)).toBe(true);
     expect(matchesTransfer(tx(MASTER, 2), { sub: "", asset: "", direction: "in" }, MASTER)).toBe(false);
-    // Between two subs: neither direction is the master's, so it is in neither answer.
     expect(matchesTransfer(tx(2, 3), { sub: "", asset: "", direction: "in" }, MASTER)).toBe(false);
     expect(matchesTransfer(tx(2, 3), { sub: "", asset: "", direction: "out" }, MASTER)).toBe(false);
   });

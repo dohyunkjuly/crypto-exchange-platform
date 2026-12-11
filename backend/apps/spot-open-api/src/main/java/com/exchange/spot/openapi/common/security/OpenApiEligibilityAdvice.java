@@ -11,9 +11,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** The account gate's plain exceptions, rendered with this app's codes -- the same mapping
- *  web-bff's {@code EligibilityExceptionAdvice} makes with its own numbers. 403 throughout: the
- *  request authenticated fine, the account may not do this today. */
 @RestControllerAdvice
 public class OpenApiEligibilityAdvice {
 

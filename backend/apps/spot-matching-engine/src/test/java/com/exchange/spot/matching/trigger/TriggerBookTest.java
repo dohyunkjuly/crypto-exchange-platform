@@ -75,7 +75,6 @@ class TriggerBookTest {
         @Test
         void a_stop_already_below_the_market_would_fire_at_once() {
             PendingOrder order = pending(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS, P_64000);
-            // Market is at 63000, already below the 64000 stop — it would fire instantly.
             assertTrue(TriggerBook.wouldTriggerImmediately(order, P_63000));
         }
 
@@ -107,7 +106,7 @@ class TriggerBookTest {
 
             assertEquals(1, fired.size());
             assertEquals(nearer.id(), fired.get(0).id());
-            assertEquals(1, triggers.pendingCount());     // the 62000 stop still waits
+            assertEquals(1, triggers.pendingCount());
         }
 
         @Test
@@ -120,7 +119,7 @@ class TriggerBookTest {
             List<PendingOrder> fired = triggers.onPrice(P_62000);
 
             assertEquals(3, fired.size());
-            assertEquals(P_64000, fired.get(0).stopPrice());   // highest reached first
+            assertEquals(P_64000, fired.get(0).stopPrice());
             assertEquals(P_63000, fired.get(1).stopPrice());
             assertEquals(P_62000, fired.get(2).stopPrice());
             assertTrue(triggers.isEmpty());
@@ -196,18 +195,18 @@ class TriggerBookTest {
         @DisplayName("a FALL order ratchets its extreme up, never down, and fires on the "
                 + "correct reversal")
         void fall_order_ratchets_up_and_fires_on_reversal() {
-            PendingOrder order = trailing(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS, 0, 100); // 1%
+            PendingOrder order = trailing(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS, 0, 100);
             triggers.activateTrailing(order, P_62000);
 
-            assertTrue(triggers.onPrice(P_63000).isEmpty());   // ratchets up, no fire
-            assertTrue(triggers.onPrice(P_64000).isEmpty());   // ratchets up again
+            assertTrue(triggers.onPrice(P_63000).isEmpty());
+            assertTrue(triggers.onPrice(P_64000).isEmpty());
 
-            long dipButNotFar = 6_350_000_000_000L;   // inside the 1% band off the P_64000 peak
+            long dipButNotFar = 6_350_000_000_000L;
             assertTrue(triggers.onPrice(dipButNotFar).isEmpty());
             assertEquals(P_64000, triggers.snapshotTrailing().get(0).extremePrice(),
                     "a favorable dip inside the band must not un-ratchet the extreme");
 
-            List<PendingOrder> fired = triggers.onPrice(P_63000);   // clears the 1% band
+            List<PendingOrder> fired = triggers.onPrice(P_63000);
 
             assertEquals(1, fired.size());
             assertEquals(order.id(), fired.get(0).id());
@@ -216,16 +215,16 @@ class TriggerBookTest {
         @Test
         @DisplayName("a RISE order ratchets its extreme down, never up")
         void rise_order_ratchets_down_and_fires_on_reversal() {
-            PendingOrder order = trailing(1, SIDE_BUY, ORDER_TYPE_STOP_LOSS, 0, 100); // 1%
+            PendingOrder order = trailing(1, SIDE_BUY, ORDER_TYPE_STOP_LOSS, 0, 100);
             triggers.activateTrailing(order, P_64000);
 
-            assertTrue(triggers.onPrice(P_63000).isEmpty());   // ratchets down
-            assertTrue(triggers.onPrice(P_62000).isEmpty());   // ratchets down again
+            assertTrue(triggers.onPrice(P_63000).isEmpty());
+            assertTrue(triggers.onPrice(P_62000).isEmpty());
 
-            long riseButNotFar = 6_250_000_000_000L;   // inside the 1% band off the P_62000 low
+            long riseButNotFar = 6_250_000_000_000L;
             assertTrue(triggers.onPrice(riseButNotFar).isEmpty());
 
-            List<PendingOrder> fired = triggers.onPrice(P_63000);   // clears the 1% band
+            List<PendingOrder> fired = triggers.onPrice(P_63000);
 
             assertEquals(1, fired.size());
         }
@@ -319,13 +318,11 @@ class TriggerBookTest {
             assertEquals(2, triggers.pendingCount());
         }
 
-        /** A trailing order that has started tracking has left {@code index} for
-         *  {@code activeTrailing}; a cancel-all that only walked the first would miss it. */
         @Test
         void a_filtered_cancel_all_reaches_an_actively_trailing_order() {
             PendingOrder tracking = trailing(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS, P_64000, 100);
             triggers.park(tracking);
-            triggers.onPrice(P_64000);   // reaches its activation price and starts tracking
+            triggers.onPrice(P_64000);
 
             assertEquals(1, triggers.cancelAllFor(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS).size());
             assertTrue(triggers.isEmpty());

@@ -4,10 +4,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n";
 
-/**
- * Paging over rows already in hand. The page is clamped rather than reset, so a filter that
- * leaves fewer pages lands on the last one that exists instead of on an empty table.
- */
 export function usePage<T>(rows: T[], perPage: number) {
   const [page, setPage] = useState(0);
   const pages = Math.max(1, Math.ceil(rows.length / perPage));
@@ -15,11 +11,6 @@ export function usePage<T>(rows: T[], perPage: number) {
   return { current, pages, setPage, rows: rows.slice(current * perPage, (current + 1) * perPage) };
 }
 
-/**
- * Renders nothing on a single page: a pager that cannot move is furniture. `pages` is the
- * total when the rows are in hand; a server-paged list has no count, so it passes `hasNext`
- * instead -- true while the page came back full -- and the label is the page alone.
- */
 export function Pager({ current, pages, hasNext, onPage }: { current: number; pages?: number; hasNext?: boolean; onPage: (page: number) => void }) {
   const t = useT();
   const last = pages !== undefined ? current >= pages - 1 : !hasNext;

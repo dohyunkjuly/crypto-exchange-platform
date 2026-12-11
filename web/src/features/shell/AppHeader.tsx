@@ -15,15 +15,6 @@ import { ThemeToggle } from "./ThemeToggle";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { UserMenu } from "./UserMenu";
 
-/**
- * One header for every page. Signed-out it offers sign in; signed-in it offers the account.
- *
- * <p>Edge to edge, whatever the page below does with its own width: a nav bar that moves
- * with the content column reads as a different bar on each route.
- *
- * <p>On a phone the product links fold into one menu on the left and "Log in" into it too:
- * the mark, the account and the two viewer controls are what fit beside them.
- */
 export function AppHeader() {
   const t = useT();
   const locale = useLocale();
@@ -32,12 +23,9 @@ export function AppHeader() {
   const session = useSession();
   const signedIn = session.status === "signedIn";
 
-  // Product navigation only. Account pages live under the user icon, as on every exchange.
   const { data: tickers } = useQuery({ queryKey: ["tickers"], queryFn: ({ signal }) => fetchTickers(signal), staleTime: 60_000 });
   const nav = [
     { href: "/", label: t("nav.markets") },
-    // Busiest market, the way a "Trade" link opens a default pair; the landing's markets
-    // list until tickers have loaded.
     { href: tickers?.[0] ? `/trade/${tickers[0].symbol}` : "/#markets", label: t("nav.trade") },
     { href: "/copy", label: t("nav.copy") },
   ];
@@ -88,8 +76,6 @@ export function AppHeader() {
               <LocaleLink href="/register"><Button size="sm" className="px-3 sm:px-4">{t("header.createAccount")}</Button></LocaleLink>
             </>
           )}
-          {/* Rightmost, and outside the session branches: theme and language are the viewer's,
-              not the account's, and must not appear late alongside the sign-in links. */}
           <span className="flex items-center gap-0.5 border-l border-border pl-2 sm:ml-1 sm:gap-1 sm:pl-3">
             <LocaleSwitcher />
             <ThemeToggle />

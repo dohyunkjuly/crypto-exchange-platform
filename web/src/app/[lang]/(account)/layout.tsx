@@ -3,8 +3,6 @@ import { AppFooter } from "@/features/shell/AppFooter";
 import { AppHeader } from "@/features/shell/AppHeader";
 import { UserStream } from "@/features/my/shared/UserStream";
 
-/** Everything behind a session. The gate lives here so a new route under it cannot forget it;
- *  the private socket lives here so it opens once for the whole signed-in area. */
 export default function AccountLayout({ children }: { children: React.ReactNode }) {
   return (
     <RequireSession>

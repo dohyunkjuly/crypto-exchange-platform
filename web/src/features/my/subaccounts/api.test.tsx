@@ -42,17 +42,15 @@ describe("Sub-account API management", () => {
     const trader = (await screen.findByRole("cell", { name: "trader" })).closest("tr")!;
     expect(within(trader).getByText("arb bot")).toBeInTheDocument();
     expect(within(trader).getByText("ak_zzz…8777")).toBeInTheDocument();
-    expect(within(trader).getAllByText("Allowed")).toHaveLength(2); // read and trade
+    expect(within(trader).getAllByText("Allowed")).toHaveLength(2);
     expect(within(trader).getByText("1 addresses")).toBeInTheDocument();
 
     const reader = screen.getByRole("cell", { name: "reader" }).closest("tr")!;
-    expect(within(reader).getByText("Not allowed")).toBeInTheDocument(); // trade
+    expect(within(reader).getByText("Not allowed")).toBeInTheDocument();
     expect(within(reader).getByText("Any address")).toBeInTheDocument();
 
     expect(within(trader).getByText("Active")).toBeInTheDocument();
 
-    // A frozen sub's keys are still listed -- they read and cancel -- and say whose they are:
-    // an order refused by the trading gate is explained by this column and nothing else.
     const old = screen.getByRole("cell", { name: "old" }).closest("tr")!;
     expect(within(old).getByText("Frozen")).toBeInTheDocument();
     expect(screen.getByText("API keys (3)")).toBeInTheDocument();

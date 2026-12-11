@@ -10,11 +10,7 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/**
- * Everything under {@code /v1} is signed unless listed here as public -- fail-closed, so a new
- * endpoint is protected until someone decides otherwise. Public is what a market did and what
- * time it is: nobody's private data, and a bot needs the clock before it can sign anything.
- */
+/** Everything under {@code /v1} is signed unless listed here: fail-closed. */
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
 
@@ -33,9 +29,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
         this.currentUser = currentUser;
     }
 
-    /** Registration order is execution order: the cheap per-IP weight check first, so a flood is
-     *  refused before a signature is ever computed; then the gate; then the per-key order budget,
-     *  which needs the key the gate established. */
+    /** Order matters: per-IP weight before any signature work, then the gate, then the per-key order budget. */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(weight).addPathPatterns("/v1/**");

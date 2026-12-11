@@ -12,22 +12,12 @@ import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
-/**
- * The key-level checks of a signed request, in the order that costs least and reveals least: a
- * key exists and is active, the timestamp is inside the receive window, the client IP is on the
- * allowlist, the signature verifies, the key holds the permission. Shared by the REST
- * interceptor and the socket's {@code auth}, which sign the same way over different paths.
- *
- * <p>Says nothing about the account: that is {@code EligibilityService}'s layer, applied by the
- * caller where placing an order needs it.
- */
 @Component
 public class SignedRequestAuthenticator {
 
     static final Duration DEFAULT_RECV_WINDOW = Duration.ofSeconds(5);
     static final Duration MAX_RECV_WINDOW = Duration.ofSeconds(60);
 
-    /** The headers, or the {@code auth} message's fields, as one value object. */
     public record Credentials(String apiKey, String timestamp, String recvWindow, String signature) {
     }
 
@@ -43,11 +33,6 @@ public class SignedRequestAuthenticator {
         this.clock = clock;
     }
 
-    /**
-     * @return the key, once every check has passed
-     * @throws ApiException 2101 unknown key, 2106 inactive, 2103 timestamp, 2104 IP, 2102 signature,
-     *         2105 permission -- each its own code so a client can tell what to fix
-     */
     public UserApiKey authenticate(Credentials c, String remoteAddress, String method, String pathWithQuery,
                                    byte[] body, Permission needed) {
         Instant now = clock.instant();
@@ -89,7 +74,6 @@ public class SignedRequestAuthenticator {
         return Math.abs(now.toEpochMilli() - ts) <= window;
     }
 
-    /** No allowlist means any address. A malformed list admits nobody: see {@link Cidr}. */
     private boolean allowed(UserApiKey key, String address) {
         if (key.getIpAllowlist() == null) {
             return true;

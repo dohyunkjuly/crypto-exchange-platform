@@ -18,21 +18,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Changing the password from inside the account.
- *
- * <p>No emailed code, unlike a reset: the caller already holds a session. What it must prove is
- * that it is the account holder right now -- the second factor when one is on, the current
- * password when not -- so a session left open on a shared machine is not enough on its own.
- *
- * <p>Every other session is revoked and this one kept: whoever made the change is the one
- * person known to have the new password.
- */
 @Service
 public class PasswordChangeService {
 
     private static final Duration FAILURE_WINDOW = Duration.ofMinutes(15);
-    /** Login's bound: a wrong current password is a password guess by another route. */
     private static final long MAX_FAILURES = 5;
 
     private final UserRepository users;
@@ -51,12 +40,7 @@ public class PasswordChangeService {
         this.mfa = mfa;
     }
 
-    /**
-     * @throws com.exchange.user.mfa.exception.MfaExceptions.InvalidMfaCodeException 2FA is on and the code is
-     *         missing or wrong -- the current password does not stand in for it
-     * @throws ApiException {@code TOO_MANY_ATTEMPTS}, {@code NO_PASSWORD_SET} (2FA off and
-     *         nothing to check: a Google-only account), {@code INVALID_CURRENT_PASSWORD}
-     */
+    /** With 2FA on, the current password never stands in for the code. */
     // noRollbackFor keeps the failure event when this throws, or the cap would count nothing.
     @Transactional(noRollbackFor = ApiException.class)
     public void change(User user, String rawSessionToken, String newPassword,

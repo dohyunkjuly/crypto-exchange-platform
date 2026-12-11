@@ -29,31 +29,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Applies one trading event's effect on {@link SpotOrder}/{@link SpotTrade} and returns
- * the wallet balance mutations it implies -- those are applied later, deferred and
- * grouped across the whole batch by {@code (userId, assetId)}, by {@link
- * BalanceEffectService}. This class never calls {@code BalanceService} directly.
- *
- * <p>The trade side ({@link #recordTrades}) and the order side ({@link
- * #applyFillsForOrder}) are two separate methods, deliberately, each with its own
- * idempotency mechanism -- they used to be one method gated by one check, and that was
- * a real bug (see {@link #recordTrades}'s own javadoc for the failure mode it caused).
- * {@code recordTrades}' {@code SpotTrade} rows answer "has this trade happened at all";
- * {@link SpotOrderFillLog} answers "has this SPECIFIC order already counted it" -- a
- * different question the moment one trade's two sides can land in two entirely separate
- * aggregate writes rather than together. Balance mutations are gated by neither -- see
- * {@link #recordTrades}.
- *
- * <p>{@link #applyFillsForOrder} takes every fill destined for ONE order and applies
- * them as a SINGLE aggregate write, not one write per trade -- the database can still
- * only write to one row at a time no matter how many fills arrive "at once", so a large
- * order matched against many counterparties collapses its own repeated writes into one
- * instead of paying a round trip per fill. Safe to call for many different orders
- * concurrently (each touches only its own row and its own {@link SpotOrderFillLog}
- * rows); the aggregate write itself is still a single atomic increment ({@link
- * SpotOrderRepository#applyFillAtomically}), never a read-then-write -- see that
- * method's own javadoc for why that stays correct even if this were ever called
- * concurrently for the same order too.
+ * Applies one event to orders and trades and returns the balance mutations it implies; it never moves a balance.
+ * Trades dedupe on (symbol, sequence), an order's fills on {@link SpotOrderFillLog}: one trade's two sides can
+ * land in separate writes. Balance mutations are gated by neither (docs/reference/settlement-pipeline.md).
  */
 @Service
 public class OrderEffectService {
@@ -73,23 +51,13 @@ public class OrderEffectService {
         this.fills = fills;
     }
 
-    /** One order's contribution to one trade -- {@link #deriveFillContributions} splits
-     *  a {@link TradeExecuted} into two of these (buyer's and seller's), and {@link
-     *  #applyFillsForOrder} takes however many of them, across however many trades,
-     *  landed for ONE order in a batch. */
     public record FillContribution(UUID tradeId, long fillQuantity, long fillQuoteQuantity,
                                    boolean fillsCompletely) {
     }
 
-    /** Pairs a {@link FillContribution} with which order it belongs to, so the caller
-     *  can group many of these by {@code orderId} the same way {@link BalanceMutation}s
-     *  are grouped by {@code (userId, assetId)}. */
     public record OrderFillContribution(UUID orderId, FillContribution contribution) {
     }
 
-    /** No database access -- pure derivation from the event, so the caller (batching
-     *  many trades' worth of these before dispatching {@link #applyFillsForOrder}) never
-     *  needs to re-derive taker/maker-to-buyer/seller mapping itself. */
     public List<OrderFillContribution> deriveFillContributions(TradeExecuted trade) {
         ResolvedTrade r = resolve(trade);
         return List.of(
@@ -101,14 +69,6 @@ public class OrderEffectService {
                                 trade.getQuoteQuantity(), r.sellerFillsCompletely())));
     }
 
-    /**
-     * Applies every fill in {@code contributions} destined for ONE order as a single
-     * aggregate write. Each one is checked against {@link SpotOrderFillLog} first --
-     * whichever trades this order has NOT already counted (almost always all of them;
-     * only a redelivery after a partial prior success would find some already there)
-     * are summed, logged, and applied together. If none are new, this is a complete
-     * no-op -- no log rows written, no update sent.
-     */
     @Transactional
     public void applyFillsForOrder(UUID orderId, List<FillContribution> contributions) {
         List<UUID> tradeIds = contributions.stream().map(FillContribution::tradeId).toList();
@@ -141,39 +101,9 @@ public class OrderEffectService {
         }
     }
 
-    /** One {@link TradeExecuted} plus the two fields the wire event doesn't carry --
-     *  bundles what {@link #recordTrades} needs per trade, the same way {@link
-     *  FillContribution} bundles what {@link #applyFillsForOrder} needs. */
     public record TradeToRecord(TradeExecuted trade, long sequence, Instant executedAt) {
     }
 
-    /**
-     * Records every trade in {@code trades} -- all for the same {@code symbol}, almost
-     * always the whole symbol's share of one batch -- as new {@link SpotTrade} rows,
-     * skipping whichever {@code sequence}s have already been seen, and returns the
-     * wallet balance mutations every one of them implies. Touches neither order; {@link
-     * #applyFillsForOrder} does that, separately, batched across however many trades
-     * landed for that one order.
-     *
-     * <p>The existence check is one bulk query ({@link
-     * SpotTradeRepository#findExistingSequences}) instead of one per trade, and the new
-     * rows are written with one {@code saveAll} instead of one {@code save} per trade --
-     * this is what actually makes the inserts collapse into a handful of JDBC batches
-     * (see {@code application.yml}'s {@code hibernate.jdbc.batch_size} comment) rather
-     * than one round trip per trade.
-     *
-     * @return the balance mutations these trades imply -- ALWAYS computed and returned
-     *         for EVERY trade, even one already recorded on a redelivery. This used to
-     *         be gated by the same existence check as the {@code SpotTrade} write, and
-     *         that was a real bug: if a batch aborts later because some UNRELATED
-     *         balance group fails, a trade's own already-committed row would make a
-     *         redelivery see it as "already applied" and skip recomputing its
-     *         mutations -- permanently losing them, even though they were never
-     *         actually applied to a balance. Balance mutations are cheap to recompute
-     *         and are already independently protected by {@code BalanceService}'s own
-     *         idempotency key, so they no longer need a second gate that can fall out
-     *         of sync with whether they were truly applied.
-     */
     @Transactional
     public List<BalanceMutation> recordTrades(SpotSymbol symbol, List<TradeToRecord> trades) {
         List<Long> sequences = trades.stream().map(TradeToRecord::sequence).toList();
@@ -186,9 +116,6 @@ public class OrderEffectService {
             TradeExecuted trade = t.trade();
             ResolvedTrade r = resolve(trade);
 
-            // A buyer pays their fee in the base asset received; a seller in the quote
-            // asset received. bps can be negative (a maker rebate) -- Money.applyBps
-            // carries that sign through, so the amounts below can be negative too.
             int buyerFeeBps = r.takerIsBuyer() ? trade.getTakerFeeBps() : trade.getMakerFeeBps();
             int sellerFeeBps = r.takerIsBuyer() ? trade.getMakerFeeBps() : trade.getTakerFeeBps();
             long buyerFee = Money.applyBps(trade.getQuantity(), buyerFeeBps);
@@ -198,12 +125,6 @@ public class OrderEffectService {
                 SpotTrade spotTrade = new SpotTrade(r.tradeId(), symbol.getId(), trade.getPrice(),
                         trade.getQuantity(), r.buyerOrderId(), r.sellerOrderId(), r.buyerUserId(),
                         r.sellerUserId(), !r.takerIsBuyer(), t.sequence(), t.executedAt());
-                // Signed. A maker rebate is a negative fee and must stay negative: nothing
-                // else on the trade row carries the rate, so stripping the sign made a
-                // rebate indistinguishable from a charge to every reader of it. The balance
-                // was always credited correctly; only the record disagreed. The row's
-                // CHECK allows a negative fee for the maker side only, so a negative TAKER
-                // fee is still rejected.
                 spotTrade.chargeFees(buyerFee, symbol.getBaseAssetId(),
                         sellerFee, symbol.getQuoteAssetId());
                 newTrades.add(spotTrade);
@@ -229,20 +150,10 @@ public class OrderEffectService {
                     tradeIdStr, "seller");
         }
         spotTrades.saveAll(newTrades);
-        // Only what was actually inserted. A redelivered batch re-derives every mutation but
-        // inserts nothing, and announcing then would report a fill that happened once as
-        // having happened twice.
         fills.publishAfterCommit(symbol.getSymbol(), newTrades);
         return mutations;
     }
 
-    /**
-     * A buying taker locked its own limit price per unit and paid the maker's, which is at
-     * most that. The difference belongs to the user now, not when the order closes: a cancel
-     * releases only what the unfilled part holds, and a FILLED order is never looked at again.
-     * A buying maker fills at exactly its own price, and a quote-sized order locks a budget,
-     * so neither has anything to release here.
-     */
     private static void addImprovementUnlock(List<BalanceMutation> mutations, SpotSymbol symbol,
                                              TradeExecuted trade, ResolvedTrade r, String tradeIdStr) {
         if (!r.takerIsBuyer() || trade.getTakerLimitPrice() <= 0) {
@@ -257,10 +168,6 @@ public class OrderEffectService {
         }
     }
 
-    /** Zero fee writes nothing -- a $0 ledger entry records nothing a missing one
-     *  doesn't already say. A negative fee is a rebate, credited rather than debited,
-     *  and ledgered under its own type so it stays distinguishable from ordinary trade
-     *  proceeds -- see BalanceService#rebate. */
     private void addFeeMutation(List<BalanceMutation> mutations, Long userId, Long assetId,
                                 long signedFee, String tradeIdStr, String side) {
         if (signedFee == 0) {
@@ -274,20 +181,6 @@ public class OrderEffectService {
                         ReferenceType.TRADE, tradeIdStr, idempotencyKey));
     }
 
-    /**
-     * The engine's own late-stage rejection (self-trade prevention, a stop price
-     * already on the wrong side of a market that moved since placement, a LIMIT_MAKER
-     * crossing the spread) -- {@code OrderService}'s synchronous validation at
-     * placement already caught everything it can; this is the rest. Always follows
-     * zero prior fills: a rejection never follows a partial fill, that path is a
-     * cancel. Naturally idempotent on redelivery -- re-setting the same terminal
-     * status and re-unlocking under the same idempotency key both no-op harmlessly, so
-     * this needs no {@code (symbolId, sequence)}-style guard the way a trade does.
-     *
-     * @return the unlock mutation
-     * @throws IllegalStateException no row for the order: the batch is redelivered until
-     *         there is one -- see docs/reference/delivery-guarantees.md, "Known gaps"
-     */
     @Transactional
     public List<BalanceMutation> applyReject(SpotSymbol symbol, OrderRejected rejected) {
         UUID orderId = Ulid.toUuid(rejected.getOrderId().toByteArray());
@@ -298,16 +191,7 @@ public class OrderEffectService {
         return remainingLockMutation(symbol, order, "reject");
     }
 
-    /**
-     * May follow zero or more prior fills of the same order within this same batch (a
-     * full cancel, an IOC/FOK remainder, or a user-cancelled partially-filled resting
-     * order) -- correct only because the caller applies every fill for this batch (via
-     * {@link #applyFillsForOrder}) before processing any reject/cancel event.
-     *
-     * @return the unlock mutation
-     * @throws IllegalStateException no row for the order: the batch is redelivered until
-     *         there is one -- see docs/reference/delivery-guarantees.md, "Known gaps"
-     */
+    /** Correct only because the caller applies every fill in the batch before any reject or cancel. */
     @Transactional
     public List<BalanceMutation> applyCancel(SpotSymbol symbol, OrderCanceled canceled) {
         UUID orderId = Ulid.toUuid(canceled.getOrderId().toByteArray());
@@ -317,14 +201,6 @@ public class OrderEffectService {
         return remainingLockMutation(symbol, order, "cancel");
     }
 
-    /**
-     * The order's row takes its new terms, and whatever the new terms no longer need is
-     * released: what the old terms held, plus what the API locked on top, minus what the new
-     * terms hold. All three come from the event, so this is right wherever in the batch the
-     * order's fills fall. Idempotent: the same values written twice, one unlock key per command.
-     *
-     * @return the unlock mutation, or an empty list if nothing is surplus
-     */
     @Transactional
     public List<BalanceMutation> applyAmend(SpotSymbol symbol, OrderAmended amended, UUID commandId) {
         SpotOrder order = requireOrder(Ulid.toUuid(amended.getOrderId().toByteArray()));
@@ -339,13 +215,11 @@ public class OrderEffectService {
 
         long surplus = held + amended.getAdditionalLocked() - needed;
         if (surplus < 0) {
-            // OrderLock.additionalFor exists so this cannot happen. Nothing to take back here.
             log.error("order {} is under-locked by {} after amend {}", order.getId(), -surplus, commandId);
         }
         return amendUnlock(symbol, order, surplus, commandId);
     }
 
-    /** The order is as it was; only the API's extra lock has to go back. */
     @Transactional
     public List<BalanceMutation> applyAmendReject(SpotSymbol symbol, OrderAmendRejected rejected,
                                                   UUID commandId) {
@@ -366,11 +240,6 @@ public class OrderEffectService {
                 "order:" + orderIdStr + ":amend:" + commandId + "-unlock"));
     }
 
-    /**
-     * A maker's own resting order always fills at exactly its own limit price, so
-     * {@code price * remainingQuantity()} is exact here, never approximated -- see
-     * SpotOrder#applyFill's own javadoc for why the same is not true of a taker.
-     */
     private List<BalanceMutation> remainingLockMutation(SpotSymbol symbol, SpotOrder order,
                                                          String reason) {
         Long lockAssetId = OrderLock.assetId(symbol, order);

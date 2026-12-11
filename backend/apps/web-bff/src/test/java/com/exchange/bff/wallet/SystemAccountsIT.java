@@ -22,11 +22,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * The exchange's own accounts, as V8__system_accounts.sql leaves them
- * (docs/reference/treasury.md). They are ordinary rows in an ordinary table, so what keeps
- * them out of every customer path is worth asserting rather than assuming.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -81,7 +76,6 @@ class SystemAccountsIT {
                     new HttpEntity<>(Map.of("email", email, "password", "anything-at-all"), json()),
                     Map.class);
 
-            // 2001 is the same answer a made-up address gets: nothing here confirms the row exists.
             assertThat(response.getBody().get("code")).isEqualTo(2001);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_sessions s JOIN user_users u "
                     + "ON u.id = s.user_id WHERE u.email = ?", Integer.class, email)).isZero();

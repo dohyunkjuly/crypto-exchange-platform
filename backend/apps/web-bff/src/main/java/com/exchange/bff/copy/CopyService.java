@@ -80,21 +80,12 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
-/**
- * Copy trading for the web (docs/reference/copy-trading.md): the leaders to choose from, and a
- * customer's own copy accounts. The rules are {@link CopyFollowService}'s; this turns its rows
- * into what a page shows -- a leader's name for an id, an asset's symbol for an id, money as
- * decimal strings.
- */
 @Service
 public class CopyService {
 
-    /** A page of any history here -- copies, settlements, a leader's trades -- as on the site's other history pages. */
     private static final int PER_PAGE = 20;
 
-    /** How far back the card's line goes: the same month as the 30-day figures beside it. */
     private static final int LINE_DAYS = 30;
-    /** The profile's trade history: one screen of the lead account's latest fills. */
 
     private final CopyLeaderService leaders;
     private final CopyFollowService follows;
@@ -164,10 +155,6 @@ public class CopyService {
                 listed.leader().isShowPortfolio() && lead != null ? portfolio(lead) : null);
     }
 
-    /**
-     * One page of the lead account's fills, newest first. Empty while the leader keeps the
-     * portfolio private, as the profile shows no portfolio then either.
-     */
     public List<LeadTrade> leaderTrades(UUID leaderId, int page) {
         CopyLeader leader = leaders.getActive(leaderId).leader();
         Long lead = leader.getLeadUserId();
@@ -183,7 +170,6 @@ public class CopyService {
                 Money.toDecimal(t.getQuantity()), Money.toDecimal(t.getQuoteQuantity()))).toList();
     }
 
-    /** The lead account's holdings valued at each market's last trade. */
     private Portfolio portfolio(Long lead) {
         List<Position> positions = new ArrayList<>();
         for (Balance held : balances.list(lead)) {
@@ -221,7 +207,6 @@ public class CopyService {
         return new FollowDetail(views(List.of(follows.owned(userId, followId))).get(0));
     }
 
-    /** One page of the account's profit-share settlements, newest first. */
     public List<ShareLine> shares(Long userId, UUID followId, int page) {
         follows.owned(userId, followId);
         return shares.findByFollowIdOrderByCreatedAtDesc(followId, PageRequest.of(Math.max(page, 0), PER_PAGE)).stream()
@@ -229,7 +214,6 @@ public class CopyService {
                         s.getCreatedAt())).toList();
     }
 
-    /** One page of the account's copies, newest first, each with what its order traded. */
     public List<CopyLine> copies(Long userId, UUID followId, int page) {
         follows.owned(userId, followId);
         List<CopyOrder> rows = copyOrders.findByFollowIdOrderByCreatedAtDesc(followId,
@@ -325,7 +309,6 @@ public class CopyService {
                         Money.toDecimal(b.getLocked()))).toList();
     }
 
-    /** Two reads for any number of follows: every copy account's balances, and the leaders' names. */
     private List<Follow> views(Collection<CopyFollow> rows) {
         List<Balance> held = balances.list(rows.stream().map(CopyFollow::getCopyUserId).toList());
         Map<Long, Asset> assetById = assets.listByIds(held.stream().map(Balance::getAssetId).distinct().toList())
@@ -336,7 +319,6 @@ public class CopyService {
                                 Money.toDecimal(b.getLocked())), Collectors.toList())));
         Map<UUID, String> names = leaderRows.findAllById(rows.stream().map(CopyFollow::getLeaderId).distinct().toList())
                 .stream().collect(Collectors.toMap(CopyLeader::getId, CopyLeader::getDisplayName));
-        // Each coin's price once, however many accounts hold it; the copy asset is itself.
         Map<Long, Long> prices = new HashMap<>();
         Map<Long, Long> values = new HashMap<>();
         for (Balance b : held) {
@@ -370,7 +352,6 @@ public class CopyService {
         return new Window(percent(w.returnBps()), w.pnl() == null ? null : Money.toDecimal(w.pnl()), percent(w.maxDrawdownBps()));
     }
 
-    /** Each leader's last thirty days as the card draws them: the chain of snapshots, as cumulative percentages. */
     private Map<UUID, List<SeriesPoint>> lines(Collection<UUID> leaderIds) {
         if (leaderIds.isEmpty()) {
             return Map.of();
@@ -394,7 +375,6 @@ public class CopyService {
         return lines;
     }
 
-    /** Basis points as a percentage, with no trailing zeros: 1234 is "12.34", -350 is "-3.5". */
     private static String percent(Integer bps) {
         return bps == null ? null : BigDecimal.valueOf(bps, 2).stripTrailingZeros().toPlainString();
     }

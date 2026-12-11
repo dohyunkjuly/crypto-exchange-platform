@@ -1,6 +1,3 @@
-# Build context is backend/, not this directory -- a Gradle multi-module build needs
-# every module's build.gradle.kts and settings.gradle.kts to resolve project(":libs:...")
-# dependencies, not just this app's own sources.
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /workspace
 COPY . .

@@ -8,7 +8,6 @@ import com.exchange.spot.order.Side;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
-/** The acceptance frame's row reads like the database row would before any fill. */
 class OrderViewTest {
 
     private static final long ONE = 100_000_000L;
@@ -34,7 +33,6 @@ class OrderViewTest {
         assertThat(view.trailingDeltaBps()).isNull();
     }
 
-    /** Same rule as {@link OrderView#of}: a quote-sized order has no base quantity to report. */
     @Test
     void aQuoteSizedStopReportsItsBudgetNotAQuantity() {
         OrderAccepted accepted = OrderAccepted.newBuilder()
@@ -51,7 +49,6 @@ class OrderViewTest {
         assertThat(view.timeInForce()).isNull();
     }
 
-    /** The direction flips on side as well as type, so one wrong case would read "≥" for "≤". */
     @Test
     void aStopLossGuardsAgainstTheMoveThatHurtsThePosition() {
         assertThat(OrderView.triggerDirection(OrderType.STOP_LOSS, Side.SELL)).isEqualTo("FALL");

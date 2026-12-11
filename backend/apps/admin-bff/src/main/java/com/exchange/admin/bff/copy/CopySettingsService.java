@@ -12,15 +12,6 @@ import com.exchange.core.api.exception.ApiException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Copy trading's settings, for staff (docs/reference/copy-trading.md): the one row every copy
- * is sized and judged by. How far a copied buy may pay is each follower's own. Each change
- * is audited in the same transaction with the row as it was and as it became.
- *
- * <p>A change applies from the next copy: the copier and web-bff read the row each time, and
- * a copy already placed keeps the price it was placed at. The rules live here and not in the
- * copy lib because this app is the only writer.
- */
 @Service
 public class CopySettingsService {
 
@@ -45,7 +36,6 @@ public class CopySettingsService {
         String was = json(row);
         long minRatio = amount(body.minFixedRatioAmount());
         long minAmount = amount(body.minFixedAmount());
-        // A follower with no minimum would copy orders too small for any market to take.
         if (minRatio <= 0 || minAmount <= 0) {
             throw new ApiException(AdminErrorCode.INVALID_COPY_SETTINGS, "A minimum to follow must be more than zero");
         }

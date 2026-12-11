@@ -42,16 +42,6 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-/**
- * A real browser-shaped client against a real broker: connect, subscribe, publish a trade
- * to {@code exchange.spot.events.v1}, and assert it arrives on the socket.
- *
- * <p>Worth an IT rather than a unit test because the interesting failures are all at the
- * seams. Whether the per-instance consumer group actually receives every partition,
- * whether {@code auto.offset.reset=latest} takes effect, and whether the handshake gets
- * past the auth interceptor that covers {@code /bff/**} are three things no mock would
- * answer.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
@@ -90,14 +80,6 @@ class MarketWsIT {
     private final ObjectMapper json = new ObjectMapper();
     private WebSocketSession session;
 
-    /**
-     * The socket's consumer starts at {@code latest}, so a message published before this consumer has
-     * been assigned its partitions is simply never seen -- assignment lands on the newest
-     * offset, which is already past it. Without this wait the first test to run raced
-     * group assignment and timed out, while later ones passed. The same window exists in
-     * production for a few hundred milliseconds after an instance boots, and is harmless
-     * there: a browser gets its history from REST, not from this socket.
-     */
     @BeforeEach
     void awaitPartitionAssignment() throws Exception {
         Instant deadline = Instant.now().plus(TIMEOUT);
@@ -109,8 +91,6 @@ class MarketWsIT {
                     .mapToLong(java.util.Collection::size)
                     .sum();
             if (assigned > 0) {
-                // Assignment fires before the consumer's first fetch; a beat avoids
-                // racing it.
                 Thread.sleep(500);
                 return;
             }
@@ -133,21 +113,15 @@ class MarketWsIT {
         String symbol = "WSIT" + (System.nanoTime() % 1_000_000);
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
 
-        // No session cookie anywhere in this test: the handshake must not be gated by the
-        // auth interceptor, which covers /bff/** for ordinary requests.
         session = connect(received);
         subscribe(symbol, received);
 
-        // The subscription must be registered server-side before publishing -- a live
-        // feed pushes what happens next, never what already did.
         awaitSubscriber(symbol);
         long sequence = 4_242L;
         kafka.send(Topics.SPOT_EVENTS, symbol, tradeEvent(symbol, sequence).toByteArray())
                 .get(10, TimeUnit.SECONDS);
 
         JsonNode frame = awaitMessage(received, "trade");
-        // A push carries only type + data: no correlation id, and none of REST's
-        // code/message ceremony -- see WsMessage for why this is not HttpApiResponse.
         assertThat(frame.has("id")).isFalse();
         assertThat(frame.has("code")).isFalse();
         assertThat(frame.has("message")).isFalse();
@@ -156,7 +130,6 @@ class MarketWsIT {
         assertThat(trade.get("symbol").asText()).isEqualTo(symbol);
         assertThat(trade.get("sequence").asLong()).isEqualTo(sequence);
         assertThat(trade.get("takerSide").asText()).isEqualTo("BUY");
-        // Money as decimal strings, never JSON numbers.
         assertThat(trade.get("price").isTextual()).isTrue();
         assertThat(trade.get("price").asText()).isEqualTo("60000.5");
         assertThat(trade.get("quantity").asText()).isEqualTo("0.25");
@@ -176,8 +149,6 @@ class MarketWsIT {
 
         kafka.send(Topics.SPOT_EVENTS, theirs, tradeEvent(theirs, 1L).toByteArray())
                 .get(10, TimeUnit.SECONDS);
-        // Then one for the subscribed symbol. If the unsubscribed trade were going to
-        // arrive it would arrive first -- it was published first, on the same topic.
         kafka.send(Topics.SPOT_EVENTS, mine, tradeEvent(mine, 2L).toByteArray())
                 .get(10, TimeUnit.SECONDS);
 
@@ -214,11 +185,8 @@ class MarketWsIT {
         JsonNode error = awaitMessage(received, "error");
         assertThat(error.get("code").asInt()).isEqualTo(7001);
         assertThat(error.has("data")).isFalse();
-        // Nothing to correlate against: the frame that would have carried an id is the
-        // one that failed to parse.
         assertThat(error.has("id")).isFalse();
 
-        // Still usable afterwards -- one bad message must not kill the socket.
         subscribe("WSM" + (System.nanoTime() % 1_000_000), received);
     }
 
@@ -232,7 +200,6 @@ class MarketWsIT {
 
         JsonNode error = awaitMessage(received, "error");
         assertThat(error.get("code").asInt()).isEqualTo(7003);
-        // The whole point of the id: with several requests in flight, this says which one.
         assertThat(error.get("id").asLong()).isEqualTo(7L);
         assertThat(error.get("message").asText()).contains("subscrbe");
     }
@@ -258,14 +225,10 @@ class MarketWsIT {
 
         send(Map.of("action", "subscribe", "symbol", "WSN" + (System.nanoTime() % 1_000_000)));
 
-        // Omitted, not null: a client testing `"id" in msg` must not find a phantom one.
         assertThat(awaitMessage(received, "subscribed").has("id")).isFalse();
     }
 
-    // ------------------------------------------------------------------ helpers
-
     private WebSocketSession connect(BlockingQueue<String> sink) throws Exception {
-        // Origin must match the configured allow-list, or the handshake is rejected.
         WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
         headers.setOrigin("http://localhost:3000");
         return new StandardWebSocketClient()
@@ -288,8 +251,6 @@ class MarketWsIT {
         session.sendMessage(new TextMessage(json.writeValueAsString(request)));
     }
 
-    /** The subscribe acknowledgement is written before the caller can publish, but this
-     *  reads the server's own view rather than trusting message ordering for it. */
     private void awaitSubscriber(String symbol) throws Exception {
         Instant deadline = Instant.now().plus(TIMEOUT);
         while (Instant.now().isBefore(deadline)) {
@@ -329,9 +290,9 @@ class MarketWsIT {
                         .setTakerUserId(1L)
                         .setMakerUserId(2L)
                         .setTakerSide(Side.SIDE_BUY)
-                        .setPrice(6_000_050_000_000L)         // 60000.50000000
-                        .setQuantity(25_000_000L)             //     0.25000000
-                        .setQuoteQuantity(1_500_012_500_000L) // 15000.12500000
+                        .setPrice(6_000_050_000_000L)
+                        .setQuantity(25_000_000L)
+                        .setQuoteQuantity(1_500_012_500_000L)
                         .setTakerStatus(OrderStatus.ORDER_STATUS_FILLED)
                         .setMakerStatus(OrderStatus.ORDER_STATUS_FILLED))
                 .build();

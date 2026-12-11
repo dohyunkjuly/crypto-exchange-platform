@@ -27,8 +27,6 @@ class ReplayTrackerTest {
     void the_boundary_offset_is_live() {
         tracker.beginReplay(p0, 100);
 
-        // This is the crash case: matched, but the events never landed. Publishing it
-        // again is correct; skipping it would lose a fill forever.
         assertFalse(tracker.isReplaying(p0, 100));
         assertFalse(tracker.isReplaying(p0, 101));
     }

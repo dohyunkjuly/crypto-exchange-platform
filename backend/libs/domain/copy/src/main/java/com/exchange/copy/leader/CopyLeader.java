@@ -19,12 +19,6 @@ import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 import org.springframework.data.domain.Persistable;
 
-/**
- * An application to lead and what became of it (docs/reference/copy-trading.md).
- *
- * <p>The id is the public one, a ULID assigned by the caller: a profile's URL carries it, and
- * neither the customer's id nor their email ever does. {@code displayName} is what followers see.
- */
 @Entity
 @Table(name = "copy_leaders")
 @Getter
@@ -36,12 +30,10 @@ public class CopyLeader implements Persistable<UUID> {
     @Setter(AccessLevel.NONE)
     private UUID id;
 
-    /** The customer, a master. One application each. */
     @Column(nullable = false)
     @Setter(AccessLevel.NONE)
     private Long userId;
 
-    /** The LEAD sub-account, made when the customer first leads. */
     private Long leadUserId;
 
     @Column(nullable = false, length = 40)
@@ -50,7 +42,6 @@ public class CopyLeader implements Persistable<UUID> {
     @Column(length = 500)
     private String bio;
 
-    /** Whether the profile shows the lead account's holdings and trades; the figures always show. */
     @Column(nullable = false)
     private boolean showPortfolio = true;
 
@@ -58,16 +49,12 @@ public class CopyLeader implements Persistable<UUID> {
     @Column(nullable = false, length = 16)
     private LeaderStatus status = LeaderStatus.ACTIVE;
 
-    /** This leader's share of a follower's profit, set by staff; null means the exchange's. Never
-     *  the leader's own to set. Frozen on each follow when it starts. */
     private Integer profitShareBps;
 
-    /** What someone following now agrees to pay: this leader's rate, or the exchange's. */
     public int profitShareBps(CopySettings settings) {
         return profitShareBps != null ? profitShareBps : settings.getProfitShareBps();
     }
 
-    /** The admin who approved, rejected or suspended, and why. */
     private Long reviewedBy;
 
     private Instant reviewedAt;

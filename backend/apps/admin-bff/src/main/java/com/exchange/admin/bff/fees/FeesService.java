@@ -15,11 +15,6 @@ import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The spot fee schedule, for staff. The rules are {@link FeeTierService}'s; this translates its
- * refusals into this app's codes and audits each change with the level as it was and as it became.
- * Only spot is traded, so only spot is shown.
- */
 @Service
 public class FeesService {
 
@@ -55,7 +50,6 @@ public class FeesService {
         return new Rung(b.name(), Money.toWire(b.min30dVolume()), b.makerFeeBps(), b.takerFeeBps());
     }
 
-    /** The domain's plain refusals, as this app's codes. */
     private static <T> T refused(Supplier<T> call) {
         try {
             return call.get();

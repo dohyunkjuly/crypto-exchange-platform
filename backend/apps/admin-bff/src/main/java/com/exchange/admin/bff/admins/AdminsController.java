@@ -21,8 +21,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Managing the staff themselves: SUPERADMIN only, every write audited, the role change
- *  behind a step-up since it is the one write here that cannot be taken back quietly. */
 @RestController
 @RequestMapping("/admin/admins")
 public class AdminsController {
@@ -39,7 +37,6 @@ public class AdminsController {
         return admins.list().stream().map(AdminView::of).toList();
     }
 
-    /** Minting a login is at least as sensitive as re-roling one, so it takes the same fresh code. */
     @PostMapping
     @RequiresRole(AdminRole.SUPERADMIN)
     @RequiresStepUp

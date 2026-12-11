@@ -9,15 +9,6 @@ import { useLocale, useT } from "@/lib/i18n";
 
 const GIS_SRC = "https://accounts.google.com/gsi/client";
 
-/**
- * Google's own rendered button. The browser does the whole exchange with Google and ends up
- * holding an ID token; web-bff verifies it and answers exactly like a password login -- so the
- * outcome is handed to the same handler, including the MFA branch. Google proving who someone
- * is does not prove they hold the second factor.
- *
- * Renders nothing without a client id: an operator may simply not offer Google, and the backend
- * refuses the flow anyway when its own id is unset.
- */
 export function GoogleSignInButton({
   onOutcome,
   text = "continue_with",
@@ -37,9 +28,6 @@ export function GoogleSignInButton({
       callback: ({ credential }) =>
         signInWithGoogle(credential).then(onOutcome, setError),
     });
-    // "outline" on both themes: a white button matches our own primary button, and it avoids
-    // filled_black's near-black fill and grey border, which on a #000 page read as a broken edge.
-    // Google caps the width at 400; asking for more leaves a visible gap beside the iframe.
     window.google.accounts.id.renderButton(slot.current, {
       theme: "outline",
       size: "large",
@@ -63,7 +51,6 @@ export function GoogleSignInButton({
   );
 }
 
-/** "or" between the password form and the Google button. */
 function Divider() {
   const t = useT();
   return (

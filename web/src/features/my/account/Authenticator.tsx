@@ -14,12 +14,6 @@ import { QrCode } from "../shared/QrCode";
 
 const codeFrom = (form: HTMLFormElement) => String(new FormData(form).get("code") ?? "").trim();
 
-/**
- * The authenticator's page: one card. On, it shows when it was added and a
- * delete that asks for a current code. There is no edit: replacing it is removing it and adding a
- * new one. Off, setting one up is the QR code, the setup key under it, and a code -- nothing else.
- * The recovery codes the server returns on confirming are deliberately not shown.
- */
 export function Authenticator() {
   const t = useT();
   const locale = useLocale();

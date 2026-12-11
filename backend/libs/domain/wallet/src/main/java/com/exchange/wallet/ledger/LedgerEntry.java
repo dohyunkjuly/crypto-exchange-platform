@@ -16,24 +16,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.springframework.data.domain.Persistable;
 
-/**
- * One movement of one balance. Append-only: no setters, nothing here is ever updated or
- * deleted. A mistake is corrected with a compensating {@link LedgerEntryType#ADJUSTMENT},
- * the way an accountant does it.
- *
- * <p>{@code idempotencyKey} is the important field. Wallet learns about fills by consuming
- * Kafka, which delivers at least once — the same trade event will arrive twice, and the
- * second time must credit nothing. The unique index makes the duplicate insert fail rather
- * than inventing money.
- *
- * <p>{@code id} is an app-generated UUID, not a DB {@code IDENTITY} column, and {@code
- * createdAt} is set in Java rather than left to the column's DB-side {@code DEFAULT} --
- * both, empirically, for the same reason {@code SpotTrade} and {@code SpotOrderFillLog}
- * needed the identical fix: either one alone forces Hibernate to read a DB-computed value
- * back after each individual insert, which defeats JDBC batching the same way an {@code
- * IDENTITY} id does. This is the highest-volume insert in the system (see V2__wallet.sql's header) and the one {@code BalanceService#applyBatch} most needs to actually
- * batch, not just call {@code saveAll} and hope.
- */
+/** Append-only. The unique {@code idempotencyKey} makes a redelivered trade's second insert fail, not invent money. */
 @Entity
 @Table(name = "wallet_ledger_entries")
 @Getter
@@ -57,7 +40,6 @@ public class LedgerEntry implements Persistable<UUID> {
     @Column(nullable = false)
     private long amount;
 
-    /** The balance immediately after. Turns "why is this wrong" into a binary search. */
     @Column(nullable = false)
     private long balanceAfter;
 
@@ -65,7 +47,6 @@ public class LedgerEntry implements Persistable<UUID> {
     @Column(length = 32)
     private ReferenceType referenceType;
 
-    /** A string because it points at several kinds of thing — order ids will be ULIDs. */
     @Column(length = 64)
     private String referenceId;
 

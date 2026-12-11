@@ -9,9 +9,7 @@ public interface UserKycProfileRepository extends JpaRepository<UserKycProfile, 
 
     Optional<UserKycProfile> findByUserId(Long userId);
 
-    /** The compliance queue: what is waiting on review, oldest first. */
     Page<UserKycProfile> findByStatusOrderBySubmittedAtAsc(KycStatus status, Pageable pageable);
 
-    /** The same queue once worked: what was decided, newest decision first. */
     Page<UserKycProfile> findByStatusOrderByReviewedAtDesc(KycStatus status, Pageable pageable);
 }

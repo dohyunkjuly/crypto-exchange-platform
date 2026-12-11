@@ -17,12 +17,6 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * Something that can be held: BTC, USDT, USD.
- *
- * <p>An asset is not a network. USDT is one asset living on Ethereum, Tron and Solana with
- * different contracts and fees on each — see {@code AssetNetwork}.
- */
 @Entity
 @Table(name = "wallet_assets")
 @Getter
@@ -51,7 +45,6 @@ public class Asset {
     @Column(nullable = false)
     private int displayDecimals;
 
-    /** Three switches, not one: a chain upgrade halts deposits while trading continues. */
     @Column(nullable = false)
     private boolean tradingEnabled = false;
 

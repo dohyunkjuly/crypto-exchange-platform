@@ -12,14 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
-/**
- * What an account is worth in the copy asset, for a leader's figures only: each holding at the
- * last trade of its market against the copy asset, and the copy asset as itself. A coin with
- * no such market, or one that has never traded, counts for nothing.
- *
- * <p>The one place a balance is valued at a market price. A return cannot be stated without
- * one; nothing is paid, charged or moved on what this says.
- */
+/** The one place a balance is valued at a market price: nothing is paid, charged or moved on what this says. */
 @Component
 public class Valuation {
 
@@ -36,7 +29,6 @@ public class Valuation {
         this.quoteAsset = quoteAsset;
     }
 
-    /** One run's prices, each asset looked up once however many accounts hold it. */
     Prices at(Instant when) {
         return new Prices(when);
     }
@@ -50,7 +42,6 @@ public class Valuation {
             this.when = when;
         }
 
-        /** Everything the account holds, available and locked. */
         long equity(Long userId) {
             long total = 0;
             for (Balance balance : balances.findByUserId(userId)) {

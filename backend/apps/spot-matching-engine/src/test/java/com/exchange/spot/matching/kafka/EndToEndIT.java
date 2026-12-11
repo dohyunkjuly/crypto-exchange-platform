@@ -32,20 +32,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.kafka.core.KafkaTemplate;
 
-/**
- * A real command through a real broker, matched by the real consumer, read back off the
- * real events topic.
- *
- * <p>Boots the application context so the listener is running in-process — otherwise the
- * test would silently depend on someone having started the engine by hand.
- *
- * <p>Skips rather than fails when Kafka is not reachable, so {@code gradlew build} works
- * on a machine with no Docker. A red build should mean broken code, not a missing broker.
- */
 @SpringBootTest
-// Spring caches contexts between test classes, so without this the engine started here
-// would still be consuming when ReplayIT starts its own -- two engines, every command
-// processed twice, and assertions that count events silently double.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class EndToEndIT {
 
@@ -58,9 +45,6 @@ class EndToEndIT {
 
     @BeforeAll
     static void requireInfrastructure() {
-        // Both: the engine now refuses to start when snapshot storage is unreachable, so a
-        // run with only Kafka up would fail on a context that never started rather than
-        // skip like a missing dependency should.
         requirePort("kafka", 9092);
         requirePort("minio", 9000);
         EngineTestGuards.abortIfEngineAppIsRunning();
@@ -77,7 +61,6 @@ class EndToEndIT {
     @Test
     @DisplayName("a resting order then a crossing order produce an accept and a trade")
     void end_to_end() throws Exception {
-        // A symbol nothing else has used, so the assertions cannot see another run's events.
         String symbol = "ITTEST" + System.nanoTime();
 
         kafka.send(Topics.SPOT_COMMANDS, symbol,
@@ -99,9 +82,9 @@ class EndToEndIT {
         assertEquals(2, trade.getSequence());
         assertEquals(PRICE, trade.getTradeExecuted().getPrice());
         assertEquals(ONE, trade.getTradeExecuted().getQuantity());
-        assertEquals(7, trade.getTradeExecuted().getTakerFeeBps());     // stamped by the API
+        assertEquals(7, trade.getTradeExecuted().getTakerFeeBps());
         assertEquals(-2, trade.getTradeExecuted().getMakerFeeBps());
-        assertEquals(16, trade.getTradeExecuted().getTradeId().size()); // a 16-byte id
+        assertEquals(16, trade.getTradeExecuted().getTradeId().size());
     }
 
     private static byte[] place(String symbol, long userId, Side side, long price, long qty) {
@@ -128,7 +111,6 @@ class EndToEndIT {
         List<Event> found = new ArrayList<>();
         try (KafkaConsumer<String, byte[]> consumer = new KafkaConsumer<>(Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
-                // Its own group, so it reads everything and disturbs no other consumer.
                 ConsumerConfig.GROUP_ID_CONFIG, "it-" + UUID.randomUUID(),
                 ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
                 ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class,

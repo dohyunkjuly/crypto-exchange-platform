@@ -3,9 +3,6 @@
 import { BffError, BffUnreachableError } from "@/lib/bff/errors";
 import { useT, useTOptional } from "@/lib/i18n";
 
-/** Turns a failed request into words, in the viewer's language. Backend messages are English
- *  copy, so a known code is looked up in the dictionary first and the backend text is the
- *  fallback for a code we have not translated. A 401 renders nothing: the gate is redirecting. */
 export function useDescribe(): (error: unknown) => string | null {
   const t = useT();
   const tOpt = useTOptional();

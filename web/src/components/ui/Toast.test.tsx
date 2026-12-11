@@ -47,7 +47,6 @@ describe("ToastProvider", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  /** A burst of fills must not become a wall of cards covering the screen. */
   it("keeps only the newest few", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderToasts(7);

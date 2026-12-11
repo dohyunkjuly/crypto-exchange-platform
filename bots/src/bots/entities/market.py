@@ -1,10 +1,3 @@
-"""A market's filters, and how to make an order satisfy them.
-
-Every rejection here is one the exchange would have made anyway. Getting it right locally is
-not politeness: a bot that sends unroundable prices spends its whole order budget on 400s and
-never puts anything on the book.
-"""
-
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -55,7 +48,6 @@ class Market:
 
     @classmethod
     def all_from_api(cls, payload: dict) -> dict[str, "Market"]:
-        """`GET /v1/markets/info` -> the markets by symbol. Non-trading ones are kept, not hidden."""
         return {raw["symbol"]: cls.from_api(raw) for raw in payload["symbols"]}
 
     @property
@@ -63,20 +55,9 @@ class Market:
         return self.status == "TRADING"
 
     def price(self, value: Decimal, *, side: str) -> Decimal:
-        """On the tick grid, rounded to the side that stays passive.
-
-        A buy rounds down and a sell rounds up, so rounding never turns a quote meant to rest
-        into one that crosses -- which for a post-only order is a rejection, and for a plain
-        limit is a fill at a price nobody chose.
-        """
         return floor_to(value, self.price_tick) if side == "BUY" else ceil_to(value, self.price_tick)
 
     def quantity(self, value: Decimal, *, price: Decimal | None = None, market: bool = False) -> Decimal:
-        """On the step grid and inside the filters, never rounding up into more risk.
-
-        The one exception is `min_notional`: an order too small to be legal is worth nothing
-        resting, so it is lifted to the smallest size that is. The caller checks affordability.
-        """
         low = self.market_min_qty if market else self.min_qty
         high = self.market_max_qty if market else self.max_qty
 
@@ -86,7 +67,6 @@ class Market:
         return min(quantity, floor_to(high, self.qty_step))
 
     def check(self, price: Decimal | None, quantity: Decimal, *, market: bool = False) -> str | None:
-        """Why the exchange would refuse this order, or None. The same order the filters run in."""
         if not self.trading:
             return f"{self.symbol} is {self.status}"
         if market and not self.market_orders_enabled:

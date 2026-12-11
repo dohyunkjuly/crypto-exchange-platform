@@ -10,17 +10,6 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 
-/**
- * Keys by public id, remembered briefly so a bot's request rate is not the database's read rate.
- *
- * <p>Misses are remembered too: a flood of random ids would otherwise be a flood of indexed
- * reads. The horizon is what bounds how long a revocation takes to bite on a busy instance --
- * thirty seconds is the promise, made once here rather than tuned per caller.
- *
- * <p>A map with expiry stamps rather than a cache library: the key set is small (one row per
- * key ever made) and the semantics are two lines. Cleared wholesale if it ever grows past the
- * cap, which only an attack could cause.
- */
 @Component
 public class ApiKeyCache {
 

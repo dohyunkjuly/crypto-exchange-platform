@@ -1,6 +1,3 @@
-/** ISO 3166-1 alpha-2, the format the backend validates ([A-Z]{2}) and every sanctions and geo
- *  rule downstream expects. Names come from Intl.DisplayNames in the viewer's language, so there
- *  is no per-language list to keep in sync. */
 export const COUNTRY_CODES = (
   "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS " +
   "BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE " +
@@ -12,7 +9,6 @@ export const COUNTRY_CODES = (
   "TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW"
 ).split(" ");
 
-/** Codes with their localized names, sorted by name in that language. */
 export function countryOptions(locale: string): { code: string; name: string }[] {
   const names = new Intl.DisplayNames([locale], { type: "region" });
   const collator = new Intl.Collator(locale);

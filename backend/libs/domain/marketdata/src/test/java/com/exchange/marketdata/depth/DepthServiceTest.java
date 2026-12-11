@@ -17,15 +17,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/**
- * The repository is mocked: what is under test is which of the two storage paths the
- * service takes, and the clamping around it. Whether Mongo projects the right fields is
- * {@link DepthRepository}'s problem.
- *
- * <p>Every path test asserts the OTHER repository method was never called. Without that
- * the assertions have no teeth -- a service that read the full ladder every time would
- * return identical levels and pass, while quietly costing hundreds of kilobytes per read.
- */
 @ExtendWith(MockitoExtension.class)
 class DepthServiceTest {
 
@@ -52,8 +43,6 @@ class DepthServiceTest {
         verify(books, never()).findFull(any(), anyString());
     }
 
-    /** The boundary itself, stated as a test so the two constants cannot drift apart: at
-     *  exactly TOP_LEVELS the cheap path must still be enough. */
     @Test
     void requestingExactlyTopLevelsStillTakesTheCheapPath() {
         when(books.findTop(Market.SPOT, SYMBOL)).thenReturn(Optional.of(
@@ -77,8 +66,6 @@ class DepthServiceTest {
         verify(books, never()).findTop(any(), anyString());
     }
 
-    /** Clamping happens before the path decision, so an absurd limit must not become an
-     *  absurd response -- and must still land on the full-ladder path. */
     @Test
     void anOversizedLimitIsClampedRatherThanRefused() {
         when(books.findFull(Market.SPOT, SYMBOL)).thenReturn(Optional.of(
@@ -99,8 +86,6 @@ class DepthServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    /** A symbol with no book is empty, not an error: a newly listed market is perfectly
-     *  valid and simply has nothing resting on it yet. */
     @Test
     void aSymbolWithNoBookYetIsEmpty() {
         when(books.findTop(Market.SPOT, "NEWUSDT")).thenReturn(Optional.empty());

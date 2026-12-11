@@ -16,21 +16,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * What one user holds of one asset, split into what they can spend and what an open order
- * has reserved.
- *
- * <p>Placing an order does not spend anything — it moves funds from available to locked.
- * Cancel and it comes back; fill and locked is debited. One combined number would make
- * "can this user afford another order" unanswerable.
- *
- * <p>A projection of {@code LedgerEntry}, which is the truth. These two numbers can always
- * be rebuilt by replaying it; they exist so the read path is one indexed row rather than a
- * sum over the user's whole history.
- *
- * <p>No setters. Every mutation goes through a method that maintains the invariants, and
- * amounts are scaled by 1e8 throughout.
- */
+/** A projection of {@code LedgerEntry}, which is the truth. No setters: every mutation keeps the invariants. */
 @Entity
 @Table(name = "wallet_balances")
 @Getter
@@ -53,10 +39,7 @@ public class Balance {
     @Column(nullable = false)
     private long locked;
 
-    /**
-     * Optimistic locking. Two concurrent fills against this row would otherwise be a lost
-     * update, and a lost update here is money invented or destroyed.
-     */
+    /** Optimistic locking: a lost update between two concurrent fills is money invented or destroyed. */
     @Version
     @Column(nullable = false)
     private long version;
@@ -76,7 +59,6 @@ public class Balance {
         return available + locked;
     }
 
-    /** Reserving funds for an order. Net zero — the money is still theirs. */
     public void lock(long amount) {
         requirePositive(amount);
         if (available < amount) {
@@ -86,7 +68,6 @@ public class Balance {
         locked += amount;
     }
 
-    /** Cancelling or expiring an order. */
     public void unlock(long amount) {
         requirePositive(amount);
         if (locked < amount) {
@@ -97,7 +78,6 @@ public class Balance {
         available += amount;
     }
 
-    /** A fill: the locked funds actually leave. */
     public void settleLocked(long amount) {
         requirePositive(amount);
         if (locked < amount) {
@@ -112,7 +92,6 @@ public class Balance {
         available += amount;
     }
 
-    /** Withdrawals and fees, which spend directly rather than through a lock. */
     public void debit(long amount) {
         requirePositive(amount);
         if (available < amount) {

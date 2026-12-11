@@ -1,4 +1,3 @@
-/** One headline number in a card: what it is, the number, and a line of context under it. */
 export function Stat({ label, value, note, tone }: {
   label: string; value: React.ReactNode; note?: React.ReactNode; tone?: "warn";
 }) {

@@ -8,17 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Folds a stream of level changes into one frame per symbol per flush.
- *
- * <p>A level touched twice in a window keeps its latest size -- the quantities are absolute, so
- * the last one is the whole truth. {@code firstSequence} and {@code lastSequence} span every
- * change folded in, which is what a client checks for continuity: the next frame's first must
- * be this frame's last plus one.
- *
- * <p>Pure and single-threaded by contract: the consumer adds on its listener thread and the
- * scheduler drains, so callers synchronise on the instance.
- */
+/** Not thread-safe: callers synchronise on it. */
 final class DepthUpdateBatcher {
 
     private static final class Batch {
@@ -37,7 +27,6 @@ final class DepthUpdateBatcher {
         (change.getSide() == Side.SIDE_BUY ? batch.bids : batch.asks).put(change.getPrice(), change.getQuantity());
     }
 
-    /** Every pending frame, oldest symbol first, and nothing left behind. */
     List<DepthUpdateData> drain() {
         List<DepthUpdateData> frames = new ArrayList<>(bySymbol.size());
         bySymbol.forEach((symbol, batch) -> frames.add(new DepthUpdateData(symbol, batch.first, batch.last,

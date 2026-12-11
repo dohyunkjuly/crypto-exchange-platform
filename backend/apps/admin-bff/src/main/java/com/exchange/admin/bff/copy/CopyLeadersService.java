@@ -27,14 +27,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Who may lead, for staff (docs/reference/copy-trading.md). The rules are
- * {@link CopyLeaderService}'s; this translates its refusals into this app's codes and audits
- * each decision in the same transaction.
- *
- * <p>Suspending a leader changes a status and nothing else here. Its followers' copy accounts
- * are closed by the copier, which has the order path this app does not.
- */
 @Service
 public class CopyLeadersService {
 
@@ -55,7 +47,6 @@ public class CopyLeadersService {
         this.audit = audit;
     }
 
-    /** Newest first. */
     public Page_ list(LeaderStatus status, int page, int size) {
         PageRequest paging = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE),
                 Sort.by("createdAt").descending());
@@ -82,10 +73,6 @@ public class CopyLeadersService {
         return row(leader);
     }
 
-    /**
-     * This leader's own share of their followers' profit, or back to the exchange's (null). It
-     * applies to whoever follows from now on; an existing follow keeps the rate it started with.
-     */
     @Transactional
     public Row setProfitShare(Long by, UUID id, Integer profitShareBps, String ip) {
         CopyLeader leader = leaders.findById(id).orElseThrow(() -> new ApiException(AdminErrorCode.COPY_LEADER_NOT_FOUND));

@@ -33,11 +33,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * The dashboard's figures, each from where it is kept. The database is shared with every other
- * test and with whatever a developer has traded, so this measures what its own rows add rather
- * than what the exchange happens to hold when it runs.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
                 "EXCHANGE_NAME=Example Exchange"})
@@ -119,7 +114,6 @@ class DashboardIT {
         for (JsonNode p : after.get("pairs")) if (p.get("symbol").asText().equals(symbol)) pair = p;
         assertThat(pair).as("the market that traded has a row").isNotNull();
         assertThat(pair.get("quote").asText()).isEqualTo("USDT");
-        // Yesterday is yesterday up to now, so a trade made a moment ago is never in it.
         assertThat(after.get("volume").get("yesterday").asText()).isEqualTo(before.get("volume").get("yesterday").asText());
     }
 

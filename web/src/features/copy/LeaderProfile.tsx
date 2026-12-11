@@ -24,11 +24,6 @@ import { amount, card, PerformanceCard, ReturnChartCard, row } from "./Figures";
 
 const control = "h-10 rounded-lg border border-border bg-surface-raised px-3 text-base text-text outline-none focus:border-border-strong";
 
-
-/**
- * One leader: who they are, how the month went, what the account holds, and Copy. The figures
- * are the nightly job's and always public; the holdings and trades are the leader's to show.
- */
 export function LeaderProfile({ id, startCopying = false }: { id: string; startCopying?: boolean }) {
   const t = useT();
   const locale = useLocale();
@@ -79,8 +74,6 @@ export function LeaderProfile({ id, startCopying = false }: { id: string; startC
         </div>
       </div>
 
-      {/* One row: the figures and the line. What the account holds and did is below, full width,
-          so a long history grows the page instead of stretching the cards beside it. */}
       <div className="grid items-start gap-5 lg:grid-cols-[2fr_3fr]">
         <PerformanceCard stats={s}>
           {row(t("copy.leadingBalance"), amount(profile.data.leadingBalance, terms.quoteAsset))}
@@ -113,7 +106,6 @@ export function LeaderProfile({ id, startCopying = false }: { id: string; startC
   );
 }
 
-/** What the lead account holds, largest first, with each holding's share of the whole where it can be valued. */
 function Holdings({ portfolio, quoteAsset }: { portfolio: NonNullable<Profile["portfolio"]>; quoteAsset: string }) {
   const t = useT();
   const total = sum(portfolio.holdings.map((h) => h.value ?? "0"));
@@ -144,7 +136,6 @@ function Holdings({ portfolio, quoteAsset }: { portfolio: NonNullable<Profile["p
   );
 }
 
-/** The lead account's fills, a page at a time from the server, newest first. */
 function Trades({ id, date }: { id: string; date: (iso: string) => string }) {
   const t = useT();
   const [page, setPage] = useState(0);
@@ -183,11 +174,6 @@ function Trades({ id, date }: { id: string; date: (iso: string) => string }) {
   );
 }
 
-/**
- * The follow's id is made once per form, so sending it twice makes one copy account. Amounts
- * are checked here against the mode's minimum and the balance, so the button says no before
- * the server has to.
- */
 function FollowForm({ leader, terms }: { leader: Leader; terms: Terms }) {
   const t = useT();
   const locale = useLocale();
@@ -199,7 +185,6 @@ function FollowForm({ leader, terms }: { leader: Leader; terms: Terms }) {
   const [mode, setMode] = useState<CopyMode>("FIXED_RATIO");
   const [amount, setAmount] = useState("");
   const [perOrder, setPerOrder] = useState("");
-  // A percentage as typed; sent as basis points. The range is the server's (CopyFollow).
   const [slippage, setSlippage] = useState("0.5");
   const [followId] = useState(() => crypto.randomUUID());
 

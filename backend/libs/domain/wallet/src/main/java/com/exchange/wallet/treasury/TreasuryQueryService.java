@@ -18,19 +18,9 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * What the exchange holds, for the treasury screen (docs/reference/treasury.md).
- *
- * <p>Everything here is in native units and scaled by 1e8. Nothing is valued: what a coin is
- * worth today and what it earned are different questions, and one number cannot answer both.
- *
- * <p>Customer holdings are a liability -- what the books say is owed -- not reserves. Nothing
- * in this repo touches a blockchain.
- */
 @Service
 public class TreasuryQueryService {
 
-    /** One asset's line on the screen. Amounts are signed longs, scaled by 1e8. */
     public record AssetHoldings(Long assetId, String symbol, String name, int displayDecimals,
                                 boolean tradingEnabled, boolean depositEnabled, boolean withdrawalEnabled,
                                 long customerAvailable, long customerLocked, long holders,
@@ -41,7 +31,6 @@ public class TreasuryQueryService {
         }
     }
 
-    /** Fee flow over one window, per asset: what was earned and what was paid back out. */
     public record FeeFlow(Long assetId, long fees, long rebates) {
 
         public long net() {
@@ -60,12 +49,6 @@ public class TreasuryQueryService {
         this.assets = assets;
     }
 
-    /**
-     * One line per asset anyone holds, the exchange's own accounts shown separately from what
-     * customers hold rather than summed into it.
-     *
-     * @param houseAccountIds the fee and treasury accounts, excluded from the customer totals
-     */
     @Transactional(readOnly = true)
     public List<AssetHoldings> holdings(Long feeAccountId, Long treasuryAccountId) {
         List<Long> houseAccountIds = List.of(feeAccountId, treasuryAccountId);
@@ -82,8 +65,6 @@ public class TreasuryQueryService {
             long[] held = customer.getOrDefault(asset.getId(), new long[] {0, 0, 0});
             long fee = fees.getOrDefault(asset.getId(), 0L);
             long house = treasury.getOrDefault(asset.getId(), 0L);
-            // An asset nobody holds and that earned nothing is a row of zeros; it belongs on a
-            // list of what is listed, not on one of what is held.
             if (held[0] == 0 && held[1] == 0 && held[2] == 0 && fee == 0 && house == 0) {
                 continue;
             }
@@ -95,13 +76,6 @@ public class TreasuryQueryService {
         return lines;
     }
 
-    /**
-     * What customers paid in fees, and were paid in rebates, over {@code [from, now)}.
-     *
-     * <p>Read from the ledger rather than the hourly summaries: this is a screen, so a slow
-     * answer is better than one that inherits whatever the summaries got wrong. Reported as
-     * positive amounts -- a fee debits the trader, so it is stored negative.
-     */
     @Transactional(readOnly = true)
     public List<FeeFlow> feeFlowSince(Instant from, Instant now) {
         Map<Long, long[]> byAsset = new LinkedHashMap<>();
@@ -120,15 +94,9 @@ public class TreasuryQueryService {
         return flows;
     }
 
-    /** One UTC day of fee flow, as positive amounts; days with nothing are filled in as zero. */
     public record DayFlow(LocalDate day, long fees, long rebates) {
     }
 
-    /**
-     * The last {@code days} UTC days of one asset's fee flow, oldest first, every day present.
-     * A missing day would read as a gap in the chart rather than as a day that earned nothing,
-     * and those are different things.
-     */
     @Transactional(readOnly = true)
     public List<DayFlow> dailyFeeFlow(Long assetId, int days, Instant now) {
         LocalDate today = now.atZone(ZoneOffset.UTC).toLocalDate();
@@ -157,10 +125,6 @@ public class TreasuryQueryService {
         return flows;
     }
 
-    /**
-     * When the fee sweep last ran. Empty means it never has -- which is the same thing the
-     * screen must show loudly, because a sweeper that stopped is otherwise invisible.
-     */
     @Transactional(readOnly = true)
     public Optional<Instant> lastSweptAt(Long feeAccountId) {
         return ledger.newestOf(feeAccountId, LedgerEntryType.FEE_SWEEP);

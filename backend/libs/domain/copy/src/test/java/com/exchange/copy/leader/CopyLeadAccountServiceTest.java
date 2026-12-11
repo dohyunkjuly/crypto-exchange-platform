@@ -26,7 +26,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-/** A lead account keeps its minimum, and its coins, for as long as anyone is copying it. */
 class CopyLeadAccountServiceTest {
 
     private static final long ONE = 100_000_000L;

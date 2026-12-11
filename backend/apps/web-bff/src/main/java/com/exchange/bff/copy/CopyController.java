@@ -36,14 +36,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Copy trading from the web (docs/reference/copy-trading.md). The leaders are public, like the
- * markets: who can be followed is nobody's private data. Everything about a copy account is its
- * owner's, from their session.
- *
- * <p>Following and adding funds are trading, and gated like placing an order. Taking funds out
- * and stopping are not: someone whose verification lapsed must still be able to get out.
- */
+/** Following and funding are gated like an order; withdrawing and stopping are not, so a lapsed account can leave. */
 @RestController
 @RequestMapping("/bff/copy")
 public class CopyController {
@@ -59,7 +52,6 @@ public class CopyController {
         return copy.leaders();
     }
 
-    /** Public, like the profile: empty while the leader keeps the portfolio private. */
     @GetMapping("/leaders/{id}/trades")
     public List<LeadTrade> leaderTrades(@PathVariable UUID id, @RequestParam(defaultValue = "0") int page) {
         return copy.leaderTrades(id, page);
@@ -112,15 +104,12 @@ public class CopyController {
         copy.removeFunds(user.getId(), id, request);
     }
 
-    /** 204, as every action here with nothing to return: the web client reads no body only from a 204.
-     *  The account finishes closing in the background; the follow reads CLOSING meanwhile. */
     @PostMapping("/follows/{id}/stop")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void stop(@PathVariable UUID id, @CurrentUser User user) {
         copy.stop(user.getId(), id);
     }
 
-    /** The customer's own leadership: the application, or the lead account once there is one. */
     @GetMapping("/lead")
     public LeadPage lead(@CurrentUser User user) {
         return copy.lead(user.getId());
@@ -146,7 +135,6 @@ public class CopyController {
         copy.withdrawLead(user.getId(), request);
     }
 
-    /** The leader's switch: show the lead account's holdings and trades on the profile, or keep them private. */
     @PatchMapping("/lead/portfolio")
     public MyLead setPortfolioShown(@RequestBody PortfolioRequest request, @CurrentUser User user) {
         return copy.setPortfolioShown(user.getId(), request.shown());
@@ -157,7 +145,6 @@ public class CopyController {
         return copy.closeLead(user.getId());
     }
 
-    /** A key for the lead account, behind its owner's authenticator code, as for any sub-account's. */
     @PostMapping("/lead/api-keys")
     @ResponseStatus(HttpStatus.CREATED)
     public CreatedApiKeyView createLeadKey(@Valid @RequestBody CreateSubAccountApiKeyRequest request,

@@ -27,14 +27,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/**
- * Decoding a settlement into a frame, and who it goes to.
- *
- * <p>The routing is the socket's job and tested there; what matters here is that the
- * user id on the wire is the one the frame is addressed to, and that the values survive the
- * translation -- particularly a negative fee, which has been misreported at every previous layer
- * of this chain.
- */
 @ExtendWith(MockitoExtension.class)
 class SettlementConsumerTest {
 
@@ -73,11 +65,6 @@ class SettlementConsumerTest {
         assertThat(data.version()).isEqualTo(6L);
     }
 
-    /**
-     * The version is what lets a client order a feed several processes publish to. Dropping it
-     * would not fail anything visibly -- the client would simply apply a stale balance over a
-     * fresh one and stay wrong until that account next changed.
-     */
     @Test
     void theversionSurvivesOntoTheFrame() {
         when(assetNames.of(ASSET_ID)).thenReturn(Optional.of("USDT"));
@@ -88,8 +75,6 @@ class SettlementConsumerTest {
                 .isEqualTo(11L);
     }
 
-    /** An asset listed since the last cache refresh. Rendering a blank name would put an
-     *  unidentifiable balance on screen; the row is still correct in MySQL. */
     @Test
     void abalanceChangeForAnUnknownAssetIsDropped() {
         when(assetNames.of(ASSET_ID)).thenReturn(Optional.empty());
@@ -99,12 +84,6 @@ class SettlementConsumerTest {
         verify(sockets, never()).sendTo(anyLong(), any());
     }
 
-    /**
-     * A maker rebate is a negative fee and must reach the browser negative. Every layer below
-     * this reported a charge instead until it was fixed -- the engine sends rates, settlement
-     * computes the amount, a CHECK constraint forbade the sign, and the column stored a
-     * magnitude.
-     */
     @Test
     void amakerRebateReachesTheClientAsANegativeFee() {
         when(assetNames.of(ASSET_ID)).thenReturn(Optional.of("BTC"));
@@ -121,8 +100,6 @@ class SettlementConsumerTest {
         assertThat(data.side()).isEqualTo("SELL");
     }
 
-    /** A zero fee writes no asset, so the id is absent. That is not a reason to drop a fill --
-     *  the fill itself is the information. */
     @Test
     void afillWithNoFeeAssetStillReachesTheClient() {
         when(assetNames.of(anyLong())).thenReturn(Optional.empty());
@@ -134,8 +111,6 @@ class SettlementConsumerTest {
         assertThat(data.feeAsset()).isNull();
     }
 
-    /** A frame is addressed by the user id on the message, never by anything else -- this is the
-     *  only thing standing between one account's settlements and another's. */
     @Test
     void aframeIsAddressedToTheUserOnTheMessage() {
         when(assetNames.of(ASSET_ID)).thenReturn(Optional.of("USDT"));
@@ -148,8 +123,6 @@ class SettlementConsumerTest {
         verify(sockets, never()).sendTo(eq(USER), any());
     }
 
-    /** A malformed record can never parse, so retrying would stall the stream over one bad
-     *  byte. Skip it; nothing downstream depends on it. */
     @Test
     void amalformedRecordIsSkipped() {
         consumer.onSettlement(new ConsumerRecord<>(Topics.SPOT_SETTLEMENTS, 0, 0L, "1",
@@ -157,8 +130,6 @@ class SettlementConsumerTest {
 
         verify(sockets, never()).sendTo(anyLong(), any());
     }
-
-    // --- helpers ---
 
     private void consume(Settlement settlement) {
         consumer.onSettlement(new ConsumerRecord<>(Topics.SPOT_SETTLEMENTS, 0, 0L,

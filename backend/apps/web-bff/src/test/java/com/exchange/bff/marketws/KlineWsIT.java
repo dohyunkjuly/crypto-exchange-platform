@@ -42,16 +42,6 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-/**
- * The {@code kline} channel, from a real browser-shaped client.
- *
- * <p>Candles are written straight into MongoDB, as {@code market-data} would. That the fold
- * itself is right is proved by {@code CandleBuildingIT} in that app; what is under test here
- * is the channel: that a subscriber gets the bar it needs, at the interval it asked for, and
- * nothing else.
- *
- * <p>Skipped, not failed, when the infrastructure is not running.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="})
@@ -92,8 +82,6 @@ class KlineWsIT {
         }
     }
 
-    /** A candle is state, not an event: a chart that had to wait for the next trade would
-     *  show a hole where the live bar goes. */
     @Test
     @DisplayName("subscribing returns the bar being drawn, before any trade arrives")
     void subscribingSendsTheCurrentBarAtOnce() throws Exception {
@@ -110,16 +98,12 @@ class KlineWsIT {
         assertThat(data.get("interval").asText()).isEqualTo("1m");
         assertThat(data.get("open").asText()).isEqualTo("100");
         assertThat(data.get("close").asText()).isEqualTo("105");
-        // Money as strings, the rule every view here follows.
         assertThat(data.get("close").isTextual()).isTrue();
     }
 
-    /** A bucket whose window has passed is final, so a chart can commit it and stop
-     *  redrawing. Derived from the clock, since nothing writes a row to say so. */
     @Test
     void aFinishedBucketIsReportedClosed() throws Exception {
         String symbol = "WSKLINEOLD" + (System.nanoTime() % 1_000_000);
-        // Two hours back: its minute ended long ago.
         Instant openTime = CandleInterval.ONE_MINUTE.bucketStart(
                 Instant.now().minus(Duration.ofHours(2)));
         insertCandle(symbol, CandleInterval.ONE_MINUTE, openTime, 7, 100 * ONE, 105 * ONE);
@@ -145,11 +129,6 @@ class KlineWsIT {
                 .isFalse();
     }
 
-    /**
-     * The whole reason this channel exists rather than leaving clients to fold trades. A
-     * frame is the bar's absolute state, so whatever the client missed between fetching
-     * history and subscribing is simply overwritten -- no handshake, no gap detection.
-     */
     @Test
     @DisplayName("an updated bar is pushed again, replacing what the client held")
     void anUpdatedBarIsPushedAgain() throws Exception {
@@ -163,7 +142,6 @@ class KlineWsIT {
         awaitSubscriber(symbol, "1m");
         awaitMessage(received, "kline");
 
-        // What CandleWriter does on the next trade: new close, watermark moved forward.
         updateCandle(symbol, CandleInterval.ONE_MINUTE, openTime, 9, 130 * ONE);
 
         JsonNode data = awaitFrameClosing(received, "130");
@@ -171,8 +149,6 @@ class KlineWsIT {
                 .isEqualTo(openTime.toString().replace("Z", "Z"));
     }
 
-    /** Negative control on the interval. One market is commonly watched at several
-     *  timeframes at once, and a 1m subscriber must not be sent 1h bars. */
     @Test
     void aSubscriberIsSentOnlyTheIntervalItAskedFor() throws Exception {
         String symbol = "WSKLINEISO" + (System.nanoTime() % 1_000_000);
@@ -185,7 +161,7 @@ class KlineWsIT {
         session = connect(received);
         subscribe(symbol, "1m", received);
         awaitSubscriber(symbol, "1m");
-        Thread.sleep(2_000); // several publish intervals
+        Thread.sleep(2_000);
 
         List<String> intervals = new ArrayList<>();
         String payload;
@@ -198,8 +174,6 @@ class KlineWsIT {
         assertThat(intervals).isNotEmpty().containsOnly("1m");
     }
 
-    /** There is no default bar size. Guessing one would draw the wrong chart and say
-     *  nothing about it. */
     @Test
     void anUnknownIntervalIsRefused() throws Exception {
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
@@ -213,8 +187,6 @@ class KlineWsIT {
         assertThat(error.get("id").asInt()).isEqualTo(3);
     }
 
-    /** Validation runs before the subscription is recorded, so a refused request leaves
-     *  nothing behind for the publisher to poll. */
     @Test
     void aRefusedSubscriptionIsNotRecorded() throws Exception {
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
@@ -226,8 +198,6 @@ class KlineWsIT {
 
         assertThat(handler.watched(KlineChannel.NAME)).isEmpty();
     }
-
-    // ------------------------------------------------------------------ helpers
 
     private static Instant openBucket() {
         return CandleInterval.ONE_MINUTE.bucketStart(Instant.now());
@@ -286,8 +256,6 @@ class KlineWsIT {
         throw new AssertionError("no " + type + " frame arrived within " + TIMEOUT);
     }
 
-    /** Skips frames still carrying the old bar -- a tick may be in flight when the
-     *  document changes. */
     private JsonNode awaitFrameClosing(BlockingQueue<String> received, String close)
             throws Exception {
         Instant deadline = Instant.now().plus(TIMEOUT);

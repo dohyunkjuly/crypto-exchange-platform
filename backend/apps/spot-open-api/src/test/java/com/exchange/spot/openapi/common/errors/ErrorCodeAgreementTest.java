@@ -7,7 +7,6 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** A code is a meaning, not a transport: a number present in both enums must say the same thing. */
 class ErrorCodeAgreementTest {
 
     @Test
@@ -26,7 +25,6 @@ class ErrorCodeAgreementTest {
                 assertThat(message).as("code " + code).isEqualTo(http.get(code));
             }
         });
-        // The socket's own range never collides with an HTTP meaning.
         ws.keySet().stream().filter(code -> code >= 7000 && code < 8000)
                 .forEach(code -> assertThat(http).doesNotContainKey(code));
     }

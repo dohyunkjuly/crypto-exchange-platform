@@ -18,12 +18,7 @@ import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-/**
- * The most sensitive table in the schema. Holds only what the platform itself must reason
- * about — country for geo and sanctions rules, date of birth for age checks, legal name
- * for matching withdrawal destinations. Document images and numbers stay with the KYC
- * provider, referenced by {@code providerApplicantId}.
- */
+/** Document images and numbers stay with the KYC provider, never here. */
 @Entity
 @Table(name = "user_kyc_profiles")
 @Getter
@@ -56,7 +51,6 @@ public class UserKycProfile {
 
     private LocalDate dateOfBirth;
 
-    /** ISO 3166-1 alpha-2. */
     @Column(length = 2)
     private String nationality;
 
@@ -73,7 +67,6 @@ public class UserKycProfile {
 
     private Instant reviewedAt;
 
-    /** KYC goes stale; most jurisdictions require periodic re-verification. */
     private Instant expiresAt;
 
     @Column(length = 255)

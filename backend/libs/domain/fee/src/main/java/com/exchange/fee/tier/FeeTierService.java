@@ -5,18 +5,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Staff editing the published fee schedule (docs/reference/admin.md). One row per level, changed
- * in place (V16): an order keeps the rate it was accepted with, so a change applies to new orders
- * only. The audit row is the caller's to write, in the same transaction.
- *
- * <p>The rules keep the ladder one a customer can climb and the exchange can afford: level 0
- * starts at no volume, each level asks for more volume than the one below, the taker fee is never
- * negative, and a maker rebate never exceeds the taker fee -- otherwise a trade between two
- * customers would cost the exchange money.
- *
- * <p>No level is removed: a customer assigned to it would have no rate at all.
- */
+/** No level is removed: a customer assigned to it would have no rate at all. */
 @Service
 public class FeeTierService {
 
@@ -34,10 +23,6 @@ public class FeeTierService {
         return tiers.findByProductOrderByLevelAsc(product);
     }
 
-    /**
-     * @throws NoSuchLevel no such level
-     * @throws IllegalArgumentException a rung that breaks the ladder's rules
-     */
     @Transactional
     public FeeTier change(FeeProduct product, int level, Rung rung) {
         FeeTier tier = tiers.findByProductAndLevel(product, level).orElseThrow(() -> new NoSuchLevel(level));
@@ -47,7 +32,6 @@ public class FeeTierService {
         return tiers.save(tier);
     }
 
-    /** A new top level, one above the highest. @throws IllegalArgumentException as {@link #change} */
     @Transactional
     public FeeTier add(FeeProduct product, Rung rung) {
         List<FeeTier> ladder = ladder(product);
@@ -58,7 +42,6 @@ public class FeeTierService {
         return tiers.save(tier);
     }
 
-    /** No such level: kept apart from the other refusals so the caller can answer 404. */
     public static final class NoSuchLevel extends IllegalArgumentException {
         NoSuchLevel(int level) {
             super("no fee level " + level);

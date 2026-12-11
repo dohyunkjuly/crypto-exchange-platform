@@ -75,14 +75,13 @@ class SnapshotRoundTripTest {
         List<Command> setup = List.of(
                 place(UUID.randomUUID(), 1, SIDE_SELL, P_63250, 3 * ONE, -2, 7),
                 place(UUID.randomUUID(), 2, SIDE_SELL, P_63300, 2 * ONE, -1, 8),
-                place(UUID.randomUUID(), 3, SIDE_BUY, P_63250, ONE, -3, 6));  // partial fill
+                place(UUID.randomUUID(), 3, SIDE_BUY, P_63250, ONE, -3, 6));
         setup.forEach(original::handle);
         original.handle(stop(UUID.randomUUID(), 4, SIDE_SELL, P_63250 - ONE, ONE));
 
         MatchingEngine restored = new MatchingEngine();
         restored.restore(original.snapshot(0, 42, clock));
 
-        // The same next command must produce the same events from both.
         Command next = place(UUID.randomUUID(), 5, SIDE_BUY, P_63300, 4 * ONE, -1, 9);
         List<Event> fromOriginal = original.handle(next);
         List<Event> fromRestored = restored.handle(next);
@@ -99,7 +98,7 @@ class SnapshotRoundTripTest {
         MatchingEngine original = new MatchingEngine();
         original.handle(place(UUID.randomUUID(), 1, SIDE_SELL, P_63250, ONE, -2, 7));
         Command takes = place(UUID.randomUUID(), 2, SIDE_BUY, P_63250, ONE, -2, 7);
-        assertEquals(1, original.handle(takes).size());   // the trade; a filled taker never rests
+        assertEquals(1, original.handle(takes).size());
 
         MatchingEngine restored = new MatchingEngine();
         restored.restore(original.snapshot(0, 10, clock));
@@ -108,23 +107,19 @@ class SnapshotRoundTripTest {
                 "a restored engine must remember what the original already did");
     }
 
-    /** The snapshot is not the only thing that rebuilds the memory: replaying the commands
-     *  after it does too, because replay runs the same handle(). So a command processed
-     *  after the last snapshot, then lost with the process, is still known on restart. */
     @Test
     @DisplayName("a command replayed after the snapshot is remembered as well as one in it")
     void the_replay_rebuilds_the_memory_past_the_snapshot() {
         MatchingEngine original = new MatchingEngine();
         original.handle(place(UUID.randomUUID(), 1, SIDE_SELL, P_63250, 3 * ONE, -2, 7));
-        BookSnapshot snapshot = original.snapshot(0, 1, clock);   // before the command below
+        BookSnapshot snapshot = original.snapshot(0, 1, clock);
 
         Command afterSnapshot = place(UUID.randomUUID(), 2, SIDE_BUY, P_63250, ONE, -2, 7);
         original.handle(afterSnapshot);
 
-        // A restart: restore the snapshot, replay what came after it, then go live.
         MatchingEngine restarted = new MatchingEngine();
         restarted.restore(snapshot);
-        restarted.handle(afterSnapshot);   // the replay
+        restarted.handle(afterSnapshot);
 
         assertEquals(List.of(), restarted.handle(afterSnapshot),
                 "the replay put the id back; the repeat must be skipped");
@@ -137,7 +132,7 @@ class SnapshotRoundTripTest {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
         original.handle(place(first, 1, SIDE_SELL, P_63250, ONE, -2, 7));
-        original.handle(place(second, 2, SIDE_SELL, P_63250, ONE, -2, 7));   // same price
+        original.handle(place(second, 2, SIDE_SELL, P_63250, ONE, -2, 7));
 
         MatchingEngine restored = new MatchingEngine();
         restored.restore(original.snapshot(0, 10, clock));
@@ -145,7 +140,6 @@ class SnapshotRoundTripTest {
         List<Event> events = restored.handle(place(UUID.randomUUID(), 3, SIDE_BUY,
                 P_63250, ONE, -2, 7));
 
-        // The earlier of the two must still fill first.
         assertEquals(MatchingEngine.toBytes(first),
                 events.get(0).getTradeExecuted().getMakerOrderId());
     }
@@ -199,7 +193,6 @@ class SnapshotRoundTripTest {
         MatchingEngine restored = new MatchingEngine();
         restored.restore(snapshot);
 
-        // Cancelling it proves it is really parked in the restored engine.
         Command cancel = Command.newBuilder()
                 .setCommandId(MatchingEngine.toBytes(UUID.randomUUID()))
                 .setSymbol(SYMBOL).setTimestampUs(clock += 1_000)
@@ -215,17 +208,12 @@ class SnapshotRoundTripTest {
     void trailing_extreme_survives_the_round_trip() {
         MatchingEngine original = new MatchingEngine();
         original.handle(place(UUID.randomUUID(), 1, SIDE_SELL, P_63250, ONE, -2, 7));
-        // Activates immediately at 63250.
         original.handle(place(UUID.randomUUID(), 2, SIDE_BUY, P_63250, ONE, -2, 7));
-        original.handle(trailingStop(UUID.randomUUID(), 3, SIDE_SELL, 100, ONE));   // 1%
+        original.handle(trailingStop(UUID.randomUUID(), 3, SIDE_SELL, 100, ONE));
 
-        // Ratchets the extreme up to 63300.
         original.handle(place(UUID.randomUUID(), 4, SIDE_SELL, P_63300, ONE, -2, 7));
         original.handle(place(UUID.randomUUID(), 5, SIDE_BUY, P_63300, ONE, -2, 7));
 
-        // Last trade price ends up well below the extreme -- the two must differ here,
-        // or restoring the extreme correctly vs. buggily resetting it to last_trade_price
-        // would look identical below.
         long p62800 = 6_280_000_000_000L;
         original.handle(place(UUID.randomUUID(), 6, SIDE_SELL, p62800, ONE, -2, 7));
         original.handle(place(UUID.randomUUID(), 7, SIDE_BUY, p62800, ONE, -2, 7));
@@ -233,8 +221,6 @@ class SnapshotRoundTripTest {
         MatchingEngine restored = new MatchingEngine();
         restored.restore(original.snapshot(0, 42, clock));
 
-        // Clears the 1% band off the real 63300 extreme, but NOT off a buggily-reset
-        // 62800 extreme -- this price only fires the stop if restore kept the real one.
         long p62600 = 6_260_000_000_000L;
         restored.handle(place(UUID.randomUUID(), 8, SIDE_BUY, p62600, 2 * ONE, -2, 7));
         List<Event> events = restored.handle(
@@ -267,10 +253,6 @@ class SnapshotRoundTripTest {
         MatchingEngine restored = new MatchingEngine();
         restored.restore(original.snapshot(0, 42, clock));
 
-        // Reaching P_63300 must fire the restored stop as a quote-quantity order --
-        // if the flag had been lost on restore, quantity would come back as 0 (nothing
-        // was ever put in the base-quantity field for this order) and firing it would
-        // throw ("quantity must be positive") instead of matching.
         restored.handle(place(UUID.randomUUID(), 4, SIDE_SELL, P_63300, 2 * ONE, -2, 7));
         List<Event> events = restored.handle(
                 place(UUID.randomUUID(), 5, SIDE_BUY, P_63300, ONE, -2, 7));
@@ -288,7 +270,6 @@ class SnapshotRoundTripTest {
 
         BookSnapshot snapshot = engine.snapshot(0, 1, clock);
 
-        // Merging would silently double every resting order on that symbol.
         assertThrows(IllegalStateException.class, () -> engine.restore(snapshot));
     }
 }

@@ -18,16 +18,13 @@ import { UserStream } from "@/features/my/shared/UserStream";
 import { TradeLayout } from "./TradeLayout";
 import { useTradingAccount } from "./tradingAccount";
 
-/** The trading screen for one market. The panels arrive one by one; each region is a placeholder until then. */
 export function TradeScreen({ symbol }: { symbol: string }) {
   const t = useT();
   const describe = useDescribe();
-  // Refetched every few seconds only while a market is paused: that is the one time the listing changes on its own.
   const symbols = useQuery({ queryKey: ["symbols"], queryFn: ({ signal }) => fetchSymbols(signal), staleTime: 5 * 60_000,
     refetchInterval: (q) => q.state.data?.some((m) => m.paused) ? 5_000 : false });
   const session = useSession();
   const signedIn = session.status === "signedIn";
-  // A leader trades the lead account from here too; everyone else never sees the switch.
   const lead = useQuery({ queryKey: ["copy-lead"], queryFn: ({ signal }) => fetchLead(signal), enabled: signedIn, staleTime: 60_000 });
   const [chosen, choose] = useTradingAccount();
   const canLead = signedIn && !!lead.data?.lead?.hasAccount;
@@ -54,6 +51,5 @@ export function TradeScreen({ symbol }: { symbol: string }) {
       />
     </MarketStream>
   );
-  // The private stream only for a signed-in viewer: it would just be refused otherwise.
   return signedIn ? <UserStream account={account}>{screen}</UserStream> : screen;
 }

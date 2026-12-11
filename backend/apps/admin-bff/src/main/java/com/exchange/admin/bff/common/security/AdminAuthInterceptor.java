@@ -16,16 +16,10 @@ import org.springframework.web.cors.CorsUtils;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-/**
- * Fail-closed: everything under {@code /admin/**} needs an ACTIVE session unless
- * {@code WebMvcConfig} excludes it on purpose. Then the role, then the step-up, in that
- * order: an admin learns "you may not" before "type a code".
- */
 @Component
 public class AdminAuthInterceptor implements HandlerInterceptor {
 
     public static final String STEP_UP_HEADER = "X-Admin-TOTP";
-    /** The login's second half runs on a PENDING session; nothing else does, not even /me. */
     static final String PENDING_ALLOWED_PREFIX = "/admin/auth/totp/";
 
     private final AdminAuthService auth;

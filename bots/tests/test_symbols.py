@@ -5,7 +5,6 @@ import pytest
 from bots.entities.market import Market
 from bots.utils.money import D, ceil_to, floor_to, fmt
 
-# BTCUSDT's real filters, as GET /v1/markets/info returns them.
 PAYLOAD = {
     "symbols": [
         {
@@ -46,7 +45,6 @@ def btc():
 
 class TestRounding:
     def test_a_buy_rounds_its_price_down_and_a_sell_rounds_up(self, btc):
-        """Rounding must never turn a quote meant to rest into one that crosses."""
         assert btc.price(D("30000.007"), side="BUY") == D("30000.00")
         assert btc.price(D("30000.007"), side="SELL") == D("30000.01")
 
@@ -58,7 +56,6 @@ class TestRounding:
         assert btc.quantity(D("0.123456789")) == D("0.12345")
 
     def test_a_size_too_small_to_be_legal_is_lifted_to_the_smallest_that_is(self, btc):
-        """10 USDT at 30,000 is 0.00034 BTC once rounded up to the step."""
         quantity = btc.quantity(D("0.00001"), price=D("30000"))
         assert quantity == D("0.00034")
         assert quantity * D("30000") >= btc.min_notional
@@ -93,7 +90,6 @@ class TestFilters:
         assert "HALTED" in halted.check(D("20.00"), D("1"))
 
     def test_a_market_order_where_none_are_allowed(self):
-        """A trading market can still refuse market orders; halted ones refuse on status first."""
         no_market = Market.all_from_api(PAYLOAD)["NOMARKET"]
         assert "no market orders" in no_market.check(None, D("1"), market=True)
         assert no_market.check(D("20.00"), D("1")) is None
@@ -110,7 +106,6 @@ class TestMoney:
             floor_to(D("1"), D("0"))
 
     def test_the_wire_form_is_never_scientific_notation(self):
-        """`str(Decimal("1E-8"))` is "1E-8", which the API reads as a malformed number."""
         assert fmt(D("0.00000001")) == "0.00000001"
         assert fmt(D("1E-8")) == "0.00000001"
         assert fmt(D("100")) == "100"
@@ -118,7 +113,6 @@ class TestMoney:
         assert fmt(D("30000.10")) == "30000.1"
 
     def test_nothing_here_is_a_float(self, btc):
-        """The rule the linter cannot check: money stays Decimal end to end."""
         assert isinstance(btc.price(D("30000.007"), side="BUY"), Decimal)
         assert isinstance(btc.quantity(D("0.123456789")), Decimal)
         assert not isinstance(btc.price_tick, float)

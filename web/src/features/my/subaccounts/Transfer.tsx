@@ -17,11 +17,6 @@ import { SelectFilter } from "../shared/filters";
 
 const control = "h-10 rounded-lg border border-border bg-surface-raised px-3 text-base text-text outline-none focus:border-border-strong";
 
-/**
- * Money between the master and its subs, or sub to sub. The amount is checked against the
- * sender's available balance here, so "Max" is exact and a short balance never reaches the
- * server. The transfer id is made once per form, so a retry after a timeout cannot double it.
- */
 export function Transfer() {
   const t = useT();
   const locale = useLocale();
@@ -33,12 +28,10 @@ export function Transfer() {
   const assets = useQuery({ queryKey: ["assets"], queryFn: ({ signal }) => fetchAssets(signal), staleTime: 5 * 60_000 });
 
   const masterId = me?.id ?? 0;
-  // `?to=` and `?from=` are the asset screen's two transfer links; either side may be preset.
   const presetTo = Number(params.get("to") ?? "");
   const presetFrom = Number(params.get("from") ?? "");
   const [from, setFrom] = useState<string>(String(presetFrom || masterId));
   const [to, setTo] = useState<string>(presetTo ? String(presetTo) : "");
-  // Empty until the balances are in: the asset is whatever the sender actually holds.
   const [asset, setAsset] = useState("");
   const [amount, setAmount] = useState("");
   const [transferId] = useState(() => crypto.randomUUID());
@@ -50,8 +43,6 @@ export function Transfer() {
     queryFn: ({ signal }) => (fromId === masterId ? fetchBalances(signal) : fetchSubAccountBalances(fromId, signal)),
     enabled: masterId > 0,
   });
-  // Only what the sender has. A select of every listed asset is a list of things the transfer
-  // would refuse, and "Max: 0" beside them.
   const holdings = (balances.data ?? []).filter((b) => positive(b.available));
   const held = holdings.some((b) => b.asset === asset) ? asset : (holdings[0]?.asset ?? "");
   const available = holdings.find((b) => b.asset === held)?.available ?? "0";
@@ -62,7 +53,6 @@ export function Transfer() {
     for (const s of subs.data ?? []) if (!s.frozen) list.push({ value: String(s.id), label: s.label });
     return list;
   }, [subs.data, masterId, t]);
-  // The first account that is not the sender, so the form never opens on "master to master".
   const toId = to && to !== from ? to : (accounts.find((a) => a.value !== from)?.value ?? "");
 
   const send = useMutation({
@@ -96,8 +86,6 @@ export function Transfer() {
             <SelectFilter label={t("subAccounts.from")} value={from} onChange={(v) => { setFrom(v); if (v === to) setTo(""); }} options={accounts} />
             <SelectFilter label={t("subAccounts.to")} value={toId} onChange={setTo} options={accounts.filter((a) => a.value !== from)} />
           </div>
-          {/* A sender that holds nothing still gets both fields, greyed: the form is what a
-              transfer takes, and hiding them makes an empty account look like a broken page. */}
           <SelectFilter label={t("subAccounts.asset")} value={held} onChange={setAsset} disabled={holdings.length === 0}
                         options={holdings.length === 0 ? [{ value: "", label: "\u2014" }]
                                                        : holdings.map((b) => ({ value: b.asset, label: b.asset }))} />

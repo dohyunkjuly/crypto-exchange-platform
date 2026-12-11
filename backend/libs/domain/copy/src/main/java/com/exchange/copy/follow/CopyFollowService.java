@@ -34,19 +34,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * A customer's side of copying: follow a leader, fund the copy account, stop
- * (docs/reference/copy-trading.md).
- *
- * <p><b>Following is one transaction</b>: the copy account, the follow and its funding exist
- * together or not at all, so there is never an account with no money or money with no follow.
- * The follow's id is the client's, and the funding transfer carries the same id: a request sent
- * twice finds the follow and moves nothing again.
- *
- * <p>The trading gate is the caller's, at its edge, as for an order: following and adding funds
- * are trading; taking funds out and stopping are not, and are never gated
- * (docs/reference/trading-gate.md).
- */
+/** The trading gate is the caller's: following and adding funds are gated, withdrawing and stopping never are. */
 @Service
 public class CopyFollowService {
 
@@ -75,20 +63,6 @@ public class CopyFollowService {
         this.quoteAsset = quoteAsset;
     }
 
-    /**
-     * @param followId       the client's id for this follow, so a retry is the same follow
-     * @param amountPerOrder {@link CopyMode#FIXED_AMOUNT} only; ignored otherwise
-     * @param slippageCapBps how far above the leader's price this follower's buys may fill, within
-     *                       {@link CopyFollow#MIN_SLIPPAGE_CAP_BPS} and {@link CopyFollow#MAX_SLIPPAGE_CAP_BPS}
-     * @param amount         what the copy account starts with, in the quote asset
-     * @throws LeaderNotFoundException no such leader
-     * @throws SelfFollowException the leader is the customer
-     * @throws LeaderNotAcceptingException the leader is not active, or is full
-     * @throws AlreadyFollowingException an open copy account for this leader exists
-     * @throws CopyLimitReachedException too many open copy accounts
-     * @throws CopyAmountTooSmallException under the mode's minimum, or an amount per order it cannot cover
-     * @throws com.exchange.wallet.balance.exception.BalanceExceptions.InsufficientBalanceException the customer has less than {@code amount}
-     */
     @Transactional
     public CopyFollow follow(UUID followId, Long userId, UUID leaderId, CopyMode mode, Long amountPerOrder,
                              int slippageCapBps, long amount, String ipAddress) {
@@ -133,23 +107,12 @@ public class CopyFollowService {
         return follow;
     }
 
-    /**
-     * @param transferId the client's id, so a retry is the same transfer
-     * @throws FollowNotFoundException not the customer's
-     * @throws FollowNotActiveException closing or closed
-     */
     @Transactional
     public void addFunds(Long userId, UUID followId, UUID transferId, long amount) {
         CopyFollow follow = active(userId, followId);
         transfers.transfer(transferId, userId, follow.getCopyUserId(), quoteAsset.id(), amount, userId);
     }
 
-    /**
-     * Back to the customer's own account, down to what the mode needs and no further: an
-     * account with less cannot copy, and emptying one is what stopping is for.
-     *
-     * @throws CopyBalanceBelowMinimumException it would leave less than the mode's minimum
-     */
     @Transactional
     public void removeFunds(Long userId, UUID followId, UUID transferId, long amount) {
         CopyFollow follow = active(userId, followId);
@@ -163,12 +126,6 @@ public class CopyFollowService {
         transfers.transfer(transferId, follow.getCopyUserId(), userId, quoteAsset.id(), amount, userId);
     }
 
-    /**
-     * Stops copying and sells what the account holds; the funds come back once that has settled
-     * ({@link CopyCloseService}).
-     *
-     * @throws FollowNotActiveException already closing or closed
-     */
     public void stop(Long userId, UUID followId) {
         owned(userId, followId);
         if (!closes.begin(followId, CloseReason.STOPPED)) {
@@ -176,13 +133,11 @@ public class CopyFollowService {
         }
     }
 
-    /** Newest first, closed ones included: a closed account is still the customer's history. */
     @Transactional(readOnly = true)
     public List<CopyFollow> mine(Long userId) {
         return follows.findByUserIdOrderByCreatedAtDesc(userId);
     }
 
-    /** @throws FollowNotFoundException no such follow, or somebody else's */
     @Transactional(readOnly = true)
     public CopyFollow owned(Long userId, UUID followId) {
         return follows.findById(followId).filter(f -> f.getUserId().equals(userId))

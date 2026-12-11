@@ -4,23 +4,14 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useT } from "@/lib/i18n";
 
 export type ToastTone = "success" | "error" | "info";
-/** The caller translates; this only shows. Nothing here reads a dictionary but its own close label. */
 export type ToastInput = { tone: ToastTone; title: string; body?: string };
 type Toast = ToastInput & { id: number };
 
 const ShowToast = createContext<(toast: ToastInput) => void>(() => {});
 
-/**
- * Announces what happened to an order.
- *
- * <p>Placing, amending and cancelling all answer 202 before the engine has decided, so the
- * request and its outcome are two separate moments seconds apart. A toast is how the second
- * one reaches a user who has already looked away from the form.
- */
 export const useToast = () => useContext(ShowToast);
 
 const DISMISS_MS = 6_000;
-/** Older toasts fall off the top rather than filling the screen during a burst of fills. */
 const MAX_VISIBLE = 4;
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
@@ -34,7 +25,6 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ShowToast.Provider value={show}>
       {children}
-      {/* polite, not assertive: an order update is worth reading, never worth interrupting. */}
       <div aria-live="polite" className="pointer-events-none fixed right-4 top-4 z-50 flex w-[22rem]
                                         max-w-[calc(100vw-2rem)] flex-col gap-2">
         {toasts.map((t) => <ToastCard key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />)}
@@ -43,7 +33,6 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Floating over the page, so it carries a fill, a border and a shadow (docs/STYLE.md). */
 function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }) {
   const t = useT();
   useEffect(() => {

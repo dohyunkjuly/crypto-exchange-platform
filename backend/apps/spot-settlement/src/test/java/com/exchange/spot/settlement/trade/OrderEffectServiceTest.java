@@ -40,16 +40,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/**
- * {@link SpotOrderRepository}/{@link SpotTradeRepository}/{@link
- * SpotOrderFillLogRepository} are mocked; {@link SpotSymbol} is mocked too (like {@code
- * SpotExchangeOrderLimits} in {@code OrderServiceTest}) since its id has no public
- * setter outside JPA. What's under test is {@link OrderEffectService}'s own
- * orchestration -- which mutations a trade/reject/cancel implies, that a redelivered
- * trade is a true no-op on its order side but NOT on its balance-mutation side, and
- * that an order's fill log correctly separates already-counted trades from new ones
- * before aggregating -- not {@code BalanceService} or JPA itself.
- */
 @ExtendWith(MockitoExtension.class)
 class OrderEffectServiceTest {
 
@@ -58,8 +48,8 @@ class OrderEffectServiceTest {
     private static final Long QUOTE_ASSET_ID = 20L;
     private static final Long BUYER_ID = 100L;
     private static final Long SELLER_ID = 200L;
-    private static final long PRICE = 6_325_000_000_000L;   // 63,250.00000000
-    private static final long QUANTITY = 100_000_000L;      // 1.0 -- so quoteQuantity == PRICE
+    private static final long PRICE = 6_325_000_000_000L;
+    private static final long QUANTITY = 100_000_000L;
     private static final long SEQUENCE = 42L;
 
     @Mock
@@ -92,7 +82,7 @@ class OrderEffectServiceTest {
         UUID sellerOrderId = UUID.randomUUID();
         UUID tradeId = UUID.randomUUID();
         TradeExecuted trade = tradeExecuted(tradeId, buyerOrderId, sellerOrderId,
-                com.exchange.contracts.spot.v1.Side.SIDE_BUY, 7, -2); // taker buys; maker rebate
+                com.exchange.contracts.spot.v1.Side.SIDE_BUY, 7, -2);
         when(spotTrades.findExistingSequences(SYMBOL_ID, List.of(SEQUENCE))).thenReturn(List.of());
 
         List<BalanceMutation> mutations = service.recordTrades(symbol,
@@ -106,12 +96,6 @@ class OrderEffectServiceTest {
         assertThat(saved.getBuyerFeeAssetId()).isEqualTo(BASE_ASSET_ID);
         assertThat(saved.getSellerFeeAssetId()).isEqualTo(QUOTE_ASSET_ID);
 
-        // The taker bought, so the SELLER rested and takes the maker rate -- which is -2 bps
-        // above, a rebate. The sign has to survive onto the row: nothing else on it carries
-        // the rate, so a magnitude alone makes a rebate and a charge indistinguishable, and
-        // every reader of spot_trades then reports a payment the user never made. This test
-        // already used a negative maker rate and only checked the asset ids, which is exactly
-        // how that went unnoticed.
         assertThat(saved.getBuyerFee()).as("taker pays").isPositive();
         assertThat(saved.getSellerFee()).as("maker is paid").isNegative();
 
@@ -124,7 +108,7 @@ class OrderEffectServiceTest {
                         QUANTITY, com.exchange.wallet.ledger.ReferenceType.TRADE, t,
                         "trade:" + t + ":buyer:credit"),
                 new BalanceMutation(BalanceMutation.Kind.DEBIT, BUYER_ID, BASE_ASSET_ID,
-                        70_000L, com.exchange.wallet.ledger.ReferenceType.TRADE, t, // 7bps of 1.0 BTC
+                        70_000L, com.exchange.wallet.ledger.ReferenceType.TRADE, t,
                         "trade:" + t + ":buyer:fee"),
                 new BalanceMutation(BalanceMutation.Kind.SETTLE_LOCKED, SELLER_ID, BASE_ASSET_ID,
                         QUANTITY, com.exchange.wallet.ledger.ReferenceType.TRADE, t,
@@ -133,20 +117,12 @@ class OrderEffectServiceTest {
                         PRICE, com.exchange.wallet.ledger.ReferenceType.TRADE, t,
                         "trade:" + t + ":seller:credit"),
                 new BalanceMutation(BalanceMutation.Kind.REBATE, SELLER_ID, QUOTE_ASSET_ID,
-                        1_265_000_000L, com.exchange.wallet.ledger.ReferenceType.TRADE, t, // 2bps rebate
+                        1_265_000_000L, com.exchange.wallet.ledger.ReferenceType.TRADE, t,
                         "trade:" + t + ":seller:fee"));
     }
 
     @Test
     void recordTrades_alreadyApplied_skipsTheOrderSideButStillReturnsTheMutations() {
-        // Regression test for a real bug: gating the returned mutations on this same
-        // check (as an earlier version of this method did) meant that if a batch
-        // aborted for a reason unrelated to this trade -- some OTHER balance group
-        // failing, after this trade's SpotTrade row already committed -- a redelivery
-        // would see it "already applied" and silently never re-emit these mutations at
-        // all, even though they were never actually applied to a balance. The insert
-        // stays gated (never re-attempted, that part was always correct); the
-        // mutations must not be.
         UUID buyerOrderId = UUID.randomUUID();
         UUID sellerOrderId = UUID.randomUUID();
         when(spotTrades.findExistingSequences(SYMBOL_ID, List.of(SEQUENCE)))
@@ -157,7 +133,7 @@ class OrderEffectServiceTest {
                         com.exchange.contracts.spot.v1.Side.SIDE_BUY, 7, 7),
                 SEQUENCE, Instant.now())));
 
-        assertThat(mutations).hasSize(6); // settle-lock + credit + fee, per side
+        assertThat(mutations).hasSize(6);
         verify(spotTrades, never()).save(any());
         verify(spotTrades).saveAll(List.of());
     }
@@ -167,8 +143,6 @@ class OrderEffectServiceTest {
         UUID buyerOrderId = UUID.randomUUID();
         UUID sellerOrderId = UUID.randomUUID();
         UUID tradeId = UUID.randomUUID();
-        // Taker sells: taker is the seller, maker is the buyer -- maker (buyer) status
-        // reported PARTIALLY_FILLED, taker (seller) status reported FILLED.
         TradeExecuted trade = TradeExecuted.newBuilder()
                 .setTradeId(bytes(tradeId))
                 .setTakerOrderId(bytes(sellerOrderId))
@@ -269,7 +243,7 @@ class OrderEffectServiceTest {
     void applyReject_forAPriceBasedBuy_unlocksNotionalInQuoteAndSetsRejected() {
         SpotOrder order = limitOrder(Side.BUY, QUANTITY);
         when(spotOrders.findById(order.getId())).thenReturn(Optional.of(order));
-        when(symbol.notionalOf(PRICE, QUANTITY)).thenReturn(PRICE); // 1.0 qty -- notional == price
+        when(symbol.notionalOf(PRICE, QUANTITY)).thenReturn(PRICE);
 
         List<BalanceMutation> mutations = service.applyReject(symbol, rejected(order.getId()));
 
@@ -285,7 +259,7 @@ class OrderEffectServiceTest {
     @Test
     void applyCancel_forASellOrderPartiallyFilled_unlocksOnlyTheRemainingBaseQuantity() {
         SpotOrder order = limitOrder(Side.SELL, QUANTITY);
-        order.applyFill(30_000_000L, 30_000_000L * (PRICE / QUANTITY)); // 0.3 of 1.0 filled
+        order.applyFill(30_000_000L, 30_000_000L * (PRICE / QUANTITY));
         when(spotOrders.findById(order.getId())).thenReturn(Optional.of(order));
 
         List<BalanceMutation> mutations = service.applyCancel(symbol, canceled(order.getId()));
@@ -294,13 +268,13 @@ class OrderEffectServiceTest {
         assertThat(mutations).hasSize(1);
         BalanceMutation unlock = mutations.get(0);
         assertThat(unlock.assetId()).isEqualTo(BASE_ASSET_ID);
-        assertThat(unlock.amount()).isEqualTo(70_000_000L); // 0.7 remaining
+        assertThat(unlock.amount()).isEqualTo(70_000_000L);
     }
 
     @Test
     void applyCancel_forAQuoteOrderQtyBuy_unlocksTheRemainingQuoteBudget() {
-        SpotOrder order = marketBuyByQuote(1_000_000_000L); // $10 budget
-        order.applyFill(1L, 400_000_000L); // $4 already spent
+        SpotOrder order = marketBuyByQuote(1_000_000_000L);
+        order.applyFill(1L, 400_000_000L);
         when(spotOrders.findById(order.getId())).thenReturn(Optional.of(order));
 
         List<BalanceMutation> mutations = service.applyCancel(symbol, canceled(order.getId()));
@@ -308,10 +282,8 @@ class OrderEffectServiceTest {
         assertThat(mutations).hasSize(1);
         BalanceMutation unlock = mutations.get(0);
         assertThat(unlock.assetId()).isEqualTo(QUOTE_ASSET_ID);
-        assertThat(unlock.amount()).isEqualTo(600_000_000L); // $6 remaining
+        assertThat(unlock.amount()).isEqualTo(600_000_000L);
     }
-
-    // ------------------------------------------------------------------ amend
 
     private static final UUID AMEND_COMMAND = UUID.randomUUID();
 
@@ -327,8 +299,6 @@ class OrderEffectServiceTest {
                         inv.getArgument(0, Long.class), inv.getArgument(1, Long.class)));
     }
 
-    /** 1 @ P held P. The API locked P more for 2 @ P; half of the order filled on the way, so
-     *  the engine's amend left 1.5 @ P: held 0.5P + P extra, needs 1.5P, nothing surplus. */
     @Test
     void applyAmend_afterAFillInFlight_releasesOnlyWhatTheNewTermsDoNotNeed() {
         realNotional();
@@ -418,29 +388,17 @@ class OrderEffectServiceTest {
                 side, OrderType.LIMIT, TimeInForce.GTC, PRICE, null, quantity, null, 7, 7, null, null);
     }
 
-    /**
-     * A redelivered trade is announced to nobody.
-     *
-     * <p>{@code recordTrades} re-derives every balance mutation on a redelivery -- that is what
-     * makes settlement idempotent -- but inserts no row. Announcing the re-derived trades
-     * rather than the inserted ones would tell a client a fill they already saw had happened
-     * again, and there is nothing downstream that could tell the difference.
-     *
-     * <p>Found by a negative control: breaking this passed every other test in the suite.
-     */
     @Test
     void recordTrades_announcesOnlyTheTradesActuallyInserted() {
         UUID tradeId = UUID.randomUUID();
         TradeExecuted trade = tradeExecuted(tradeId, UUID.randomUUID(), UUID.randomUUID(),
                 com.exchange.contracts.spot.v1.Side.SIDE_BUY, 7, -2);
-        // Already recorded: the guard that makes a redelivery a no-op for the trade table.
         when(spotTrades.findExistingSequences(SYMBOL_ID, List.of(SEQUENCE)))
                 .thenReturn(List.of(SEQUENCE));
 
         List<BalanceMutation> mutations = service.recordTrades(symbol,
                 List.of(new TradeToRecord(trade, SEQUENCE, Instant.now())));
 
-        // The mutations are still derived -- idempotency lives in BalanceService, not here.
         assertThat(mutations).isNotEmpty();
         ArgumentCaptor<List<SpotTrade>> announced = ArgumentCaptor.forClass(List.class);
         verify(fills).publishAfterCommit(anyString(), announced.capture());
@@ -448,14 +406,11 @@ class OrderEffectServiceTest {
                 .isEmpty();
     }
 
-    /** The same rebate, on the other side. Hard-coding which column may go negative is the
-     *  mistake spot_trades' fee constraint exists to prevent, and this is the test that would catch it. */
     @Test
     void recordTrades_storesTheRebateOnWhicheverSideRested() {
         UUID buyerOrderId = UUID.randomUUID();
         UUID sellerOrderId = UUID.randomUUID();
         UUID tradeId = UUID.randomUUID();
-        // Taker SELLS, so the BUYER rested and takes the maker rebate.
         TradeExecuted trade = tradeExecuted(tradeId, buyerOrderId, sellerOrderId,
                 com.exchange.contracts.spot.v1.Side.SIDE_SELL, 7, -2);
         when(spotTrades.findExistingSequences(SYMBOL_ID, List.of(SEQUENCE))).thenReturn(List.of());
@@ -474,7 +429,6 @@ class OrderEffectServiceTest {
                 TimeInForce.IOC, null, null, 0L, quoteOrderQty, 7, 7, null, null);
     }
 
-    /** A buyer who bid PRICE + 10% and was filled at PRICE locked 10% more than it paid. */
     @Test
     void recordTrades_releasesABuyingTakersPriceImprovementOnEveryFill() {
         realNotional();
@@ -497,8 +451,6 @@ class OrderEffectServiceTest {
         assertThat(unlocks.get(0).idempotencyKey()).contains("improvement");
     }
 
-    /** A selling taker locks base and delivers exactly that; a buying maker fills at its own
-     *  price; a market taker has no limit. None of them has anything to release. */
     @Test
     void recordTrades_releasesNothingWhenThereIsNoImprovement() {
         realNotional();
@@ -530,7 +482,7 @@ class OrderEffectServiceTest {
                 .setTakerSide(takerSide)
                 .setPrice(PRICE)
                 .setQuantity(QUANTITY)
-                .setQuoteQuantity(PRICE) // QUANTITY == 1.0, so quoteQuantity == price exactly
+                .setQuoteQuantity(PRICE)
                 .setTakerFeeBps(takerFeeBps)
                 .setMakerFeeBps(makerFeeBps)
                 .setTakerStatus(com.exchange.contracts.spot.v1.OrderStatus.ORDER_STATUS_FILLED)

@@ -12,11 +12,6 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Revoking and listing keys, apart from minting them. {@link ApiKeyService} needs the MFA
- * service and the key-encryption secret to create a key; an app that only ever revokes one
- * (admin-bff) should not have to carry either, so this is the half it can depend on.
- */
 @Service
 public class ApiKeyRevocationService {
 
@@ -32,12 +27,6 @@ public class ApiKeyRevocationService {
         return userIds.isEmpty() ? List.of() : apiKeys.findByUserIdInOrderByCreatedAtDesc(userIds);
     }
 
-    /**
-     * Revoking is a flag, not a delete: the row stays for the audit trail. Takes effect within a
-     * minute on the API, including on connections already open (api-signing-and-limits.md).
-     *
-     * @throws ApiKeyNotFoundException no such key, or not this user's
-     */
     @Transactional
     public void revoke(Long userId, UUID keyId, ApiKeyRevokedReason reason, String ipAddress) {
         UserApiKey key = apiKeys.findById(keyId)

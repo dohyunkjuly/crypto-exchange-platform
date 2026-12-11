@@ -28,15 +28,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * Two-phase login over real HTTP: enrol a factor, then prove that a password alone stops
- * being enough.
- *
- * <p>The assertion that matters most is the negative one -- that the first call returns
- * <b>no session cookie</b> when 2FA is on. Until this existed, {@code mfa_enabled} was a
- * flag the trading gate read while the second factor was never actually demanded, so a
- * stolen password still opened everything.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -101,7 +92,6 @@ class MfaLoginIT {
 
         assertThat(body(response).get("mfaRequired")).isEqualTo(true);
         assertThat(body(response).get("challengeToken")).isNotNull();
-        // The whole point: nothing is authenticated yet.
         assertThat(sessionCookie(response)).isNull();
         assertThat(body(response)).doesNotContainKey("user");
     }
@@ -119,7 +109,6 @@ class MfaLoginIT {
 
         assertThat(completed.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(sessionCookie(completed)).isNotNull();
-        // And that session actually works.
         assertThat(get("/bff/auth/me", sessionCookie(completed)).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
     }
@@ -139,7 +128,6 @@ class MfaLoginIT {
         assertThat(sessionCookie(response)).isNull();
     }
 
-    /** A challenge that minted a session must not mint a second one. */
     @Test
     @DisplayName("a challenge is single-use")
     void challengeCannotBeReplayed() {
@@ -169,8 +157,6 @@ class MfaLoginIT {
         assertThat(response.getBody().get("code")).isEqualTo(2013);
     }
 
-    /** A recovery code has to work at the login prompt, or it rescues nobody: the whole
-     *  scenario is a user who cannot produce a TOTP code. */
     @Test
     @DisplayName("a recovery code completes the login too")
     void recoveryCodeCompletesTheLogin() {
@@ -187,13 +173,6 @@ class MfaLoginIT {
         assertThat(sessionCookie(completed)).isNotNull();
     }
 
-    /**
-     * Recovery codes are a supply that only runs down: issued once at enrolment, spent one
-     * at a time. A user who burns the last one and then loses their authenticator has no
-     * way back in -- disabling 2FA demands the factor they no longer have. Regeneration is
-     * the only self-service exit, so it has to genuinely <b>replace</b> the set, not add to
-     * it, and the new codes have to work at the login prompt where they are needed.
-     */
     @Test
     @DisplayName("regenerating retires every old code and the new ones rescue the account")
     @SuppressWarnings("unchecked")
@@ -212,21 +191,16 @@ class MfaLoginIT {
         assertThat(body(get("/bff/mfa", session)).get("recoveryCodesRemaining"))
                 .isEqualTo(10);
 
-        // Replaced, not added to: an old code still opening the account would mean
-        // regeneration doubles the number of credentials instead of rotating them.
         ResponseEntity<Map> withRetired = completeLogin(email, retired);
         assertThat(withRetired.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(withRetired.getBody().get("code")).isEqualTo(2009);
         assertThat(sessionCookie(withRetired)).isNull();
 
-        // And the other half: a new code has to actually get the user in.
         ResponseEntity<Map> withFresh = completeLogin(email, fresh.get(0));
         assertThat(withFresh.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(sessionCookie(withFresh)).isNotNull();
     }
 
-    /** A stolen session must not be able to rotate the codes out from under their owner --
-     *  that would lock the real user out while leaving the thief a full fresh sheet. */
     @Test
     @DisplayName("regenerating with a wrong code changes nothing")
     void regenerationRequiresPassingTheFactor() {
@@ -239,15 +213,11 @@ class MfaLoginIT {
 
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(refused.getBody().get("code")).isEqualTo(2009);
-        // The codes the user already holds must survive a failed attempt, or a mistyped
-        // digit becomes the lockout this whole operation exists to prevent.
         ResponseEntity<Map> stillWorks =
                 completeLogin(email, enrolment.recoveryCodes().get(0));
         assertThat(stillWorks.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(sessionCookie(stillWorks)).isNotNull();
     }
-
-    // ------------------------------------------------------------------ helpers
 
     private String register() {
         String email = "mfa-it-" + UUID.randomUUID() + "@example.com";
@@ -262,13 +232,9 @@ class MfaLoginIT {
         return postJson("/bff/auth/login", Map.of("email", email, "password", PASSWORD), null);
     }
 
-    /** The secret an enrolment produced, plus the recovery codes it issued -- both shown
-     *  exactly once, so the helper has to hand back both from the single confirm. */
     private record Enrolment(String secret, List<String> recoveryCodes) {
     }
 
-    /** Runs the real two-call enrolment, so a broken enrolment fails these tests rather
-     *  than being papered over by writing a verified row directly. */
     @SuppressWarnings("unchecked")
     private Enrolment enrolTotp(String session) {
         ResponseEntity<Map> started = postJson("/bff/mfa/totp", Map.of(), session);
@@ -283,20 +249,10 @@ class MfaLoginIT {
                 (List<String>) body(confirmed).get("recoveryCodes"));
     }
 
-    /**
-     * The code an authenticator would be showing 30 seconds from now.
-     *
-     * <p>Not the current one: confirming the enrolment just spent this step, and a spent
-     * step is refused as a replay -- which is the guard working, not a bug. The next code
-     * is still inside the drift window, so this is what a real user typing the number
-     * their phone has rolled to would send.
-     */
     private String nextCode(String secret) {
         return Totp.codeAt(secret, Instant.now().plusSeconds(30));
     }
 
-    /** A fresh challenge answered with the given code -- each call logs in from scratch,
-     *  since a challenge is single-use. */
     private ResponseEntity<Map> completeLogin(String email, String code) {
         String challenge = (String) body(login(email)).get("challengeToken");
         return postJson("/bff/auth/login/mfa",
@@ -322,8 +278,6 @@ class MfaLoginIT {
         return headers;
     }
 
-    /** The Set-Cookie a response carries, or null when it sets none -- which is itself
-     *  the assertion in half these tests. */
     private String sessionCookie(ResponseEntity<Map> response) {
         List<String> cookies = response.getHeaders().get(HttpHeaders.SET_COOKIE);
         if (cookies == null) {

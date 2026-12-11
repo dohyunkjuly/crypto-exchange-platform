@@ -56,17 +56,6 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-/**
- * The private order stream, from a real browser-shaped client against a real broker.
- *
- * <p>One test here matters more than the rest: <b>a connection must never receive another
- * user's events</b>. Every instance of this app reads every order on the topic, so the only
- * thing standing between one user and another's order flow is the routing in
- * {@code UserWsHandler}. That is a breach rather than a glitch, and it would look like
- * nothing at all from the inside -- frames arriving, correctly formed, to the wrong person.
- *
- * <p>Skipped, not failed, when the infrastructure is not running.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"API_KEY_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "MFA_ENCRYPTION_KEY=Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
@@ -121,8 +110,6 @@ class UserWsIT {
             }
         }
         sessions.clear();
-        // Through SeededDataCleaner rather than by hand: a user has rows in half a dozen
-        // tables, several with real foreign keys, and it already knows the order.
         for (Long id : createdUserIds) {
             jdbc.update("DELETE FROM copy_leaders WHERE user_id = ?", id);
         }
@@ -130,10 +117,6 @@ class UserWsIT {
         createdUserIds.clear();
     }
 
-    /**
-     * The security assertion. Two users, one order: the other must see nothing at all, not
-     * a redacted frame.
-     */
     @Test
     @DisplayName("a user is never sent another user's order updates")
     void oneUsersOrdersNeverReachAnother() throws Exception {
@@ -147,9 +130,7 @@ class UserWsIT {
 
         publish(accepted(mine.userId(), 1));
 
-        // Mine arrives...
         assertThat(awaitFrame(myFrames).get("data").get("status").asText()).isEqualTo("NEW");
-        // ...and theirs stays empty, given time to be wrong in.
         Thread.sleep(1_500);
         assertThat(theirFrames).isEmpty();
     }
@@ -169,7 +150,6 @@ class UserWsIT {
         assertThat(data.get("orderId").asText()).isEqualTo(orderId.toString());
         assertThat(data.get("symbol").asText()).isEqualTo(SYMBOL);
         assertThat(data.get("status").asText()).isEqualTo("NEW");
-        // The whole row rides along, so an open-orders list adds it without a request.
         JsonNode order = data.get("order");
         assertThat(order.get("orderId").asText()).isEqualTo(orderId.toString());
         assertThat(order.get("orderType").asText()).isEqualTo("LIMIT");
@@ -178,7 +158,6 @@ class UserWsIT {
         assertThat(order.get("filledQuantity").asText()).isEqualTo("0");
     }
 
-    /** The mobile app: no cookie and no Origin, the session as a bearer on the upgrade. */
     @Test
     @DisplayName("the app's bearer token opens the private socket")
     void aBearerOpensTheSocket() throws Exception {
@@ -220,7 +199,6 @@ class UserWsIT {
                 .setPendingTrigger(true)).build());
 
         JsonNode data = awaitFrame(frames).get("data");
-        // Not NEW: it is not on the book, and an open-orders row must say so.
         assertThat(data.get("status").asText()).isEqualTo("PENDING_TRIGGER");
         assertThat(data.get("order").get("stopPrice").asText()).isEqualTo("95");
         assertThat(data.get("order").get("triggerDirection").asText()).isEqualTo("FALL");
@@ -248,10 +226,6 @@ class UserWsIT {
         assertThat(data.get("order") == null || data.get("order").isNull()).isTrue();
     }
 
-    /**
-     * Both sides of a fill get a frame, and each describes only their own order. The
-     * counterparty's id, status and fee rate are all on the same wire message.
-     */
     @Test
     @DisplayName("both sides of a fill are told about their own order and nothing else")
     void aFillReachesBothSidesWithOnlyTheirOwnOrder() throws Exception {
@@ -276,19 +250,11 @@ class UserWsIT {
         assertThat(mineAsMaker.get("orderId").asText()).isEqualTo(makerOrder.toString());
         assertThat(mineAsMaker.get("status").asText()).isEqualTo("PARTIALLY_FILLED");
 
-        // Neither frame mentions the other's order.
         assertThat(mineAsTaker.toString()).doesNotContain(makerOrder.toString());
         assertThat(mineAsMaker.toString()).doesNotContain(takerOrder.toString());
-        // Nor any fee rate: this stream carries order state, not money.
         assertThat(mineAsTaker.toString()).doesNotContain("FeeBps").doesNotContain("fee");
     }
 
-    /**
-     * A balance change published by settlement reaches its owner, named and versioned.
-     *
-     * <p>Published directly here rather than by settling a real trade: that path is proved end to
-     * end by {@code WhaleSettlementIT}, and what is under test on this side is the socket.
-     */
     @Test
     @DisplayName("a balance change reaches its owner with the asset named and the version intact")
     void abalanceChangeReachesItsOwner() throws Exception {
@@ -309,12 +275,9 @@ class UserWsIT {
         assertThat(data.get("asset").asText()).isEqualTo("USDT");
         assertThat(data.get("free").asText()).isEqualTo("900");
         assertThat(data.get("version").asLong()).isEqualTo(6L);
-        // Money as strings, the rule every view here follows.
         assertThat(data.get("free").isTextual()).isTrue();
     }
 
-    /** The security assertion for this topic: a settlement is one account's money, and nobody
-     *  else's socket may see it. */
     @Test
     @DisplayName("a user is never sent another user's balance or fill")
     void oneUsersSettlementsNeverReachAnother() throws Exception {
@@ -334,11 +297,10 @@ class UserWsIT {
                 .build());
 
         assertThat(awaitFrame(myFrames, "balanceChanged")).isNotNull();
-        Thread.sleep(1_500); // time for a leak to show up
+        Thread.sleep(1_500);
         assertThat(theirFrames).isEmpty();
     }
 
-    /** A settled fill, with the fee it actually cost -- negative when the user was the maker. */
     @Test
     void asettledFillReachesItsOwnerWithTheFeeItCost() throws Exception {
         Session mine = signIn();
@@ -365,21 +327,16 @@ class UserWsIT {
         assertThat(data.get("isMaker").asBoolean()).isTrue();
         assertThat(data.get("fee").asText()).startsWith("-");
         assertThat(data.get("feeAsset").asText()).isEqualTo("USDT");
-        // No counterparty anywhere: FillSettled has no field for one.
         assertThat(data.has("makerUserId")).isFalse();
         assertThat(data.has("takerUserId")).isFalse();
     }
 
-    /** The handshake is the only point in a socket's life where an HTTP request exists, so
-     *  it is the only place the session can be checked at all. */
     @Test
     void anUnauthenticatedHandshakeIsRefused() {
         assertThatThrownBy(() -> open(new WebSocketHttpHeaders(), new LinkedBlockingQueue<>(), ""))
                 .hasMessageContaining("401");
     }
 
-    /** A lead account never logs in: its owner watches it from their own session, on a socket
-     *  that names it. The routing is by account, so the two must never cross. */
     @Test
     @DisplayName("a socket that names the lead account carries that account's orders and not the customer's own; "
             + "a customer with no lead account is refused one")
@@ -411,9 +368,6 @@ class UserWsIT {
         assertThatThrownBy(() -> connect(stranger, "?account=" + lead)).hasMessageContaining("403");
     }
 
-
-    /** USDT's id, so the frame can be asserted against a real asset name rather than a fixture
-     *  -- the cache this exercises is populated from wallet_assets. */
     private long usdtAssetId() {
         return assets.findBySymbol("USDT").orElseThrow().getId();
     }
@@ -424,9 +378,6 @@ class UserWsIT {
                 .get(10, TimeUnit.SECONDS);
     }
 
-    /** The settlements listener is a second container with its own group; `latest` means a
-     *  message published before IT has partitions is never seen, however long the events
-     *  listener has been ready. */
     private void awaitSettlementAssignment() throws Exception {
         Instant deadline = Instant.now().plus(TIMEOUT);
         while (Instant.now().isBefore(deadline)) {
@@ -445,8 +396,6 @@ class UserWsIT {
         throw new AssertionError("the settlements listener never took a partition");
     }
 
-    /** Keeps frames of other types rather than discarding them -- the isolation assertions read
-     *  everything that arrived, and a leak thrown away here would pass for the wrong reason. */
     private JsonNode awaitFrame(BlockingQueue<String> received, String type) throws Exception {
         Instant deadline = Instant.now().plus(TIMEOUT);
         while (Instant.now().isBefore(deadline)) {
@@ -462,9 +411,6 @@ class UserWsIT {
         throw new AssertionError("no " + type + " frame arrived within " + TIMEOUT);
     }
 
-    // ------------------------------------------------------------------ helpers
-
-    /** @param token the raw session token, as the app would hold it */
     private record Session(HttpHeaders headers, long userId, String token) {
     }
 
@@ -496,7 +442,6 @@ class UserWsIT {
         return connect(session, "");
     }
 
-    /** @param query "" for the customer's own socket, or the account it names */
     private BlockingQueue<String> connect(Session session, String query) throws Exception {
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
         WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
@@ -518,7 +463,6 @@ class UserWsIT {
                 .get(10, TimeUnit.SECONDS);
     }
 
-    /** The server's own view, rather than trusting that the upgrade finished. */
     private void awaitConnected(long userId) throws Exception {
         Instant deadline = Instant.now().plus(TIMEOUT);
         while (Instant.now().isBefore(deadline)) {
@@ -530,8 +474,6 @@ class UserWsIT {
         throw new AssertionError("server never registered a connection for user " + userId);
     }
 
-    /** {@code latest} is resolved at assignment, so an event published before the consumer
-     *  owns its partitions is never seen -- the same wait MarketWsIT needs. */
     private void awaitPartitionAssignment() throws Exception {
         Instant deadline = Instant.now().plus(TIMEOUT);
         while (Instant.now().isBefore(deadline)) {

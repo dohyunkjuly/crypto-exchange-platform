@@ -11,7 +11,6 @@ describe("estimateTotal", () => {
       [bal("BTC", "0.5"), bal("USDT", "100"), bal("ETH", "2")],
       [tick("BTCUSDT", "60000"), tick("ETHUSDT", "3000.5")],
     );
-    // 0.5*60000 + 100 + 2*3000.5 -- exact, no float drift
     expect(total).toBe("36101.0");
     expect(skipped).toEqual([]);
   });

@@ -13,11 +13,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-/**
- * The order budget: how many orders one key may place per ten seconds and per day. Runs after
- * authentication, because it counts per key and a key is only known to be real then. Only routes
- * marked {@link CountsAsOrder} spend it; cancels never do. Both counts go out on the response.
- */
 @Component
 public class OrderRateInterceptor implements HandlerInterceptor {
 

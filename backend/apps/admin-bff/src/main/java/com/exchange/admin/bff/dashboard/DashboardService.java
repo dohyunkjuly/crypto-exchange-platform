@@ -25,24 +25,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
-/**
- * The console's home: what today looks like so far, against yesterday.
- *
- * <p><b>Yesterday means yesterday up to this time of day</b>, not all of it. Against a whole day,
- * every morning would read as a collapse and every evening as a record, and the number would say
- * more about the clock than about the exchange.
- *
- * <p>Each figure comes from where it is kept: signups from the user rows, trades and volume from
- * the trades, fees from the ledger through the treasury service -- so the dashboard and the
- * treasury screen can never disagree about what was earned. Days are UTC, as the ledger is.
- * Any admin may read it.
- */
 @Service
 public class DashboardService {
 
-    /** The quote every market here is priced in (the seed builds them as base + USDT). Volume is
-     *  summed across markets only in this asset; a market quoted in anything else is listed with
-     *  its own quote and left out of the total, never converted into it. */
     private static final String QUOTE = "USDT";
 
     private final UserRepository users;
@@ -90,7 +75,6 @@ public class DashboardService {
                 volumeToday += t[0];
                 volumeYesterday += y[0];
             }
-            // A market that has not traded in either window adds a row of zeros and nothing else.
             if (t[1] > 0 || y[1] > 0) {
                 pairs.add(new Pair(market.getSymbol(), quoteSymbol, Money.toDecimal(t[0]), Money.toDecimal(y[0]), t[1]));
             }
@@ -105,13 +89,11 @@ public class DashboardService {
                 pairs);
     }
 
-    /** {sum of quote quantity, trade count} for one market over [from, to). */
     private long[] volume(Long symbolId, Instant from, Instant to) {
         Object[] row = trades.volumeBetween(symbolId, from, to).get(0);
         return new long[] {((Number) row[0]).longValue(), ((Number) row[1]).longValue()};
     }
 
-    /** What customers paid in USDT fees, net of rebates, as the treasury screen counts it. */
     private String usdtFees(Instant from, Instant to) {
         Long usdt = assets.getBySymbol(QUOTE).getId();
         return treasury.feeFlowSince(from, to).stream()

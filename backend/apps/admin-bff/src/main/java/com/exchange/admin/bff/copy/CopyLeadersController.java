@@ -22,11 +22,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Copy trading's leaders, for staff: who leads, and stopping or restarting them. Each decision
- * changes who trades for others, so it is an OPERATOR's with a fresh code. The
- * work is {@link CopyLeadersService}'s.
- */
 @RestController
 @RequestMapping("/admin/copy/leaders")
 public class CopyLeadersController {
@@ -37,7 +32,6 @@ public class CopyLeadersController {
         this.service = service;
     }
 
-    /** @param status one state, or everyone when absent */
     @GetMapping
     public Page_ list(@RequestParam(required = false) LeaderStatus status,
                       @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size) {

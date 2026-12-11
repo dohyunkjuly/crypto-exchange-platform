@@ -1,7 +1,3 @@
-/**
- * Two whole days in the admin's time zone, the last one included. Empty ends are open. One unit,
- * so on a phone the pair wraps together and shares the row.
- */
 export function DateRange({ from, to, onChange }: {
   from: string; to: string; onChange: (next: { from?: string; to?: string }) => void;
 }) {

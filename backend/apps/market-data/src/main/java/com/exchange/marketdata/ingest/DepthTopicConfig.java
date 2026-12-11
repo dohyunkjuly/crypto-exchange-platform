@@ -9,13 +9,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
 
-/**
- * Declares {@code exchange.spot.depth.v1} rather than letting the broker auto-create it with
- * whatever partition count it defaults to -- the reasoning in web-bff's
- * {@code SettlementTopicConfig}. This app is the only publisher, so the one declaration lives
- * here. Retention is short for the reason settlements' is: nobody replays it, a consumer starts
- * at {@code latest} and resyncs from the stored book.
- */
 @Configuration
 public class DepthTopicConfig {
 

@@ -16,10 +16,6 @@ import { currentNextPath } from "./nextPath";
 import { MfaStep } from "./MfaStep";
 import { GoogleSignInButton } from "./GoogleSignInButton";
 
-/**
- * Password, then a code if the account has a second factor. One component for both phases:
- * the challenge token lives only in this state, and a route change would lose it.
- */
 export function LoginForm() {
   const t = useT();
   const locale = useLocale();
@@ -27,13 +23,11 @@ export function LoginForm() {
   const queryClient = useQueryClient();
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
 
-  /** Every way in ends here: the cookie is set, so the cached session is now wrong. */
   const signedIn = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: SESSION_KEY });
     router.replace(localePath(locale, currentNextPath()));
   }, [queryClient, router, locale]);
 
-  // Password and Google produce the same outcome shape, so one handler serves both.
   const onOutcome = useCallback(
     (outcome: LoginOutcome) =>
       outcome.mfaRequired ? setChallengeToken(outcome.challengeToken) : signedIn(),
