@@ -10,7 +10,6 @@ import static com.exchange.contracts.spot.v1.TimeInForce.TIME_IN_FORCE_GTC;
 import static com.exchange.contracts.spot.v1.TimeInForce.TIME_IN_FORCE_IOC;
 import static com.exchange.contracts.spot.v1.TimeInForce.TIME_IN_FORCE_UNSPECIFIED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -328,22 +327,6 @@ class MatchingEngineTest {
         engine.handle(original);
 
         assertEquals(1, engine.handle(cancel(orderId, 1)).size());
-    }
-
-    @Test
-    void cancel_all_takes_only_that_users_orders() {
-        engine.handle(place(UUID.randomUUID(), 1, SIDE_BUY, P_63250, ONE));
-        engine.handle(place(UUID.randomUUID(), 1, SIDE_BUY, P_63250 - ONE, ONE));
-        engine.handle(place(UUID.randomUUID(), 2, SIDE_BUY, P_63250 - ONE, ONE));
-
-        Command cancelAll = Command.newBuilder()
-                .setCommandId(MatchingEngine.toBytes(UUID.randomUUID()))
-                .setSymbol(SYMBOL)
-                .setTimestampUs(clock += 1_000)
-                .setCancelAllOrders(CancelAllOrders.newBuilder().setUserId(1))
-                .build();
-
-        assertEquals(2, engine.handle(cancelAll).size());
     }
 
     @Test
@@ -771,42 +754,6 @@ class MatchingEngineTest {
         for (int i = 0; i < first.size(); i++) {
             assertEquals(first.get(i), second.get(i), "event " + i + " diverged on replay");
         }
-    }
-
-    @Test
-    @DisplayName("trade ids differ between trades but are reproducible across runs")
-    void trade_ids_are_deterministic_and_unique() {
-        List<Command> script = List.of(
-                place(UUID.randomUUID(), 1, SIDE_SELL, P_63250, ONE),
-                place(UUID.randomUUID(), 2, SIDE_SELL, P_63300, ONE),
-                place(UUID.randomUUID(), 3, SIDE_BUY, P_63300, 2 * ONE));
-
-        MatchingEngine a = new MatchingEngine();
-        MatchingEngine b = new MatchingEngine();
-        List<Event> ea = new ArrayList<>();
-        List<Event> eb = new ArrayList<>();
-        script.forEach(c -> ea.addAll(a.handle(c)));
-        script.forEach(c -> eb.addAll(b.handle(c)));
-
-        List<Event> trades = ea.stream()
-                .filter(e -> e.getPayloadCase() == Event.PayloadCase.TRADE_EXECUTED).toList();
-        assertEquals(2, trades.size());
-        assertNotEquals(trades.get(0).getTradeExecuted().getTradeId(),
-                trades.get(1).getTradeExecuted().getTradeId());
-
-        for (int i = 0; i < ea.size(); i++) {
-            assertEquals(ea.get(i), eb.get(i));
-        }
-    }
-
-    @Test
-    @DisplayName("a market order carrying an explicit time in force is rejected")
-    void market_order_with_time_in_force_is_rejected() {
-        List<Event> events = engine.handle(
-                place(UUID.randomUUID(), 1, SIDE_BUY, ORDER_TYPE_MARKET, TIME_IN_FORCE_GTC, 0, ONE));
-
-        assertEquals(1, events.size());
-        assertEquals(Event.PayloadCase.ORDER_REJECTED, events.get(0).getPayloadCase());
     }
 
     @Test

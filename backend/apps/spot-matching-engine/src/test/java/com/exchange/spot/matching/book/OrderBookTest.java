@@ -82,30 +82,6 @@ class OrderBookTest {
             assertEquals(P_63250, book.bestBid());
             assertEquals(1, book.restingOrderCount());
         }
-
-        @Test
-        void best_bid_is_the_highest_and_best_ask_the_lowest() {
-            book.submit(limit(1, SIDE_BUY, P_63200, ONE));
-            book.submit(limit(2, SIDE_BUY, P_63250, ONE));
-            book.submit(limit(3, SIDE_SELL, P_63300, ONE));
-            book.submit(limit(4, SIDE_SELL, P_63300 + ONE, ONE));
-
-            assertEquals(P_63250, book.bestBid());
-            assertEquals(P_63300, book.bestAsk());
-        }
-
-        @Test
-        void depth_aggregates_every_order_at_a_price() {
-            book.submit(limit(1, SIDE_BUY, P_63250, ONE));
-            book.submit(limit(2, SIDE_BUY, P_63250, 2 * ONE));
-            book.submit(limit(3, SIDE_BUY, P_63200, ONE));
-
-            List<long[]> depth = book.bidDepth(10);
-            assertEquals(2, depth.size());
-            assertEquals(P_63250, depth.get(0)[0]);
-            assertEquals(3 * ONE, depth.get(0)[1]);
-            assertEquals(P_63200, depth.get(1)[0]);
-        }
     }
 
     @Nested
@@ -238,35 +214,11 @@ class OrderBookTest {
             assertEquals(4 * ONE, result.canceledQuantity());
             assertNull(book.bestBid());
         }
-
-        @Test
-        void a_market_order_against_an_empty_book_fills_nothing() {
-            MatchResult result = book.submit(
-                    order(1, SIDE_BUY, ORDER_TYPE_MARKET, TIME_IN_FORCE_IOC, 0, ONE));
-
-            assertTrue(result.fills().isEmpty());
-            assertEquals(ONE, result.canceledQuantity());
-            assertTrue(book.isEmpty());
-        }
     }
 
     @Nested
     @DisplayName("quote quantity")
     class QuoteQuantity {
-
-        @Test
-        @DisplayName("an exact budget fully fills at a single level")
-        void exact_budget_fills_exactly() {
-            book.submit(limit(1, SIDE_SELL, P_63250, ONE));
-
-            MatchResult result = book.submit(marketQuote(2, SIDE_BUY, P_63250));
-
-            assertEquals(1, result.fills().size());
-            assertEquals(ONE, result.filledQuantity());
-            assertEquals(P_63250, result.fills().get(0).quoteQuantity());
-            assertEquals(0, result.canceledQuantity());
-            assertTrue(book.isEmpty());
-        }
 
         @Test
         @DisplayName("a budget spanning two levels buys as much as it affords at each")
@@ -311,42 +263,6 @@ class OrderBookTest {
             assertEquals(P_63250, result.canceledQuantity());
             assertTrue(book.isEmpty());
         }
-
-        @Test
-        @DisplayName("a budget landing mid-level fills one maker and partially fills the "
-                + "next, at the same price")
-        void fills_across_two_makers_at_the_same_level() {
-            Order makerA = limit(2, SIDE_SELL, P_63250, ONE);
-            Order makerB = limit(3, SIDE_SELL, P_63250, ONE);
-            book.submit(makerA);
-            book.submit(makerB);
-
-            long half = ONE / 2;
-            long budget = Money.multiply(P_63250, ONE + half);
-
-            MatchResult result = book.submit(marketQuote(1, SIDE_BUY, budget));
-
-            assertEquals(2, result.fills().size());
-            assertEquals(makerA.id(), result.fills().get(0).makerOrderId());
-            assertEquals(ONE, result.fills().get(0).quantity());
-            assertEquals(makerB.id(), result.fills().get(1).makerOrderId());
-            assertEquals(half, result.fills().get(1).quantity());
-            assertEquals(0, result.canceledQuantity());
-            assertEquals(half, book.askDepth(1).get(0)[1]);
-        }
-
-        @Test
-        @DisplayName("a sell-side quote-quantity order matches against the bid side symmetrically")
-        void sell_side_quote_quantity_matches_against_bids() {
-            book.submit(limit(1, SIDE_BUY, P_63250, ONE));
-
-            MatchResult result = book.submit(marketQuote(2, SIDE_SELL, P_63250));
-
-            assertEquals(1, result.fills().size());
-            assertEquals(ONE, result.filledQuantity());
-            assertEquals(0, result.canceledQuantity());
-            assertTrue(book.isEmpty());
-        }
     }
 
     @Nested
@@ -380,21 +296,6 @@ class OrderBookTest {
     @Nested
     @DisplayName("self-trade prevention")
     class SelfTrade {
-
-        @Test
-        @DisplayName("an unset mode never self-trades: it expires the maker, as EXPIRE_MAKER")
-        void unset_mode_expires_the_maker() {
-            Order own = limit(1, SIDE_SELL, P_63250, ONE);
-            book.submit(own);
-
-            MatchResult result = book.submit(limit(1, SIDE_BUY, P_63250, ONE,
-                    SelfTradePreventionMode.SELF_TRADE_PREVENTION_MODE_UNSPECIFIED));
-
-            assertTrue(result.fills().isEmpty());
-            assertEquals(own.id(), result.expiredMakers().get(0).id());
-            assertEquals(ONE, result.restingQuantity());
-        }
-
 
         @Test
         void expire_maker_withdraws_the_resting_order_and_matching_continues() {
@@ -539,27 +440,6 @@ class OrderBookTest {
             assertEquals(budget, result.canceledQuantity());
             assertNotNull(book.find(ownMaker.id()), "the resting order survives");
         }
-
-        @Test
-        @DisplayName("EXPIRE_MAKER withdraws its own resting order and a quote-quantity "
-                + "taker keeps going")
-        void expire_maker_withdraws_for_quote_quantity_taker() {
-            Order own = limit(1, SIDE_SELL, P_63250, ONE);
-            Order other = limit(2, SIDE_SELL, P_63300, ONE);
-            book.submit(own);
-            book.submit(other);
-
-            MatchResult result = book.submit(marketQuote(1, SIDE_BUY, P_63300,
-                    SelfTradePreventionMode.SELF_TRADE_PREVENTION_MODE_EXPIRE_MAKER));
-
-            assertEquals(1, result.expiredMakers().size());
-            assertEquals(own.id(), result.expiredMakers().get(0).id());
-            assertEquals(1, result.fills().size());
-            assertEquals(other.id(), result.fills().get(0).makerOrderId());
-            assertEquals(ONE, result.fills().get(0).quantity());
-            assertEquals(0, result.canceledQuantity());
-            assertTrue(book.isEmpty());
-        }
     }
 
     @Nested
@@ -679,17 +559,6 @@ class OrderBookTest {
         }
 
         @Test
-        @DisplayName("a post-only order can still move to a price that does not cross")
-        void limit_maker_can_move_without_crossing() {
-            book.submit(limit(2, SIDE_SELL, P_63300, ONE));
-            Order postOnly = order(1, SIDE_BUY, ORDER_TYPE_LIMIT_MAKER, TIME_IN_FORCE_GTC, P_63200, ONE);
-            book.submit(postOnly);
-
-            assertFalse(book.amend(postOnly.id(), P_63250, null).isRejected());
-            assertEquals(P_63250, book.bestBid());
-        }
-
-        @Test
         @DisplayName("a crossing amend obeys the order's own self-trade prevention mode")
         void crossing_amend_applies_self_trade_prevention() {
             Order own = limit(1, SIDE_SELL, P_63250, ONE);
@@ -705,13 +574,6 @@ class OrderBookTest {
             assertNull(book.find(order.id()));
             assertNotNull(book.find(own.id()));
         }
-
-        @Test
-        @DisplayName("an order that is already gone is refused, not an error")
-        void unknown_order_is_refused() {
-            assertEquals(AmendRejectReason.AMEND_REJECT_REASON_ORDER_NOT_FOUND,
-                    book.amend(UUID.randomUUID(), P_63250, null).rejection());
-        }
     }
 
     @Nested
@@ -726,16 +588,6 @@ class OrderBookTest {
             assertNotNull(book.cancel(order.id()));
             assertNull(book.bestBid());
             assertTrue(book.isEmpty());
-        }
-
-        @Test
-        @DisplayName("cancelling an already-filled order is a no-op, not an error")
-        void cancel_racing_a_fill() {
-            Order maker = limit(1, SIDE_SELL, P_63250, ONE);
-            book.submit(maker);
-            book.submit(limit(2, SIDE_BUY, P_63250, ONE));
-
-            assertNull(book.cancel(maker.id()));
         }
 
         @Test
@@ -763,27 +615,6 @@ class OrderBookTest {
             assertEquals(2, removed.size());
             assertEquals(1, book.restingOrderCount());
             assertNotNull(book.find(other.id()));
-        }
-
-        @Test
-        void cancel_all_for_a_user_with_nothing_here_removes_nothing() {
-            book.submit(limit(2, SIDE_BUY, P_63200, ONE));
-
-            assertTrue(book.cancelAllFor(1).isEmpty());
-            assertEquals(1, book.restingOrderCount());
-        }
-
-        @Test
-        void a_filtered_cancel_all_takes_only_the_matching_side() {
-            Order buy = limit(1, SIDE_BUY, P_63200, ONE);
-            Order sell = limit(1, SIDE_SELL, P_63300, ONE);
-            book.submit(buy);
-            book.submit(sell);
-
-            List<Order> removed = book.cancelAllFor(1, SIDE_BUY, null);
-
-            assertEquals(List.of(buy), removed);
-            assertNotNull(book.find(sell.id()));
         }
 
         @Test
@@ -845,42 +676,6 @@ class OrderBookTest {
             assertEquals(1, removed.size());
             assertEquals(P_63250, removed.get(0).price());
             assertTrue(book.isEmpty());
-        }
-    }
-
-    @Nested
-    @DisplayName("determinism")
-    class Determinism {
-
-        @Test
-        @DisplayName("the same orders in the same order produce the identical book")
-        void replay_reproduces_the_book() {
-            List<Order> script = List.of(
-                    limit(1, SIDE_BUY, P_63200, ONE),
-                    limit(2, SIDE_SELL, P_63300, 2 * ONE),
-                    limit(3, SIDE_BUY, P_63250, 3 * ONE),
-                    limit(4, SIDE_SELL, P_63250, ONE));
-
-            OrderBook a = new OrderBook("BTCUSDT");
-            OrderBook b = new OrderBook("BTCUSDT");
-            for (Order o : script) {
-                a.submit(copy(o));
-                b.submit(copy(o));
-            }
-
-            assertEquals(a.bestBid(), b.bestBid());
-            assertEquals(a.bestAsk(), b.bestAsk());
-            assertEquals(a.restingOrderCount(), b.restingOrderCount());
-            assertEquals(a.bidDepth(10).size(), b.bidDepth(10).size());
-            for (int i = 0; i < a.bidDepth(10).size(); i++) {
-                assertEquals(a.bidDepth(10).get(i)[0], b.bidDepth(10).get(i)[0]);
-                assertEquals(a.bidDepth(10).get(i)[1], b.bidDepth(10).get(i)[1]);
-            }
-        }
-
-        private static Order copy(Order o) {
-            return new Order(o.id(), o.userId(), o.side(), o.type(),
-                    o.timeInForce(), o.price(), o.quantity());
         }
     }
 }

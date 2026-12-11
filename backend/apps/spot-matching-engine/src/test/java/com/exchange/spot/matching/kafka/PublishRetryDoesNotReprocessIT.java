@@ -54,20 +54,19 @@ class PublishRetryDoesNotReprocessIT {
         try (ConfigurableApplicationContext engine = startEngine(group)) {
             send(symbol, place(symbol, 1, Side.SIDE_SELL, PRICE, RESTING_QTY,
                     OrderType.ORDER_TYPE_LIMIT, TimeInForce.TIME_IN_FORCE_GTC));
-            assertEquals(1, awaitEvents(symbol, 1, Duration.ofSeconds(30)).size());
+            assertEquals(1, EngineTestGuards.awaitEvents(symbol, 1, Duration.ofSeconds(30)).size());
 
             alterMaxMessageBytes("20");
             try {
                 send(symbol, marketBuyByQuote(symbol, 2, MARKET_BUY_QUOTE_QTY));
 
-                Thread.sleep(4_000);
-                assertEquals(1, awaitEvents(symbol, 2, Duration.ofSeconds(10)).size(),
+                assertEquals(1, EngineTestGuards.awaitEvents(symbol, 2, Duration.ofSeconds(10)).size(),
                         "nothing new should have landed while every publish is failing");
             } finally {
                 removeMaxMessageBytesOverride();
             }
 
-            List<Event> events = awaitEvents(symbol, 2, Duration.ofSeconds(30));
+            List<Event> events = EngineTestGuards.awaitEvents(symbol, 2, Duration.ofSeconds(30));
             long tradeCount = events.stream()
                     .filter(e -> e.getPayloadCase() == Event.PayloadCase.TRADE_EXECUTED)
                     .count();
@@ -80,7 +79,7 @@ class PublishRetryDoesNotReprocessIT {
 
             send(symbol, place(symbol, 3, Side.SIDE_SELL, PRICE + 100, RESTING_QTY,
                     OrderType.ORDER_TYPE_LIMIT, TimeInForce.TIME_IN_FORCE_GTC));
-            assertEquals(3, awaitEvents(symbol, 3, Duration.ofSeconds(30)).size());
+            assertEquals(3, EngineTestGuards.awaitEvents(symbol, 3, Duration.ofSeconds(30)).size());
         }
     }
 
@@ -155,28 +154,5 @@ class PublishRetryDoesNotReprocessIT {
                 .setTimestampUs(System.currentTimeMillis() * 1_000)
                 .setPlaceOrder(order)
                 .build().toByteArray();
-    }
-
-    private static List<Event> awaitEvents(String symbol, int expected, Duration timeout)
-            throws Exception {
-        List<Event> found = new ArrayList<>();
-        try (KafkaConsumer<String, byte[]> consumer = new KafkaConsumer<>(Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
-                ConsumerConfig.GROUP_ID_CONFIG, "reader-" + UUID.randomUUID(),
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class,
-                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"))) {
-            consumer.subscribe(List.of(Topics.SPOT_EVENTS));
-            long deadline = System.currentTimeMillis() + timeout.toMillis();
-            while (System.currentTimeMillis() < deadline && found.size() < expected) {
-                for (ConsumerRecord<String, byte[]> record : consumer.poll(Duration.ofMillis(500))) {
-                    Event event = Event.parseFrom(record.value());
-                    if (event.getSymbol().equals(symbol)) {
-                        found.add(event);
-                    }
-                }
-            }
-        }
-        return found;
     }
 }

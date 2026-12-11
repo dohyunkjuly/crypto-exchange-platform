@@ -6,11 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.exchange.common.kafka.Topics;
 import com.exchange.contracts.spot.v1.*;
 import com.exchange.spot.matching.engine.MatchingEngine;
-import com.exchange.spot.matching.snapshot.SnapshotStore;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -51,23 +49,23 @@ class SnapshotRecoveryIT {
         String symbol = "SNAP" + System.nanoTime();
         String group = "snapshot-it-" + UUID.randomUUID();
 
+        RecordMetadata taken;
         try (ConfigurableApplicationContext first = startEngine(group, 1)) {
             send(symbol, place(symbol, 1, Side.SIDE_SELL, PRICE, 3 * ONE));
-            send(symbol, place(symbol, 2, Side.SIDE_BUY, PRICE, ONE));
-            assertEquals(2, awaitEvents(symbol, 2, Duration.ofSeconds(30)).size());
-            Thread.sleep(2_000);
+            taken = send(symbol, place(symbol, 2, Side.SIDE_BUY, PRICE, ONE));
+            assertEquals(2, EngineTestGuards.awaitEvents(symbol, 2, Duration.ofSeconds(30)).size());
+            assertTrue(EngineTestGuards.awaitSnapshotCovering(taken, Duration.ofSeconds(30)),
+                    "the engine should have written a snapshot");
         }
 
-        assertTrue(anySnapshotExists(), "the engine should have written a snapshot");
-
         try (ConfigurableApplicationContext second = startEngine(group, 1)) {
-            Thread.sleep(5_000);
+            EngineTestGuards.awaitLive(second, taken.partition());
 
-            assertEquals(2, awaitEvents(symbol, 3, Duration.ofSeconds(5)).size(),
+            assertEquals(2, EngineTestGuards.awaitEvents(symbol, 3, Duration.ofSeconds(5)).size(),
                     "recovery must not re-publish");
 
             send(symbol, place(symbol, 3, Side.SIDE_BUY, PRICE, 2 * ONE));
-            List<Event> events = awaitEvents(symbol, 3, Duration.ofSeconds(30));
+            List<Event> events = EngineTestGuards.awaitEvents(symbol, 3, Duration.ofSeconds(30));
 
             assertEquals(3, events.size());
             Event trade = events.get(2);
@@ -84,42 +82,26 @@ class SnapshotRecoveryIT {
         String group = "dedupe-it-" + UUID.randomUUID();
         byte[] takes = place(symbol, 2, Side.SIDE_BUY, PRICE, ONE);
 
+        RecordMetadata taken;
         try (ConfigurableApplicationContext first = startEngine(group, 1)) {
             send(symbol, place(symbol, 1, Side.SIDE_SELL, PRICE, 3 * ONE));
-            send(symbol, takes);
-            assertEquals(2, awaitEvents(symbol, 2, Duration.ofSeconds(30)).size());
-            Thread.sleep(2_000);
+            taken = send(symbol, takes);
+            assertEquals(2, EngineTestGuards.awaitEvents(symbol, 2, Duration.ofSeconds(30)).size());
+            assertTrue(EngineTestGuards.awaitSnapshotCovering(taken, Duration.ofSeconds(30)),
+                    "the engine should have written a snapshot");
         }
 
         try (ConfigurableApplicationContext second = startEngine(group, 1)) {
-            Thread.sleep(5_000);
+            EngineTestGuards.awaitLive(second, taken.partition());
             send(symbol, takes);
             send(symbol, place(symbol, 3, Side.SIDE_BUY, PRICE, ONE));
 
-            List<Event> events = awaitEvents(symbol, 4, Duration.ofSeconds(10));
+            List<Event> events = EngineTestGuards.awaitEvents(symbol, 4, Duration.ofSeconds(10));
             assertEquals(3, events.size(), "the repeat must add no events");
             Event trade = events.get(2);
             assertEquals(Event.PayloadCase.TRADE_EXECUTED, trade.getPayloadCase());
             assertEquals(3, trade.getTradeExecuted().getTakerUserId(),
                     "the one new trade is the fresh order's, not the repeat's");
-        }
-    }
-
-    private static boolean anySnapshotExists() {
-        try (KafkaConsumer<String, byte[]> consumer = new KafkaConsumer<>(Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
-                ConsumerConfig.GROUP_ID_CONFIG, "snapcheck-" + UUID.randomUUID(),
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class))) {
-            List<org.apache.kafka.common.TopicPartition> partitions = new ArrayList<>();
-            for (int i = 0; i < 8; i++) {
-                partitions.add(new org.apache.kafka.common.TopicPartition(
-                        SnapshotStore.TOPIC, i));
-            }
-            consumer.assign(partitions);
-            Map<org.apache.kafka.common.TopicPartition, Long> ends =
-                    consumer.endOffsets(partitions);
-            return ends.values().stream().anyMatch(offset -> offset > 0);
         }
     }
 
@@ -131,12 +113,12 @@ class SnapshotRecoveryIT {
                      "--engine.snapshot-every=" + snapshotEvery);
     }
 
-    private static void send(String symbol, byte[] payload) throws Exception {
+    private static RecordMetadata send(String symbol, byte[] payload) throws Exception {
         try (KafkaProducer<String, byte[]> producer = new KafkaProducer<>(Map.of(
                 ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
                 ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
                 ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class))) {
-            producer.send(new ProducerRecord<>(Topics.SPOT_COMMANDS, symbol, payload)).get();
+            return producer.send(new ProducerRecord<>(Topics.SPOT_COMMANDS, symbol, payload)).get();
         }
     }
 
@@ -153,28 +135,5 @@ class SnapshotRecoveryIT {
                         .setPrice(price).setQuantity(qty)
                         .setMakerFeeBps(-2).setTakerFeeBps(7))
                 .build().toByteArray();
-    }
-
-    private static List<Event> awaitEvents(String symbol, int expected, Duration timeout)
-            throws Exception {
-        List<Event> found = new ArrayList<>();
-        try (KafkaConsumer<String, byte[]> consumer = new KafkaConsumer<>(Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
-                ConsumerConfig.GROUP_ID_CONFIG, "reader-" + UUID.randomUUID(),
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class,
-                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"))) {
-            consumer.subscribe(List.of(Topics.SPOT_EVENTS));
-            long deadline = System.currentTimeMillis() + timeout.toMillis();
-            while (System.currentTimeMillis() < deadline && found.size() < expected) {
-                for (ConsumerRecord<String, byte[]> record : consumer.poll(Duration.ofMillis(500))) {
-                    Event event = Event.parseFrom(record.value());
-                    if (event.getSymbol().equals(symbol)) {
-                        found.add(event);
-                    }
-                }
-            }
-        }
-        return found;
     }
 }

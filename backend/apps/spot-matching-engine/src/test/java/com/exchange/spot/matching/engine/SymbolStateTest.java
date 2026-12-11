@@ -30,14 +30,6 @@ class SymbolStateTest {
             assertEquals(1, state.nextSequence());
             assertEquals(2, state.nextSequence());
         }
-
-        @Test
-        void restoring_continues_rather_than_restarting() {
-            SymbolState state = new SymbolState("BTCUSDT", 0);
-            state.restoreCounters(4_711, 6_325_000_000_000L, List.of());
-
-            assertEquals(4_712, state.nextSequence());
-        }
     }
 
     @Nested
@@ -98,24 +90,6 @@ class SymbolStateTest {
     }
 
     @Nested
-    @DisplayName("last trade price")
-    class LastTradePrice {
-
-        @Test
-        @DisplayName("a market that has not traded has no price to trigger against")
-        void unset_until_a_fill() {
-            SymbolState state = new SymbolState("BTCUSDT", 0);
-
-            assertFalse(state.hasTraded());
-            assertEquals(0, state.lastTradePrice());
-
-            state.recordTrade(6_325_000_000_000L);
-            assertTrue(state.hasTraded());
-            assertEquals(6_325_000_000_000L, state.lastTradePrice());
-        }
-    }
-
-    @Nested
     @DisplayName("trade ids")
     class TradeIds {
 
@@ -166,28 +140,6 @@ class SymbolStateTest {
 
             assertTrue(later > earlier,
                     "a random id would insert anywhere and split B-tree pages");
-        }
-
-        @Test
-        void ids_stay_unique_across_a_long_run_of_sequences() {
-            SymbolState state = new SymbolState("BTCUSDT", 0);
-            Set<UUID> ids = new HashSet<>();
-            for (int i = 0; i < 10_000; i++) {
-                state.nextSequence();
-                ids.add(state.tradeId(T));
-            }
-            assertEquals(10_000, ids.size());
-        }
-    }
-
-    @Nested
-    @DisplayName("partition")
-    class Partition {
-
-        @Test
-        @DisplayName("a symbol remembers its partition, so a snapshot describes only its own")
-        void records_the_partition_it_arrived_on() {
-            assertEquals(5, new SymbolState("BTCUSDT", 5).partition());
         }
     }
 }

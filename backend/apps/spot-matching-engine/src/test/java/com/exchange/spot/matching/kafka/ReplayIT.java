@@ -14,20 +14,14 @@ import com.exchange.spot.matching.engine.MatchingEngine;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.consumer.ConsumerRecords;
-import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
-import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
-import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -63,24 +57,24 @@ class ReplayIT {
         String symbol = "REPLAY" + System.nanoTime();
         String group = "replay-it-" + UUID.randomUUID();
 
+        RecordMetadata resting;
+        List<Event> afterFirstRun;
         try (ConfigurableApplicationContext first = startEngine(group)) {
-            send(symbol, place(symbol, 1, Side.SIDE_SELL, PRICE, 2 * ONE));
+            resting = send(symbol, place(symbol, 1, Side.SIDE_SELL, PRICE, 2 * ONE));
             send(symbol, place(symbol, 2, Side.SIDE_BUY, PRICE, ONE));
-            awaitEvents(symbol, 2, Duration.ofSeconds(30));
+            afterFirstRun = EngineTestGuards.awaitEvents(symbol, 2, Duration.ofSeconds(30));
         }
-
-        List<Event> afterFirstRun = awaitEvents(symbol, 2, Duration.ofSeconds(10));
         assertEquals(2, afterFirstRun.size(), "an accept and a trade");
 
         try (ConfigurableApplicationContext second = startEngine(group)) {
-            Thread.sleep(5_000);
+            EngineTestGuards.awaitLive(second, resting.partition());
 
-            List<Event> afterRestart = awaitEvents(symbol, 3, Duration.ofSeconds(5));
+            List<Event> afterRestart = EngineTestGuards.awaitEvents(symbol, 3, Duration.ofSeconds(5));
             assertEquals(2, afterRestart.size(),
                     "the restart must not have re-published anything");
 
             send(symbol, place(symbol, 3, Side.SIDE_BUY, PRICE, ONE));
-            List<Event> afterProof = awaitEvents(symbol, 3, Duration.ofSeconds(30));
+            List<Event> afterProof = EngineTestGuards.awaitEvents(symbol, 3, Duration.ofSeconds(30));
 
             assertEquals(3, afterProof.size());
             Event trade = afterProof.get(2);
@@ -100,12 +94,12 @@ class ReplayIT {
                      "--logging.level.com.exchange=INFO");
     }
 
-    private static void send(String symbol, byte[] payload) throws Exception {
+    private static RecordMetadata send(String symbol, byte[] payload) throws Exception {
         try (KafkaProducer<String, byte[]> producer = new KafkaProducer<>(Map.of(
                 ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
                 ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
                 ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class))) {
-            producer.send(new ProducerRecord<>(Topics.SPOT_COMMANDS, symbol, payload)).get();
+            return producer.send(new ProducerRecord<>(Topics.SPOT_COMMANDS, symbol, payload)).get();
         }
     }
 
@@ -126,30 +120,5 @@ class ReplayIT {
                         .setTakerFeeBps(7))
                 .build()
                 .toByteArray();
-    }
-
-    private static List<Event> awaitEvents(String symbol, int expected, Duration timeout)
-            throws Exception {
-        List<Event> found = new ArrayList<>();
-        try (KafkaConsumer<String, byte[]> consumer = new KafkaConsumer<>(Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
-                ConsumerConfig.GROUP_ID_CONFIG, "reader-" + UUID.randomUUID(),
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class,
-                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"))) {
-
-            consumer.subscribe(List.of(Topics.SPOT_EVENTS));
-            long deadline = System.currentTimeMillis() + timeout.toMillis();
-            while (System.currentTimeMillis() < deadline && found.size() < expected) {
-                ConsumerRecords<String, byte[]> records = consumer.poll(Duration.ofMillis(500));
-                for (ConsumerRecord<String, byte[]> record : records) {
-                    Event event = Event.parseFrom(record.value());
-                    if (event.getSymbol().equals(symbol)) {
-                        found.add(event);
-                    }
-                }
-            }
-        }
-        return found;
     }
 }

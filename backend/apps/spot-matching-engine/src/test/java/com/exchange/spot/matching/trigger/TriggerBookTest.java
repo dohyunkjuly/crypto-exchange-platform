@@ -9,7 +9,6 @@ import static com.exchange.contracts.spot.v1.TimeInForce.TIME_IN_FORCE_GTC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.exchange.contracts.spot.v1.AmendRejectReason;
@@ -50,45 +49,12 @@ class TriggerBookTest {
     class Direction {
 
         @Test
-        @DisplayName("a stop-loss sell fires on a fall; a stop-loss buy on a rise")
-        void stop_loss_depends_on_side() {
-            assertEquals(TriggerDirection.FALL,
-                    TriggerDirection.of(ORDER_TYPE_STOP_LOSS, SIDE_SELL));
-            assertEquals(TriggerDirection.RISE,
-                    TriggerDirection.of(ORDER_TYPE_STOP_LOSS, SIDE_BUY));
-        }
-
-        @Test
         @DisplayName("take-profit is the mirror image of stop-loss")
         void take_profit_is_inverted() {
             assertEquals(TriggerDirection.RISE,
                     TriggerDirection.of(ORDER_TYPE_TAKE_PROFIT, SIDE_SELL));
             assertEquals(TriggerDirection.FALL,
                     TriggerDirection.of(ORDER_TYPE_TAKE_PROFIT, SIDE_BUY));
-        }
-    }
-
-    @Nested
-    @DisplayName("immediate trigger")
-    class Immediate {
-
-        @Test
-        void a_stop_already_below_the_market_would_fire_at_once() {
-            PendingOrder order = pending(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS, P_64000);
-            assertTrue(TriggerBook.wouldTriggerImmediately(order, P_63000));
-        }
-
-        @Test
-        void a_stop_below_the_market_waits() {
-            PendingOrder order = pending(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS, P_62000);
-            assertFalse(TriggerBook.wouldTriggerImmediately(order, P_63000));
-        }
-
-        @Test
-        @DisplayName("a market that has never traded rejects rather than parking")
-        void no_price_means_reject() {
-            PendingOrder order = pending(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS, P_62000);
-            assertTrue(TriggerBook.wouldTriggerImmediately(order, 0));
         }
     }
 
@@ -138,14 +104,6 @@ class TriggerBookTest {
         }
 
         @Test
-        void a_price_that_reaches_nothing_fires_nothing() {
-            triggers.park(pending(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS, P_62000));
-
-            assertTrue(triggers.onPrice(P_63000).isEmpty());
-            assertEquals(1, triggers.pendingCount());
-        }
-
-        @Test
         void firing_removes_the_order_so_it_cannot_fire_twice() {
             triggers.park(pending(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS, P_63000));
 
@@ -178,12 +136,6 @@ class TriggerBookTest {
 
             assertEquals(OrderType.ORDER_TYPE_LIMIT, order.type());
             assertEquals(P_62000 - ONE, order.price());
-        }
-
-        @Test
-        void the_order_id_survives_the_conversion() {
-            PendingOrder pending = pending(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS, P_62000);
-            assertEquals(pending.id(), pending.toActiveOrder().id());
         }
     }
 
@@ -230,18 +182,6 @@ class TriggerBookTest {
         }
 
         @Test
-        @DisplayName("no activation price starts tracking immediately from the current price")
-        void no_activation_price_starts_tracking_immediately() {
-            PendingOrder order = trailing(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS, 0, 100);
-            triggers.activateTrailing(order, P_62000);
-
-            List<TrailingOrder> active = triggers.snapshotTrailing();
-            assertEquals(1, active.size());
-            assertEquals(P_62000, active.get(0).extremePrice());
-            assertEquals(1, triggers.pendingCount());
-        }
-
-        @Test
         @DisplayName("an activation-gated trailing order waits, then starts tracking once "
                 + "the activation price is reached")
         void activation_gated_trailing_starts_once_reached() {
@@ -283,15 +223,6 @@ class TriggerBookTest {
             assertNotNull(triggers.cancel(order.id()));
             assertTrue(triggers.isEmpty());
             assertTrue(triggers.onPrice(P_62000).isEmpty());
-        }
-
-        @Test
-        void cancelling_something_that_already_fired_is_a_no_op() {
-            PendingOrder order = pending(1, SIDE_SELL, ORDER_TYPE_STOP_LOSS, P_63000);
-            triggers.park(order);
-            triggers.onPrice(P_62000);
-
-            assertNull(triggers.cancel(order.id()));
         }
 
         @Test

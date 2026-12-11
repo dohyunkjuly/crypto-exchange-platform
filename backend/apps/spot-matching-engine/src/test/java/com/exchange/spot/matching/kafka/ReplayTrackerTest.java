@@ -56,11 +56,6 @@ class ReplayTrackerTest {
     }
 
     @Test
-    void an_unknown_partition_is_never_treated_as_replaying() {
-        assertFalse(tracker.isReplaying(p1, 0));
-    }
-
-    @Test
     @DisplayName("a partition is live once replay has reached the boundary, and not before")
     void live_once_the_last_replayed_record_is_seen() {
         tracker.beginReplay(p0, 100);

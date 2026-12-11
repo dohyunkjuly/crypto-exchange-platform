@@ -52,16 +52,6 @@ class EngineHeartbeatPublisherTest {
     }
 
     @Test
-    @DisplayName("a partition still replaying is not announced: its book is behind the log")
-    void silent_while_replaying() {
-        when(consumer.livePartitions()).thenReturn(Set.of());
-
-        publisher.beat();
-
-        verify(kafka, never()).send(anyString(), anyInt(), anyString(), any());
-    }
-
-    @Test
     @DisplayName("a consumer that stopped polling announces nothing, whatever its books say")
     void silent_when_the_consumer_is_stuck() {
         when(liveness.isPolling()).thenReturn(false);

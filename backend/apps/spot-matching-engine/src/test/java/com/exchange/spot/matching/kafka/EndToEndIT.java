@@ -13,16 +13,8 @@ import com.exchange.spot.matching.engine.MatchingEngine;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.consumer.ConsumerRecords;
-import org.apache.kafka.clients.consumer.KafkaConsumer;
-import org.apache.kafka.common.serialization.ByteArrayDeserializer;
-import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -68,7 +60,7 @@ class EndToEndIT {
         kafka.send(Topics.SPOT_COMMANDS, symbol,
                 place(symbol, 2, Side.SIDE_BUY, PRICE, ONE)).get();
 
-        List<Event> events = awaitEvents(symbol, 2, Duration.ofSeconds(30));
+        List<Event> events = EngineTestGuards.awaitEvents(symbol, 2, Duration.ofSeconds(30));
 
         assertEquals(2, events.size(), "expected an accept and a trade");
 
@@ -104,30 +96,5 @@ class EndToEndIT {
                         .setTakerFeeBps(7))
                 .build()
                 .toByteArray();
-    }
-
-    private static List<Event> awaitEvents(String symbol, int expected, Duration timeout)
-            throws Exception {
-        List<Event> found = new ArrayList<>();
-        try (KafkaConsumer<String, byte[]> consumer = new KafkaConsumer<>(Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
-                ConsumerConfig.GROUP_ID_CONFIG, "it-" + UUID.randomUUID(),
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class,
-                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"))) {
-
-            consumer.subscribe(List.of(Topics.SPOT_EVENTS));
-            long deadline = System.currentTimeMillis() + timeout.toMillis();
-            while (System.currentTimeMillis() < deadline && found.size() < expected) {
-                ConsumerRecords<String, byte[]> records = consumer.poll(Duration.ofMillis(500));
-                for (ConsumerRecord<String, byte[]> record : records) {
-                    Event event = Event.parseFrom(record.value());
-                    if (event.getSymbol().equals(symbol)) {
-                        found.add(event);
-                    }
-                }
-            }
-        }
-        return found;
     }
 }

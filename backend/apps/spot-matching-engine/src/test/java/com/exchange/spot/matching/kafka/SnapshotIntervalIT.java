@@ -5,17 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.exchange.common.kafka.Topics;
 import com.exchange.contracts.spot.v1.*;
 import com.exchange.spot.matching.engine.MatchingEngine;
-import com.exchange.spot.matching.snapshot.SnapshotStore;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.*;
 import org.apache.kafka.clients.producer.*;
-import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.*;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -50,48 +47,25 @@ class SnapshotIntervalIT {
         String symbol = "QUIET" + System.nanoTime();
         String group = "snapshot-interval-it-" + UUID.randomUUID();
 
-        Map<TopicPartition, Long> before = pointerEndOffsets();
-
         try (ConfigurableApplicationContext engine =
                      startEngine(group, 1_000_000, 1_500)) {
 
             send(symbol, place(symbol, 1, Side.SIDE_SELL, PRICE, 100_000_000L));
-            assertEqualsAtLeastOne(awaitEvents(symbol, 1, Duration.ofSeconds(30)));
+            assertEqualsAtLeastOne(EngineTestGuards.awaitEvents(symbol, 1, Duration.ofSeconds(30)));
 
             Thread.sleep(2_000);
-            send(symbol, place(symbol, 2, Side.SIDE_SELL, PRICE, 100_000_000L));
-            assertEqualsAtLeastOne(awaitEvents(symbol, 2, Duration.ofSeconds(30)));
+            RecordMetadata afterTheInterval = send(symbol, place(symbol, 2, Side.SIDE_SELL, PRICE, 100_000_000L));
+            assertEqualsAtLeastOne(EngineTestGuards.awaitEvents(symbol, 2, Duration.ofSeconds(30)));
 
-            Thread.sleep(2_000);
+            assertTrue(EngineTestGuards.awaitSnapshotCovering(afterTheInterval, Duration.ofSeconds(30)),
+                    "a snapshot pointer should have appeared from the time trigger alone -- "
+                            + "snapshot-every=1000000 made the count path unreachable with "
+                            + "only two commands");
         }
-
-        Map<TopicPartition, Long> after = pointerEndOffsets();
-        boolean newPointerWritten = after.entrySet().stream()
-                .anyMatch(e -> e.getValue() > before.getOrDefault(e.getKey(), 0L));
-
-        assertTrue(newPointerWritten,
-                "a snapshot pointer should have appeared from the time trigger alone -- "
-                        + "snapshot-every=1000000 made the count path unreachable with "
-                        + "only two commands");
     }
 
     private static void assertEqualsAtLeastOne(List<Event> events) {
         assertTrue(!events.isEmpty(), "expected at least one event to be published");
-    }
-
-    private static Map<TopicPartition, Long> pointerEndOffsets() {
-        try (KafkaConsumer<String, byte[]> consumer = new KafkaConsumer<>(Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
-                ConsumerConfig.GROUP_ID_CONFIG, "interval-check-" + UUID.randomUUID(),
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class))) {
-            List<TopicPartition> partitions = new ArrayList<>();
-            for (int i = 0; i < 8; i++) {
-                partitions.add(new TopicPartition(SnapshotStore.TOPIC, i));
-            }
-            consumer.assign(partitions);
-            return consumer.endOffsets(partitions);
-        }
     }
 
     private static ConfigurableApplicationContext startEngine(
@@ -104,12 +78,12 @@ class SnapshotIntervalIT {
                      "--engine.snapshot-max-interval-ms=" + snapshotMaxIntervalMs);
     }
 
-    private static void send(String symbol, byte[] payload) throws Exception {
+    private static RecordMetadata send(String symbol, byte[] payload) throws Exception {
         try (KafkaProducer<String, byte[]> producer = new KafkaProducer<>(Map.of(
                 ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
                 ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
                 ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class))) {
-            producer.send(new ProducerRecord<>(Topics.SPOT_COMMANDS, symbol, payload)).get();
+            return producer.send(new ProducerRecord<>(Topics.SPOT_COMMANDS, symbol, payload)).get();
         }
     }
 
@@ -126,28 +100,5 @@ class SnapshotIntervalIT {
                         .setPrice(price).setQuantity(qty)
                         .setMakerFeeBps(-2).setTakerFeeBps(7))
                 .build().toByteArray();
-    }
-
-    private static List<Event> awaitEvents(String symbol, int expected, Duration timeout)
-            throws Exception {
-        List<Event> found = new ArrayList<>();
-        try (KafkaConsumer<String, byte[]> consumer = new KafkaConsumer<>(Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
-                ConsumerConfig.GROUP_ID_CONFIG, "reader-" + UUID.randomUUID(),
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class,
-                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"))) {
-            consumer.subscribe(List.of(Topics.SPOT_EVENTS));
-            long deadline = System.currentTimeMillis() + timeout.toMillis();
-            while (System.currentTimeMillis() < deadline && found.size() < expected) {
-                for (ConsumerRecord<String, byte[]> record : consumer.poll(Duration.ofMillis(500))) {
-                    Event event = Event.parseFrom(record.value());
-                    if (event.getSymbol().equals(symbol)) {
-                        found.add(event);
-                    }
-                }
-            }
-        }
-        return found;
     }
 }
