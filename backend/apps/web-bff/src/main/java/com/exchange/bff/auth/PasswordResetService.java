@@ -10,7 +10,6 @@ import com.exchange.user.audit.UserAuthEvent;
 import com.exchange.user.audit.UserAuthEventRepository;
 import com.exchange.user.identity.User;
 import com.exchange.user.identity.UserRepository;
-import com.exchange.user.identity.UserStatus;
 import com.exchange.user.mfa.MfaService;
 import com.exchange.user.password.UserPasswordResetCode;
 import com.exchange.user.password.UserPasswordResetCodeRepository;

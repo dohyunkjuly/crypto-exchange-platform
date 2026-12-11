@@ -11,7 +11,6 @@ import com.exchange.user.audit.UserAuthEventRepository;
 import com.exchange.user.identity.User;
 import com.exchange.user.identity.UserRepository;
 import com.exchange.user.mfa.MfaService;
-import com.exchange.user.identity.UserStatus;
 import com.exchange.user.identity.UserType;
 import com.exchange.user.session.SessionRevokedReason;
 import com.exchange.user.session.UserSession;

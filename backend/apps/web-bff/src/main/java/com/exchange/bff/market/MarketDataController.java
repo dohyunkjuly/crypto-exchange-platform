@@ -3,7 +3,6 @@ package com.exchange.bff.market;
 import com.exchange.bff.common.errors.BffHttpErrorCode;
 import com.exchange.bff.market.dto.CandleView;
 import com.exchange.bff.market.dto.DepthView;
-import com.exchange.bff.symbol.dto.SymbolView;
 import com.exchange.bff.market.dto.TradeView;
 import com.exchange.common.money.Money;
 import com.exchange.core.api.exception.ApiException;

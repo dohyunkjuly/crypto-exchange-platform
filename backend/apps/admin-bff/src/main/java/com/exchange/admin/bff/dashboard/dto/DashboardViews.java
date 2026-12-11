@@ -1,6 +1,5 @@
 package com.exchange.admin.bff.dashboard.dto;
 
-import com.exchange.common.money.Money;
 import java.time.Instant;
 import java.util.List;
 

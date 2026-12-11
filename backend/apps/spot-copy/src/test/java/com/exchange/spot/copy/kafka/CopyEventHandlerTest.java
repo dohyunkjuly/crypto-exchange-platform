@@ -2,7 +2,6 @@ package com.exchange.spot.copy.kafka;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 
 import com.exchange.common.id.Ulid;
 import com.exchange.contracts.spot.v1.Event;

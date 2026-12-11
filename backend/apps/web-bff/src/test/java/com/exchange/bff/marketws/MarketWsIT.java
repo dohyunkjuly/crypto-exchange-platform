@@ -3,7 +3,6 @@ package com.exchange.bff.marketws;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.exchange.common.kafka.Topics;
-import com.exchange.marketdata.stream.KlineChannel;
 import com.exchange.marketdata.stream.MarketWsHandler;
 import com.exchange.marketdata.stream.Subscription;
 import com.exchange.marketdata.stream.TradeChannel;

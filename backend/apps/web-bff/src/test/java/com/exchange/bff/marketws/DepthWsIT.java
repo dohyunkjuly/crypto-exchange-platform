@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.exchange.marketdata.candle.Market;
 import com.exchange.marketdata.stream.DepthChannel;
-import com.exchange.marketdata.stream.KlineChannel;
 import com.exchange.marketdata.stream.MarketWsHandler;
 import com.exchange.marketdata.stream.Subscription;
 import com.exchange.marketdata.stream.TradeChannel;

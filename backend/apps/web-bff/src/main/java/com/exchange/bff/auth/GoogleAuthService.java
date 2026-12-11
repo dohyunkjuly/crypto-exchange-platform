@@ -11,7 +11,6 @@ import com.exchange.user.audit.UserAuthEvent;
 import com.exchange.user.audit.UserAuthEventRepository;
 import com.exchange.user.identity.User;
 import com.exchange.user.identity.UserRepository;
-import com.exchange.user.identity.UserStatus;
 import com.exchange.user.identity.external.ExternalProvider;
 import com.exchange.user.identity.external.UserExternalIdentity;
 import com.exchange.user.identity.external.UserExternalIdentityRepository;

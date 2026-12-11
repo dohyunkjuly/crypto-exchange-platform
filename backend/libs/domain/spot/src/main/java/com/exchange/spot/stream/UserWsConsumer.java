@@ -11,7 +11,6 @@ import com.exchange.contracts.spot.v1.OrderAmended;
 import com.exchange.contracts.spot.v1.OrderType;
 import com.exchange.contracts.spot.v1.OrderCanceled;
 import com.exchange.contracts.spot.v1.OrderRejected;
-import com.exchange.contracts.spot.v1.Side;
 import com.exchange.contracts.spot.v1.TradeExecuted;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;

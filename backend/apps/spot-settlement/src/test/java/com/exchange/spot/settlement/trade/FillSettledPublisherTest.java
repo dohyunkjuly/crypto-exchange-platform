@@ -14,7 +14,6 @@ import com.exchange.contracts.spot.v1.Settlement;
 import com.exchange.contracts.spot.v1.Side;
 import com.exchange.spot.trade.SpotTrade;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
