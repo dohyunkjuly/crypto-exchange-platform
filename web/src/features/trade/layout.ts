@@ -16,7 +16,8 @@ export function clampLayout(l: Layout, width: number, height: number): Layout {
 
 export function dragColumn(l: Layout, divider: "chart-book" | "book-form", dx: number): Layout {
   if (divider === "chart-book") return { ...l, book: l.book - dx };
-  return { ...l, book: l.book + dx, form: l.form - dx };
+  const moved = Math.min(dx, l.form - MIN.form);
+  return { ...l, book: Math.max(MIN.book, l.book + moved), form: l.form - moved };
 }
 
 const KEY = "trade-layout-2";
