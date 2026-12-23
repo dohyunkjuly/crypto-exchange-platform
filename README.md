@@ -10,8 +10,6 @@ There are some features which are not built or completed to go fully alive. Thes
 3. Legal, such as terms of services.
 4. For more details please look at [White-Label](docs/reference/white-label.md) 
 
-> If you need a demo or have any inquiry about the project you can contact <dohyun.k.july@gmail.com>. I can speak both Korean and English.
-
 I have tried to write down every decision that is not obvious from the code, in
 [docs/reference/](docs/reference/).
 
