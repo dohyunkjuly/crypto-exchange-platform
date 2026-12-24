@@ -7,7 +7,7 @@ from bots.utils.money import D
 
 KEY, SECRET = "ak_test", "secret-under-test"
 TS = 1_700_000_000_000
-API, DEV = "http://open-api:8080", "http://web-bff:8081"
+API = "http://open-api:8080"
 
 GET_BALANCES = "a3cff072747331ee67ac53a39959e41d4b71f5c463a206092dc1f2e521cc52d5"
 POST_ORDER = "29e2c80096572f2d22c9099da21f99e4821ced7c1f3b45eb85f0f8f03741b86e"
@@ -23,7 +23,7 @@ def client_for(handler, *, keyed: bool = True) -> tuple[SpotAsyncClient, list[ht
         return handler(request)
 
     key, secret = (KEY, SECRET) if keyed else (None, None)
-    client = SpotAsyncClient(key, secret, api_url=API, dev_url=DEV)
+    client = SpotAsyncClient(key, secret, api_url=API)
     client._session = httpx.AsyncClient(transport=httpx.MockTransport(record))
     return client, seen
 

@@ -8,7 +8,7 @@ from functools import partial
 
 import httpx
 
-from ..clients.reference_feed_client import ReferenceFeedClient
+from ..clients.binance_client import BinanceClient
 from ..clients.spot_client import SpotApiError, SpotAsyncClient
 from ..entities.balance import Balance
 from ..entities.market import Market
@@ -50,7 +50,7 @@ class TradeReplayController(ControllerBase):
     left_behind_factor = 2
     settle_seconds = 1.0
 
-    def __init__(self, symbol: str, bids: SpotAsyncClient, asks: SpotAsyncClient, feed: ReferenceFeedClient,
+    def __init__(self, symbol: str, bids: SpotAsyncClient, asks: SpotAsyncClient, feed: BinanceClient,
                  config: SimulatorConfig | None = None):
         super().__init__(f"trade_replay_{symbol}")
         self.symbol = symbol

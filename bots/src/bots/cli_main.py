@@ -11,8 +11,9 @@ from pathlib import Path
 
 import httpx
 
-from bots.clients.reference_feed_client import ReferenceFeedClient
+from bots.clients.binance_client import BinanceClient
 from bots.clients.spot_client import SpotApiError, SpotAsyncClient
+from bots.clients.web_client import WebAsyncClient
 from bots.entities.account import Account
 from bots.entities.market import Market
 from bots.entities.order import OrderStatus, OrderType, Side, TimeInForce
@@ -36,17 +37,18 @@ class BotsCli:
         self._ask_person = ask
         self._say_line = say
         self.public: SpotAsyncClient | None = None
-        self.feed: ReferenceFeedClient | None = None
+        self.web: WebAsyncClient | None = None
+        self.feed: BinanceClient | None = None
         self._markets_listed: dict[str, Market] | None = None
         self._accounts_listed: list[Account] = []
         self._working_accounts = 0
         self._open_orders = 0
 
     async def run(self) -> int:
-        self.public = await SpotAsyncClient.create(api_url=self.settings.spot_api_url,
-                                                   dev_url=self.settings.spot_dev_url)
-        self.feed = await ReferenceFeedClient.create(rest_url=self.settings.feed_rest_url,
-                                                       stream_url=self.settings.feed_stream_url)
+        self.public = await SpotAsyncClient.create(api_url=self.settings.spot_api_url)
+        self.web = await WebAsyncClient.create(bff_url=self.settings.spot_dev_url)
+        self.feed = await BinanceClient.create(rest_url=self.settings.feed_rest_url,
+                                               stream_url=self.settings.feed_stream_url)
         actions = {"1": self.check_everything, "2": self.show_markets, "3": self.create_accounts,
                    "4": self.cancel_every_order, "5": self.run_simulator, "6": self.change_settings}
         try:
@@ -70,7 +72,7 @@ class BotsCli:
         except (EOFError, KeyboardInterrupt):
             return 0
         finally:
-            await asyncio.gather(self.public.close(), self.feed.close())
+            await asyncio.gather(self.public.close(), self.web.close(), self.feed.close())
 
     def _say(self, text: str, *values) -> None:
         self._say_line(text % values if values else text)
@@ -131,8 +133,7 @@ class BotsCli:
                            default=True):
             return
 
-        slow = await SpotAsyncClient.create(api_url=self.settings.spot_api_url,
-                                            dev_url=self.settings.spot_dev_url, request_timeout=300.0)
+        slow = await WebAsyncClient.create(bff_url=self.settings.spot_dev_url, request_timeout=300.0)
         try:
             self._say("Creating %d accounts...", count)
             created = await slow.create_dev_accounts(count, table.get("label", "bot"), fund)
@@ -301,8 +302,8 @@ class BotsCli:
             problems += 1
 
         try:
-            await self.public.dev_request("POST", "/dev/accounts",
-                                          body={"count": 0, "label": "probe", "fund": "1"})
+            await self.web.dev_request("POST", "/dev/accounts",
+                                       body={"count": 0, "label": "probe", "fund": "1"})
             state = "up"
         except SpotApiError as e:
             state = "absent" if e.status == 404 else "up"

@@ -4,10 +4,10 @@ from typing import Any
 import httpx
 import websockets
 
-__all__ = ["ReferenceFeedClient"]
+__all__ = ["BinanceClient"]
 
 
-class ReferenceFeedClient:
+class BinanceClient:
 
     def __init__(
         self,
@@ -23,7 +23,7 @@ class ReferenceFeedClient:
         self._logger = logging.getLogger(self.__class__.__name__)
 
     @classmethod
-    async def create(cls, **options: Any) -> "ReferenceFeedClient":
+    async def create(cls, **options: Any) -> "BinanceClient":
         client = cls(**options)
         await client._init_session()
         return client

@@ -31,7 +31,6 @@ class SpotAsyncClient:
         api_secret: str | None = None,
         *,
         api_url: str = "http://localhost:8080",
-        dev_url: str = "http://localhost:8081",
         request_timeout: float = 15.0,
     ):
         self.api_key = api_key
@@ -39,7 +38,6 @@ class SpotAsyncClient:
         self.request_timeout = request_timeout
 
         self._api_url = api_url.rstrip("/")
-        self._dev_url = dev_url.rstrip("/")
         self._ws_url = self._api_url.replace("https://", "wss://").replace("http://", "ws://") + "/v1/ws"
 
         self._session = None
@@ -124,23 +122,6 @@ class SpotAsyncClient:
     async def api_request(self, method: str, path: str, *, signed: bool = False,
                           params: dict | None = None, body: dict | None = None) -> Any:
         return await self._request(method, self._api_url, path, signed=signed, params=params, body=body)
-
-    async def dev_request(self, method: str, path: str, *, body: dict | None = None) -> Any:
-        try:
-            return await self._request(method, self._dev_url, path, body=body)
-        except SpotApiError as e:
-            if e.status == 404:
-                raise SpotApiError(404, e.code, f"{self._dev_url}{path} not found: /dev only exists "
-                                   "on a stack running the dev profile", path) from None
-            raise
-
-    async def create_dev_accounts(self, count: int, label: str, fund: str) -> dict:
-        return await self.dev_request("POST", "/dev/accounts",
-                                      body={"count": count, "label": label, "fund": fund})
-
-    async def dev_fund(self, email: str, asset: str, amount: Decimal | str, reference: str) -> dict:
-        return await self.dev_request("POST", "/dev/fund", body={
-            "email": email, "asset": asset, "amount": amount, "reference": reference})
 
     async def get_server_time(self) -> dict:
         return await self.api_request("GET", "/v1/time")

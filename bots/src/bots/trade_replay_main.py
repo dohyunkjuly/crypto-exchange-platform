@@ -3,7 +3,7 @@
 import asyncio
 import sys
 
-from bots.clients.reference_feed_client import ReferenceFeedClient
+from bots.clients.binance_client import BinanceClient
 from bots.clients.spot_client import SpotAsyncClient
 from bots.controllers.controller_runner import main_arguments, run_controllers
 from bots.controllers.trade_replay_controller import (
@@ -28,7 +28,7 @@ async def main_async() -> int:
     spots = {account: await SpotAsyncClient.create(account.api_key, account.api_secret,
                                                    api_url=settings.spot_api_url)
              for pair in pairs.values() for account in pair}
-    feed = await ReferenceFeedClient.create(rest_url=settings.feed_rest_url,
+    feed = await BinanceClient.create(rest_url=settings.feed_rest_url,
                                               stream_url=settings.feed_stream_url)
     try:
         controllers = [
