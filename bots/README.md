@@ -30,10 +30,11 @@ It shows whether the stack, the accounts and the markets are fine, and a menu:
 | --- | --- |
 | 1 | Check everything: places one test order far from the price, and cancels it |
 | 2 | Show the markets |
-| 3 | Create the bot accounts, funded, and write their API keys to `config/accounts.json` |
+| 3 | Create the bot accounts, funded, and write their API keys to `config/accounts_trade.json` |
 | 4 | Cancel every open order of the bot accounts |
 | 5 | Run the trade simulator |
 | 6 | Change the simulator's settings |
+| 7 | Create the copy trading accounts, one leader and its followers, in `config/accounts_copy.json` |
 
 On a fresh stack, create the accounts first.
 
@@ -91,7 +92,7 @@ A market's own values go in its own table and override the ones above, for examp
 | `count` | `150` | How many accounts |
 | `label` | `"bot"` | Prefix of their emails |
 | `fund` | `"1000000"` | Credited of every asset to each |
-| `file` | `"config/accounts.json"` | Where their API keys are written |
+| `file` | `"config/accounts_trade.json"` | Where their API keys are written |
 
 `[spot]` and `[reference_feed]` are the addresses: spot-open-api for trading, web-bff for creating
 and funding accounts in the dev profile, and the public market the simulator follows.

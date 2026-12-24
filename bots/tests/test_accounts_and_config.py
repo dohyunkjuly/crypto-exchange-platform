@@ -19,7 +19,8 @@ class TestAccounts:
 
         assert len(json.loads(path.read_text())["accounts"]) == 2
         one = {"password": "p", "accounts": CREATED["accounts"][:1]}
-        assert Account.save_all(path, one, overwrite=True) == 1
+        Account.save_all(path, one, overwrite=True)
+        assert len(Account.load_all(path)) == 1
 
 class TestAccountsFor:
     CONFIG = ('[pricer]\nsymbols = ["BTCUSDT", "ETHUSDT"]\n'

@@ -48,8 +48,10 @@ class Settings:
     feed_rest_url: str
     feed_stream_url: str
     accounts_file: Path
+    copy_accounts_file: Path
     controllers: dict[str, dict[str, Any]] = field(default_factory=dict)
     accounts: dict[str, Any] = field(default_factory=dict)
+    copy_trading: dict[str, Any] = field(default_factory=dict)
     config_file: Path = DEFAULT_CONFIG
 
     ACCOUNTS_PER_SYMBOL: ClassVar[dict[str, int]] = {"trade_replay": 2}
@@ -59,13 +61,9 @@ class Settings:
         path = path or Path(Env.get_str("BOTS_CONFIG") or DEFAULT_CONFIG)
         raw = tomllib.loads(path.read_text()) if path.exists() else {}
         spot, feed, accounts = raw.get("spot", {}), raw.get("reference_feed", {}), raw.get("accounts", {})
+        copy_trading = raw.get("copy_trading", {})
 
-        accounts_file = Path(Env.get_str("BOTS_ACCOUNTS_FILE")
-                             or accounts.get("file", "config/accounts.json"))
-        if not accounts_file.is_absolute():
-            accounts_file = BOTS_DIR / accounts_file
-
-        known = {"spot", "reference_feed", "accounts"}
+        known = {"spot", "reference_feed", "accounts", "copy_trading"}
         return cls(
             spot_api_url=Env.get_str("BOTS_SPOT_API_URL") or spot.get("api_url", "http://localhost:8080"),
             spot_dev_url=Env.get_str("BOTS_SPOT_DEV_URL") or spot.get("dev_url", "http://localhost:8081"),
@@ -73,11 +71,19 @@ class Settings:
             or feed.get("rest_url", "https://api.binance.com"),
             feed_stream_url=Env.get_str("BOTS_FEED_STREAM_URL")
             or feed.get("stream_url", "wss://stream.binance.com:9443"),
-            accounts_file=accounts_file,
+            accounts_file=cls._in_bots_dir(Env.get_str("BOTS_ACCOUNTS_FILE")
+                                           or accounts.get("file", "config/accounts_trade.json")),
+            copy_accounts_file=cls._in_bots_dir(copy_trading.get("file", "config/accounts_copy.json")),
             accounts=accounts,
+            copy_trading=copy_trading,
             config_file=path,
             controllers={k: v for k, v in raw.items() if k not in known and isinstance(v, dict)},
         )
+
+    @staticmethod
+    def _in_bots_dir(file: str) -> Path:
+        path = Path(file)
+        return path if path.is_absolute() else BOTS_DIR / path
 
     def write(self, table: str, key: str, value: str | int | bool | list[str]) -> "Settings":
         written = json.dumps(value)

@@ -24,9 +24,8 @@ next-env.d.ts
 .env*.local
 
 # ---- Python / bots ----------------------------------------------------------
-# accounts.json holds the bot accounts' API secrets. `bots` writes it and it is
-# the only copy, but it is a local credential and never committed.
-bots/config/accounts.json
+bots/config/accounts_trade.json
+bots/config/accounts_copy.json
 # One log file per controller. They are appended to forever and never committed.
 bots/data/
 __pycache__/

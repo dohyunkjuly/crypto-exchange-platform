@@ -4,7 +4,6 @@ import sys
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -28,14 +27,12 @@ class BotsCli:
     UNKNOWN_KEY = 2101
     MAX_SKEW_MS = 1_000
     AT_ONCE = 32
+    DEV_BATCH = 500
     SETTLED_AFTER_SECONDS = 60
     ON_THE_BOOK = (OrderStatus.NEW, OrderStatus.PARTIALLY_FILLED)
 
-    def __init__(self, config: Path | None = None, ask: Callable[[str], str] = input,
-                 say: Callable[[str], None] = print):
+    def __init__(self, config: Path | None = None):
         self.settings = Settings.load(config)
-        self._ask_person = ask
-        self._say_line = say
         self.public: SpotAsyncClient | None = None
         self.web: WebAsyncClient | None = None
         self.feed: BinanceClient | None = None
@@ -50,48 +47,41 @@ class BotsCli:
         self.feed = await BinanceClient.create(rest_url=self.settings.feed_rest_url,
                                                stream_url=self.settings.feed_stream_url)
         actions = {"1": self.check_everything, "2": self.show_markets, "3": self.create_accounts,
-                   "4": self.cancel_every_order, "5": self.run_simulator, "6": self.change_settings}
+                   "4": self.cancel_every_order, "5": self.run_simulator, "6": self.change_settings,
+                   "7": self.create_copy_accounts}
         try:
             while True:
                 await self._state_of_things()
-                self._say("")
-                self._say("  1  Check everything (places one test order far from the price, and cancels it)")
-                self._say("  2  Show the markets")
-                self._say("  3  Create bot accounts")
-                self._say("  4  Cancel every open order of the bot accounts")
-                self._say("  5  Run the trade simulator")
-                self._say("  6  Settings")
-                self._say("  q  Quit")
-                choice = self._ask("> ").lower()
+                print()
+                print("  1  Check everything (places one test order far from the price, and cancels it)")
+                print("  2  Show the markets")
+                print("  3  Create bot accounts")
+                print("  4  Cancel every open order of the bot accounts")
+                print("  5  Run the trade simulator")
+                print("  6  Settings")
+                print("  7  Create copy trading accounts")
+                print("  q  Quit")
+                choice = input("> ").strip().lower()
                 if choice in ("q", "quit", "exit"):
                     return 0
                 if choice in actions:
-                    self._say("")
+                    print()
                     await actions[choice]()
-                    self._ask("\nEnter to go back to the menu ")
+                    input("\nEnter to go back to the menu ")
         except (EOFError, KeyboardInterrupt):
             return 0
         finally:
             await asyncio.gather(self.public.close(), self.web.close(), self.feed.close())
 
-    def _say(self, text: str, *values) -> None:
-        self._say_line(text % values if values else text)
-
-    def _problem(self, text: str, *values) -> None:
-        self._say_line("  !! " + (text % values if values else text))
-
-    def _ask(self, question: str) -> str:
-        return self._ask_person(question).strip()
-
     def _yes(self, question: str, *, default: bool) -> bool:
-        answer = self._ask(f"{question} [{'Y/n' if default else 'y/N'}] ").lower()
+        answer = input(f"{question} [{'Y/n' if default else 'y/N'}] ").strip().lower()
         return default if not answer else answer in ("y", "yes")
 
     def _symbols(self) -> list[str]:
         return list(self.settings.controller(self.SIMULATOR).get("symbols", [])) or ["BTCUSDT"]
 
     async def _state_of_things(self) -> int:
-        self._say("")
+        print()
         self._markets_listed, problems = await self._stack()
         if self._markets_listed is None:
             self._accounts_listed = []
@@ -105,58 +95,88 @@ class BotsCli:
             await self._markets(self._markets_listed)
             if self._accounts_listed:
                 problems += await self._round_trip(self._markets_listed, self._accounts_listed)
-        self._say("")
-        self._say("FAILED: %d problem%s, marked !! above", problems, "" if problems == 1 else "s") \
-            if problems else self._say("OK: everything the bots need is there and working")
+        print()
+        if problems:
+            print(f"FAILED: {problems} problem{'' if problems == 1 else 's'}, marked !! above")
+        else:
+            print("OK: everything the bots need is there and working")
 
     async def show_markets(self) -> None:
         if self._markets_listed is None:
-            self._problem("the trading API is down, so there is nothing to show")
+            print("  !! the trading API is down, so there is nothing to show")
         else:
             await self._markets(self._markets_listed)
 
     async def create_accounts(self) -> None:
-        table, out = self.settings.accounts, self.settings.accounts_file
+        table = self.settings.accounts
         count = self._number("How many accounts?", default=int(table.get("count", 150)), low=2, high=1000)
-        fund = table.get("fund", "1000000")
+        out = self.settings.accounts_file
+        held = len(Account.load_all(out)) if out.exists() else 0
+        created = await self._create(count, table.get("label", "bot"), table.get("fund", "1000000"), out,
+                                     f"{held} accounts, and {self._working_accounts} of them work")
+        if created:
+            Account.save_all(out, created, overwrite=True)
+            print(f"Wrote {count} accounts to {out}")
 
+    async def create_copy_accounts(self) -> None:
+        table = self.settings.copy_trading
+        followers = self._number("How many followers?", default=int(table.get("followers", 5)),
+                                 low=1, high=1000)
+        out = self.settings.copy_accounts_file
+        held = 1 + len(Account.load_copy(out)[1]) if out.exists() else 0
+        created = await self._create(1 + followers, table.get("label", "copy"), table.get("fund", "100000"),
+                                     out, f"{held} accounts")
+        if not created:
+            return
+
+        leader, *theirs = created["accounts"]
+        Account.save_all(out, {"password": created["password"], "leader": leader, "followers": theirs},
+                         overwrite=True)
+        print(f"Wrote one leader and {followers} followers to {out}")
+        self.settings = self.settings.write("copy_trading", "followers", followers)
+
+    async def _create(self, count: int, label: str, fund: str, out: Path, held: str) -> dict | None:
         if out.exists():
-            self._say("%s already holds %d accounts, and %d of them work.",
-                      out.name, len(self._accounts_listed), self._working_accounts)
-            self._say("Creating new ones adds %d more users to the database and replaces that file.", count)
-            self._say("The old accounts stay in the database, but their API secrets are in that file and")
-            self._say("nowhere else: once it is replaced, nothing can trade as them again.")
+            print(f"{out.name} already holds {held}.")
+            print(f"Creating new ones adds {count} more users to the database and replaces that file.")
+            print("The old accounts stay in the database, but their API secrets are in that file and")
+            print("nowhere else: once it is replaced, nothing can trade as them again.")
             if not self._yes(f"Replace them with {count} new accounts?", default=False):
-                self._say("Nothing was changed.")
-                return
+                print("Nothing was changed.")
+                return None
         elif not self._yes(f"Create {count} accounts, each funded with {self._money(fund)} of every asset?",
                            default=True):
-            return
+            return None
 
         slow = await WebAsyncClient.create(bff_url=self.settings.spot_dev_url, request_timeout=300.0)
         try:
-            self._say("Creating %d accounts...", count)
-            created = await slow.create_dev_accounts(count, table.get("label", "bot"), fund)
+            print(f"Creating {count} accounts...")
+            created = {"password": "", "accounts": []}
+            while len(created["accounts"]) < count:
+                batch = await slow.create_dev_accounts(
+                    min(self.DEV_BATCH, count - len(created["accounts"])), label, fund)
+                created["password"] = batch["password"]
+                created["accounts"] += batch["accounts"]
         except (SpotApiError, httpx.HTTPError) as e:
-            self._problem("could not create accounts: %s", self._short(e))
-            self._say("It needs the local stack, dev profile included: docker compose --profile full up -d")
-            return
+            print(f"  !! could not create accounts: {self._short(e)}")
+            print("It needs the local stack, dev profile included: docker compose --profile full up -d")
+            return None
         finally:
             await slow.close()
-        self._say("Wrote %d accounts to %s", Account.save_all(out, created, overwrite=True), out)
+        return created
 
     async def cancel_every_order(self) -> None:
         if not self._open_orders:
-            self._say("No bot account has an open order.")
+            print("No bot account has an open order.")
             return
-        self._say("The bot accounts have %d open orders.", self._open_orders)
-        self._say("If the simulator is running it will put its orders straight back, so stop it first.")
+        print(f"The bot accounts have {self._open_orders} open orders.")
+        print("If the simulator is running it will put its orders straight back, so stop it first.")
         if not self._yes(f"Cancel all {self._open_orders}?", default=False):
-            self._say("Nothing was changed.")
+            print("Nothing was changed.")
             return
         at_once = asyncio.Semaphore(self.AT_ONCE)
         cancelled = await asyncio.gather(*(self._cancel_all_of(a, at_once) for a in self._accounts_listed))
-        self._say("Asked the exchange to cancel the orders of %d accounts.", sum(cancelled))
+        print(f"Asked the exchange to cancel the orders of {sum(cancelled)} accounts.")
 
     async def _cancel_all_of(self, account: Account, at_once: asyncio.Semaphore) -> bool:
         async with at_once:
@@ -168,25 +188,26 @@ class BotsCli:
                 await client.cancel_all_orders()
                 return True
             except (SpotApiError, httpx.HTTPError) as e:
-                self._problem("%s: %s", account.email, self._short(e))
+                print(f"  !! {account.email}: {self._short(e)}")
                 return False
             finally:
                 await client.close()
 
     async def run_simulator(self) -> None:
         listed = self._symbols()
-        self._say("It replays the reference feed onto our markets, between two bot accounts a market, over")
-        self._say("a book of %s orders a side that it keeps around the price.",
-                  self.settings.controller(self.SIMULATOR).get("resting_orders_per_side", 150))
-        self._say("Markets in the settings: %s", ", ".join(listed))
-        answer = self._ask("Which markets? Enter for all of them, or name some (BTCUSDT,ETHUSDT): ").upper()
+        print("It replays the reference feed onto our markets, between two bot accounts a market, over")
+        resting = self.settings.controller(self.SIMULATOR).get("resting_orders_per_side", 150)
+        print(f"a book of {resting} orders a side that it keeps around the price.")
+        print(f"Markets in the settings: {', '.join(listed)}")
+        answer = input("Which markets? Enter for all of them, or name some (BTCUSDT,ETHUSDT): ")
+        answer = answer.strip().upper()
         symbols = [x.strip() for x in answer.split(",") if x.strip()] or listed
         unknown = [x for x in symbols if x not in listed]
         if unknown:
-            self._problem("%s: not in the settings. Add a market there first (6), so it gets accounts.",
-                          ", ".join(unknown))
+            print(f"  !! {', '.join(unknown)}: not in the settings. Add a market there first (6), "
+                  "so it gets accounts.")
             return
-        self._say("Starting. Ctrl-C stops it, cancels what it has resting, and comes back here.\n")
+        print("Starting. Ctrl-C stops it, cancels what it has resting, and comes back here.\n")
         ours = signal.signal(signal.SIGINT, signal.SIG_IGN)
         try:
             simulator = await asyncio.create_subprocess_exec(
@@ -199,21 +220,21 @@ class BotsCli:
     async def change_settings(self) -> None:
         while True:
             value = self.settings.controller(self.SIMULATOR).get
-            self._say("The trade simulator (%s)", self.settings.config_file)
-            self._say("  1  Markets                     %s", ", ".join(self._symbols()))
-            self._say("  2  Orders kept on each side    %s", value("resting_orders_per_side", 150))
-            self._say("  3  A resting order's size      about %s of the quote asset",
-                      value("order_notional", "200"))
-            self._say("  4  A replayed trade's size     %s to %s of the quote asset",
-                      value("trade_notional_min", "10"), value("trade_notional_max", "100"))
-            self._say("  5  How far from the price      %s to %s bps",
-                      value("liquidity_min_bps", "5"), value("liquidity_max_bps", "300"))
-            self._say("  6  When to trade               %s",
-                      "on every print" if value("replay_every_trade", True)
-                      else f"every {value('trade_interval_seconds', '1')} s at the price then")
-            self._say("  A market's own sizes go under [%s.SYMBOL] in the file.", self.SIMULATOR)
-            self._say("  b  Back")
-            choice = self._ask("> ").lower()
+            print(f"The trade simulator ({self.settings.config_file})")
+            when = ("on every print" if value("replay_every_trade", True)
+                    else f"every {value('trade_interval_seconds', '1')} s at the price then")
+            print(f"  1  Markets                     {', '.join(self._symbols())}")
+            print(f"  2  Orders kept on each side    {value('resting_orders_per_side', 150)}")
+            print(f"  3  A resting order's size      about {value('order_notional', '200')} "
+                  "of the quote asset")
+            print(f"  4  A replayed trade's size     {value('trade_notional_min', '10')} to "
+                  f"{value('trade_notional_max', '100')} of the quote asset")
+            print(f"  5  How far from the price      {value('liquidity_min_bps', '5')} to "
+                  f"{value('liquidity_max_bps', '300')} bps")
+            print(f"  6  When to trade               {when}")
+            print(f"  A market's own sizes go under [{self.SIMULATOR}.SYMBOL] in the file.")
+            print("  b  Back")
+            choice = input("> ").strip().lower()
             if choice in ("b", "", "q"):
                 return
             if choice == "1":
@@ -229,26 +250,26 @@ class BotsCli:
                 self._set_range("liquidity_min_bps", "liquidity_max_bps", "distance from the price, in bps")
             elif choice == "6":
                 self._set_when_to_trade()
-            self._say("")
+            print()
 
     def _set(self, key: str, value) -> None:
         if value is not None:
             self.settings = self.settings.write(self.SIMULATOR, key, value)
-            self._say("Saved. The simulator reads it the next time it starts.")
+            print("Saved. The simulator reads it the next time it starts.")
 
     def _set_markets(self) -> None:
         known = sorted(self._markets_listed or {})
         if known:
-            self._say("The exchange trades: %s", ", ".join(known))
-        self._say("Each market takes two bot accounts; there are %d.", len(self._accounts_listed))
-        answer = self._ask("Markets, separated by commas: ").upper()
+            print(f"The exchange trades: {', '.join(known)}")
+        print(f"Each market takes two bot accounts; there are {len(self._accounts_listed)}.")
+        answer = input("Markets, separated by commas: ").strip().upper()
         symbols = [x.strip() for x in answer.split(",") if x.strip()]
         unknown = [x for x in symbols if known and x not in known]
         if not symbols or unknown:
-            self._problem("not changed: %s",
-                          f"{', '.join(unknown)} is not traded here" if unknown else "none given")
+            why = f"{', '.join(unknown)} is not traded here" if unknown else "none given"
+            print(f"  !! not changed: {why}")
         elif self._accounts_listed and len(symbols) * 2 > len(self._accounts_listed):
-            self._problem("not changed: %d markets need %d accounts", len(symbols), len(symbols) * 2)
+            print(f"  !! not changed: {len(symbols)} markets need {len(symbols) * 2} accounts")
         else:
             self._set("symbols", symbols)
 
@@ -258,7 +279,7 @@ class BotsCli:
             return
         seconds = self._amount("Seconds between trades?")
         if seconds is None:
-            self._problem("not changed: seconds has to be a number above zero")
+            print("  !! not changed: seconds has to be a number above zero")
             return
         self._set("replay_every_trade", False)
         self._set("trade_interval_seconds", seconds)
@@ -266,21 +287,21 @@ class BotsCli:
     def _set_range(self, low_key: str, high_key: str, what: str) -> None:
         low, high = self._amount(f"Smallest {what}?"), self._amount(f"Largest {what}?")
         if low is None or high is None or D(low) > D(high):
-            self._problem("not changed: the smallest has to be a number no larger than the largest")
+            print("  !! not changed: the smallest has to be a number no larger than the largest")
             return
         self._set(low_key, low)
         self._set(high_key, high)
 
     def _number(self, question: str, *, default: int, low: int, high: int) -> int:
-        answer = self._ask(f"{question} Enter for {default}: ")
+        answer = input(f"{question} Enter for {default}: ").strip()
         if answer.isdigit() and low <= int(answer) <= high:
             return int(answer)
         if answer:
-            self._say("Not a number from %d to %d; using %d.", low, high, default)
+            print(f"Not a number from {low} to {high}; using {default}.")
         return default
 
     def _amount(self, question: str) -> str | None:
-        answer = self._ask(f"{question} ")
+        answer = input(f"{question} ").strip()
         try:
             return answer if D(answer) > 0 else None
         except (InvalidOperation, ValueError):
@@ -292,13 +313,12 @@ class BotsCli:
             server_time = (await self.public.get_server_time())["serverTime"]
             skew = SpotAsyncClient._get_timestamp() - self._to_ms(server_time)
             markets = Market.all_from_api(await self.public.get_markets_info())
-            self._say("trading API %s: up, clock %+d ms", self.settings.spot_api_url, skew)
+            print(f"trading API {self.settings.spot_api_url}: up, clock {skew:+d} ms")
             if abs(skew) > self.MAX_SKEW_MS:
-                self._problem("clock is %+d ms from the server's: signed requests will be refused (2103)",
-                                  skew)
+                print(f"  !! clock is {skew:+d} ms from the server's: signed requests will be refused (2103)")
                 problems += 1
         except (httpx.HTTPError, SpotApiError) as e:
-            self._problem("trading API %s: DOWN (%s)", self.settings.spot_api_url, self._short(e))
+            print(f"  !! trading API {self.settings.spot_api_url}: DOWN ({self._short(e)})")
             problems += 1
 
         try:
@@ -309,19 +329,18 @@ class BotsCli:
             state = "absent" if e.status == 404 else "up"
         except httpx.HTTPError as e:
             state = f"DOWN ({self._short(e)})"
-        self._say("dev endpoints %s/dev: %s", self.settings.spot_dev_url, state)
+        print(f"dev endpoints {self.settings.spot_dev_url}/dev: {state}")
 
         try:
             await self.feed.get_ticker_price("BTCUSDT")
-            self._say("feed %s: up", self.settings.feed_rest_url)
+            print(f"feed {self.settings.feed_rest_url}: up")
         except httpx.HTTPError as e:
-            self._problem("feed %s: DOWN (%s)", self.settings.feed_rest_url, self._short(e))
+            print(f"  !! feed {self.settings.feed_rest_url}: DOWN ({self._short(e)})")
             problems += 1
         return markets, problems
 
     async def _markets(self, markets: dict[str, Market]) -> None:
-        self._say("markets: %d listed, %d trading",
-                         len(markets), sum(m.trading for m in markets.values()))
+        print(f"markets: {len(markets)} listed, {sum(m.trading for m in markets.values())} trading")
 
         tickers = {t["symbol"]: t for t in await self.public.get_tickers()}
         depths = dict(zip(markets, await asyncio.gather(
@@ -340,16 +359,16 @@ class BotsCli:
             if isinstance(depth, dict):
                 bid = depth["bids"][0]["price"] if depth["bids"] else None
                 ask = depth["asks"][0]["price"] if depth["asks"] else None
-            self._say("  %-9s %-8s last %-11s feed %-11s %-8s bid %-11s ask %-11s trades %s",
-                        symbol, markets[symbol].status, self._money(last), self._money(reference), apart,
-                        self._money(bid), self._money(ask),
-                        f"{int(ticker['tradeCount']):,}" if ticker else "0")
+            trades = f"{int(ticker['tradeCount']):,}" if ticker else "0"
+            print(f"  {symbol:<9} {markets[symbol].status:<8} last {self._money(last):<11} "
+                  f"feed {self._money(reference):<11} {apart:<8} bid {self._money(bid):<11} "
+                  f"ask {self._money(ask):<11} trades {trades}")
 
     async def _accounts(self) -> tuple[list[Account], int]:
         try:
             accounts = Account.load_all(self.settings.accounts_file)
         except (FileNotFoundError, ValueError) as e:
-            self._problem("accounts: none (%s)", e)
+            print(f"  !! accounts: none ({e})")
             return [], 1
 
         at_once = asyncio.Semaphore(self.AT_ONCE)
@@ -359,23 +378,21 @@ class BotsCli:
         orders = [o for x in known for o in x["orders"]]
         self._working_accounts, self._open_orders = can_trade, len(orders)
 
-        self._say("accounts: %d in file, %d in database, %d can trade",
-                         len(accounts), len(known), can_trade)
+        print(f"accounts: {len(accounts)} in file, {len(known)} in database, {can_trade} can trade")
         by_status = Counter(o["status"] for o in orders)
-        self._say("open orders: %d%s", len(orders),
-                    f" ({', '.join(f'{status} {count}' for status, count in sorted(by_status.items()))})"
-                    if orders else "")
+        statuses = ", ".join(f"{status} {count}" for status, count in sorted(by_status.items()))
+        print(f"open orders: {len(orders)}{f' ({statuses})' if orders else ''}")
 
         problems = 0
         if len(known) < len(accounts):
-            self._problem("%d accounts are not in this database", len(accounts) - len(known))
+            print(f"  !! {len(accounts) - len(known)} accounts are not in this database")
             problems += 1
         if can_trade < len(known):
-            self._problem("%d accounts may not trade", len(known) - can_trade)
+            print(f"  !! {len(known) - can_trade} accounts may not trade")
             problems += 1
         lost = await self._ghosts(orders)
         if lost:
-            self._problem("%d open orders are not on the book: the engine does not have them", len(lost))
+            print(f"  !! {len(lost)} open orders are not on the book: the engine does not have them")
             problems += 1
         return accounts, problems
 
@@ -409,7 +426,7 @@ class BotsCli:
         symbol, index = self._symbols()[0], 0
         market = markets.get(symbol)
         if index >= len(accounts) or market is None or not market.trading:
-            self._problem("no test order: %s is not a market that is trading", symbol)
+            print(f"  !! no test order: {symbol} is not a market that is trading")
             return 1
         account = accounts[index]
         spot = await SpotAsyncClient.create(account.api_key, account.api_secret,
@@ -430,29 +447,30 @@ class BotsCli:
                                              client_order_id=client_order_id)
             order_id = placed["orderId"]
             timings["place"] = self._ms(started)
-            self._say("placed %s as %s: BUY %s @ %s (reference %s)",
-                        order_id, account.email, fmt(quantity), fmt(price), fmt(reference))
+            print(f"placed {order_id} as {account.email}: BUY {fmt(quantity)} @ {fmt(price)} "
+                  f"(reference {fmt(reference)})")
 
             started = time.perf_counter()
             read = await spot.get_order(order_id)
             timings["read"] = self._ms(started)
             if read["clientOrderId"] != client_order_id:
                 raise ValueError("read back a different order than was placed")
-            self._say("read back: %s", read["status"])
+            print(f"read back: {read['status']}")
 
             started = time.perf_counter()
             await spot.cancel_order(order_id)
             status = await self._await_closed(spot, order_id)
             timings["cancel"] = self._ms(started)
             order_id = None
-            self._say("cancelled: %s", status)
+            print(f"cancelled: {status}")
             if status != OrderStatus.CANCELED:
                 raise ValueError(f"the order ended {status}, not CANCELED")
 
-            self._say("latency ms: %s", "  ".join(f"{step} {ms:.0f}" for step, ms in timings.items()))
+            latency = "  ".join(f"{step} {ms:.0f}" for step, ms in timings.items())
+            print(f"latency ms: {latency}")
             return 0
         except (SpotApiError, ValueError, httpx.HTTPError) as e:
-            self._problem("test order failed: %s", self._short(e))
+            print(f"  !! test order failed: {self._short(e)}")
             return 1
         finally:
             if order_id is not None:

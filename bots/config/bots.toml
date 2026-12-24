@@ -7,10 +7,16 @@ rest_url = "https://api.binance.com"
 stream_url = "wss://stream.binance.com:9443"
 
 [accounts]
-file = "config/accounts.json"
+file = "config/accounts_trade.json"
 count = 150
 label = "bot"
 fund = "1000000"
+
+[copy_trading]
+file = "config/accounts_copy.json"
+followers = 5
+label = "copy"
+fund = "100000"
 
 [trade_replay]
 resting_orders_per_side = 150
