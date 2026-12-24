@@ -80,37 +80,3 @@ class TestAccountsFor:
     def test_a_market_the_config_does_not_list_is_refused_rather_than_given_the_next_ones(self, tmp_path):
         with pytest.raises(ValueError, match="does not list XRPUSDT"):
             self.settings(tmp_path).accounts_for("pricer", ["BTCUSDT", "XRPUSDT"])
-
-class TestWrite:
-    CONFIG = ('# why this file exists\n[spot]\napi_url = "http://x"\n\n[sim]\n# how deep the book is\n'
-              'depth = 150   # per side\nsymbols = ["BTCUSDT", "ETHUSDT"]\n\n[other]\ndepth = 1\n')
-
-    def written(self, tmp_path, key, value):
-        config = tmp_path / "bots.toml"
-        config.write_text(self.CONFIG)
-        return Settings.load(config).write("sim", key, value), config.read_text()
-
-    def test_one_value_changes_and_every_comment_and_every_other_line_stays(self, tmp_path):
-        settings, text = self.written(tmp_path, "depth", 20)
-
-        assert settings.controller("sim")["depth"] == 20
-        assert text == self.CONFIG.replace("depth = 150   # per side", "depth = 20   # per side")
-
-    def test_the_same_key_in_another_table_is_not_the_one_changed(self, tmp_path):
-        settings, _ = self.written(tmp_path, "depth", 20)
-        assert settings.controller("other")["depth"] == 1
-
-    def test_a_list_and_a_string_are_written_as_toml_reads_them(self, tmp_path):
-        settings, _ = self.written(tmp_path, "symbols", ["SOLUSDT"])
-        assert settings.controller("sim")["symbols"] == ["SOLUSDT"]
-        settings, _ = self.written(tmp_path, "size", "55.5")
-        assert settings.controller("sim")["size"] == "55.5"
-
-    def test_a_flag_is_written_as_toml_reads_it(self, tmp_path):
-        settings, text = self.written(tmp_path, "every", False)
-        assert settings.controller("sim")["every"] is False
-        assert "every = false" in text
-
-    def test_a_key_the_table_does_not_have_yet_is_added_to_that_table(self, tmp_path):
-        settings, _ = self.written(tmp_path, "size", "10")
-        assert settings.controller("sim") == {"size": "10", "depth": 150, "symbols": ["BTCUSDT", "ETHUSDT"]}

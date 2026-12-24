@@ -1,6 +1,4 @@
-import json
 import os
-import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -45,8 +43,6 @@ class Env:
 class Settings:
     spot_api_url: str
     spot_dev_url: str
-    feed_rest_url: str
-    feed_stream_url: str
     accounts_file: Path
     copy_accounts_file: Path
     controllers: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -60,17 +56,13 @@ class Settings:
     def load(cls, path: Path | None = None) -> "Settings":
         path = path or Path(Env.get_str("BOTS_CONFIG") or DEFAULT_CONFIG)
         raw = tomllib.loads(path.read_text()) if path.exists() else {}
-        spot, feed, accounts = raw.get("spot", {}), raw.get("reference_feed", {}), raw.get("accounts", {})
+        spot, accounts = raw.get("spot", {}), raw.get("accounts", {})
         copy_trading = raw.get("copy_trading", {})
 
-        known = {"spot", "reference_feed", "accounts", "copy_trading"}
+        known = {"spot", "accounts", "copy_trading"}
         return cls(
             spot_api_url=Env.get_str("BOTS_SPOT_API_URL") or spot.get("api_url", "http://localhost:8080"),
             spot_dev_url=Env.get_str("BOTS_SPOT_DEV_URL") or spot.get("dev_url", "http://localhost:8081"),
-            feed_rest_url=Env.get_str("BOTS_FEED_REST_URL")
-            or feed.get("rest_url", "https://api.binance.com"),
-            feed_stream_url=Env.get_str("BOTS_FEED_STREAM_URL")
-            or feed.get("stream_url", "wss://stream.binance.com:9443"),
             accounts_file=cls._in_bots_dir(Env.get_str("BOTS_ACCOUNTS_FILE")
                                            or accounts.get("file", "config/accounts_trade.json")),
             copy_accounts_file=cls._in_bots_dir(copy_trading.get("file", "config/accounts_copy.json")),
@@ -84,25 +76,6 @@ class Settings:
     def _in_bots_dir(file: str) -> Path:
         path = Path(file)
         return path if path.is_absolute() else BOTS_DIR / path
-
-    def write(self, table: str, key: str, value: str | int | bool | list[str]) -> "Settings":
-        written = json.dumps(value)
-        lines = self.config_file.read_text().splitlines()
-        inside, header = False, None
-        for i, line in enumerate(lines):
-            if line.startswith("["):
-                inside = line.strip() == f"[{table}]"
-                header = i if inside else header
-            elif inside and re.match(rf"{re.escape(key)}\s*=", line):
-                comment = re.search(r"\s+#.*$", line)
-                lines[i] = f"{key} = {written}{comment.group(0) if comment else ''}"
-                break
-        else:
-            if header is None:
-                raise KeyError(f"[{table}] is not in {self.config_file}")
-            lines.insert(header + 1, f"{key} = {written}")
-        self.config_file.write_text("\n".join(lines) + "\n")
-        return Settings.load(self.config_file)
 
     def controller(self, name: str) -> dict[str, Any]:
         return self.controllers.get(name, {})

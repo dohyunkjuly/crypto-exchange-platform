@@ -9,16 +9,11 @@ __all__ = ["BinanceClient"]
 
 class BinanceClient:
 
-    def __init__(
-        self,
-        *,
-        rest_url: str = "https://api.binance.com",
-        stream_url: str = "wss://stream.binance.com:9443",
-        request_timeout: float = 10.0,
-    ):
+    REST_URL = "https://api.binance.com"
+    STREAM_URL = "wss://stream.binance.com:9443"
+
+    def __init__(self, *, request_timeout: float = 10.0):
         self.request_timeout = request_timeout
-        self._base = rest_url.rstrip("/")
-        self._stream = stream_url.rstrip("/")
         self._session = None
         self._logger = logging.getLogger(self.__class__.__name__)
 
@@ -40,7 +35,7 @@ class BinanceClient:
         if self._session is None or self._session.is_closed:
             await self._init_session()
         params = {k: v for k, v in (params or {}).items() if v is not None}
-        response = await self._session.request(method, self._base + path, params=params)
+        response = await self._session.request(method, self.REST_URL + path, params=params)
         if response.status_code != 200:
             self._logger.error("feed request failed: %s %s -> %s %s",
                                method, path, response.status_code, response.text[:200])
@@ -69,26 +64,26 @@ class BinanceClient:
             "startTime": start_time, "endTime": end_time})
 
     async def ws_trade(self, symbol: str):
-        return await self._connect_websocket(f"{self._stream}/ws/{symbol.lower()}@trade")
+        return await self._connect_websocket(f"{self.STREAM_URL}/ws/{symbol.lower()}@trade")
 
     async def ws_agg_trade(self, symbol: str):
-        return await self._connect_websocket(f"{self._stream}/ws/{symbol.lower()}@aggTrade")
+        return await self._connect_websocket(f"{self.STREAM_URL}/ws/{symbol.lower()}@aggTrade")
 
     async def ws_book_ticker(self, symbol: str):
-        return await self._connect_websocket(f"{self._stream}/ws/{symbol.lower()}@bookTicker")
+        return await self._connect_websocket(f"{self.STREAM_URL}/ws/{symbol.lower()}@bookTicker")
 
     async def ws_mini_ticker(self, symbol: str):
-        return await self._connect_websocket(f"{self._stream}/ws/{symbol.lower()}@miniTicker")
+        return await self._connect_websocket(f"{self.STREAM_URL}/ws/{symbol.lower()}@miniTicker")
 
     async def ws_klines(self, symbol: str, interval: str):
-        return await self._connect_websocket(f"{self._stream}/ws/{symbol.lower()}@kline_{interval}")
+        return await self._connect_websocket(f"{self.STREAM_URL}/ws/{symbol.lower()}@kline_{interval}")
 
     async def ws_depth(self, symbol: str, levels: int = 20, speed_ms: int = 100):
         return await self._connect_websocket(
-            f"{self._stream}/ws/{symbol.lower()}@depth{levels}@{speed_ms}ms")
+            f"{self.STREAM_URL}/ws/{symbol.lower()}@depth{levels}@{speed_ms}ms")
 
     async def ws_combined(self, streams: list[str]):
-        return await self._connect_websocket(f"{self._stream}/stream?streams={'/'.join(streams)}")
+        return await self._connect_websocket(f"{self.STREAM_URL}/stream?streams={'/'.join(streams)}")
 
     async def _connect_websocket(self, url: str):
         return await websockets.connect(url, ping_interval=20, close_timeout=1)

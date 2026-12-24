@@ -28,8 +28,7 @@ async def main_async() -> int:
     spots = {account: await SpotAsyncClient.create(account.api_key, account.api_secret,
                                                    api_url=settings.spot_api_url)
              for pair in pairs.values() for account in pair}
-    feed = await BinanceClient.create(rest_url=settings.feed_rest_url,
-                                              stream_url=settings.feed_stream_url)
+    feed = await BinanceClient.create()
     try:
         controllers = [
             TradeReplayController(symbol, spots[pairs[symbol][0]], spots[pairs[symbol][1]],

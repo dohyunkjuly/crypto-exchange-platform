@@ -2,10 +2,6 @@
 api_url = "http://localhost:8080"
 dev_url = "http://localhost:8081"
 
-[reference_feed]
-rest_url = "https://api.binance.com"
-stream_url = "wss://stream.binance.com:9443"
-
 [accounts]
 file = "config/accounts_trade.json"
 count = 150
@@ -27,7 +23,6 @@ trade_notional_min = "10"
 trade_notional_max = "100"
 replay_every_trade = false
 trade_interval_seconds = "2"
-# Keep on one line: the CLI's "Markets" rewrites it.
 symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "BCHUSDT", "DOTUSDT", "LINKUSDT", "LTCUSDT", "TRXUSDT"]
 
 [trade_replay.BTCUSDT]
