@@ -23,13 +23,15 @@ import com.exchange.spot.order.OrderService;
 import com.exchange.spot.symbol.SpotSymbol;
 import com.exchange.spot.symbol.SpotSymbolRepository;
 import com.exchange.user.eligibility.EligibilityService;
-import com.exchange.user.identity.UserRepository;
 import com.exchange.wallet.balance.Balance;
 import com.exchange.wallet.balance.BalanceRepository;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -54,7 +56,6 @@ public class CopyService {
     private final CopySettingsRepository settings;
     private final SpotSymbolRepository markets;
     private final BalanceRepository balances;
-    private final UserRepository users;
     private final EligibilityService eligibility;
     private final OrderService orderService;
     private final CopyCloseService closes;
@@ -62,14 +63,13 @@ public class CopyService {
 
     public CopyService(CopyFollowRepository follows, CopyOrderRepository copyOrders, CopySettingsRepository settings,
                        SpotSymbolRepository markets, BalanceRepository balances,
-                       UserRepository users, EligibilityService eligibility, OrderService orderService,
+                       EligibilityService eligibility, OrderService orderService,
                        CopyCloseService closes, CopyQuoteAsset quoteAsset) {
         this.follows = follows;
         this.copyOrders = copyOrders;
         this.settings = settings;
         this.markets = markets;
         this.balances = balances;
-        this.users = users;
         this.eligibility = eligibility;
         this.orderService = orderService;
         this.closes = closes;
@@ -84,9 +84,22 @@ public class CopyService {
             return;
         }
         CopySettings set = settings();
+        Set<UUID> copied = copyOrders.followsCopied(lead.getOrderId());
         List<CopyFollow> inTurn = new ArrayList<>(
                 follows.findByLeaderIdAndStatus(lead.getLeaderId(), FollowStatus.ACTIVE));
+        inTurn.removeIf(follow -> copied.contains(follow.getId()));
+        if (inTurn.isEmpty()) {
+            return;
+        }
         Collections.shuffle(inTurn);
+
+        List<Long> accounts = inTurn.stream().map(CopyFollow::getCopyUserId).toList();
+        Set<Long> mayTrade = eligibility.whoCanTrade(accounts);
+        Map<Long, Map<Long, Long>> available = new HashMap<>();
+        for (Balance balance : balances.findByUserIdIn(accounts)) {
+            available.computeIfAbsent(balance.getUserId(), id -> new HashMap<>())
+                    .put(balance.getAssetId(), balance.getAvailable());
+        }
 
         Semaphore slots = new Semaphore(PARALLELISM);
         List<Future<?>> placing = new ArrayList<>(inTurn.size());
@@ -95,9 +108,9 @@ public class CopyService {
                 placing.add(executor.submit(() -> {
                     slots.acquireUninterruptibly();
                     try {
-                        if (!copyOrders.existsByLeadOrderIdAndFollowId(lead.getOrderId(), follow.getId())) {
-                            copyFor(follow, lead, market.get(), set.getFailureLimit());
-                        }
+                        copyFor(follow, lead, market.get(), set.getFailureLimit(),
+                                mayTrade.contains(follow.getCopyUserId()),
+                                available.getOrDefault(follow.getCopyUserId(), Map.of()));
                     } finally {
                         slots.release();
                     }
@@ -123,10 +136,11 @@ public class CopyService {
         }
     }
 
-    private void copyFor(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, int failureLimit) {
-        Plan plan = mayTrade(follow)
-                ? CopySizing.plan(follow, lead, market, available(follow, quoteAsset.id()),
-                        available(follow, market.getBaseAssetId()), follow.getSlippageCapBps())
+    private void copyFor(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, int failureLimit,
+                         boolean mayTrade, Map<Long, Long> available) {
+        Plan plan = mayTrade
+                ? CopySizing.plan(follow, lead, market, available.getOrDefault(quoteAsset.id(), 0L),
+                        available.getOrDefault(market.getBaseAssetId(), 0L), follow.getSlippageCapBps())
                 : new Fail(CopyOrderReason.NOT_ELIGIBLE);
         switch (plan) {
             case Skip skip -> record(follow, lead, market, CopyOrderStatus.SKIPPED, skip.reason());
@@ -195,14 +209,6 @@ public class CopyService {
         if (inRow >= limit && closes.begin(followId, CloseReason.FAILURES)) {
             log.info("follow {} closed after {} failed copies in a row", followId, inRow);
         }
-    }
-
-    private boolean mayTrade(CopyFollow follow) {
-        return users.findById(follow.getCopyUserId()).map(eligibility::canTrade).orElse(false);
-    }
-
-    private long available(CopyFollow follow, Long assetId) {
-        return balances.findByUserIdAndAssetId(follow.getCopyUserId(), assetId).map(Balance::getAvailable).orElse(0L);
     }
 
     private CopySettings settings() {

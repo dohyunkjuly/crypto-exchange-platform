@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,7 +15,8 @@ public interface CopyOrderRepository extends JpaRepository<CopyOrder, UUID> {
 
     Optional<CopyOrder> findByOrderId(UUID orderId);
 
-    boolean existsByLeadOrderIdAndFollowId(UUID leadOrderId, UUID followId);
+    @Query("SELECT o.followId FROM CopyOrder o WHERE o.leadOrderId = :leadOrderId")
+    Set<UUID> followsCopied(@Param("leadOrderId") UUID leadOrderId);
 
     List<CopyOrder> findByFollowIdOrderByCreatedAtDesc(UUID followId, Pageable page);
 

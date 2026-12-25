@@ -16,6 +16,8 @@ import com.exchange.user.identity.User;
 import com.exchange.user.identity.UserRepository;
 import com.exchange.user.kyc.KycLevel;
 import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -132,6 +134,32 @@ class EligibilityServiceTest {
         assertThat(sub.isTradingSuspended()).isFalse();
         assertThatThrownBy(() -> eligibility.requireCanTrade(sub)).isInstanceOf(TradingSuspendedException.class);
         assertThat(eligibility.canTrade(sub)).isFalse();
+    }
+
+    @Test
+    @DisplayName("asked about many at once, the answer for each is the one it gets alone: a sub by its master")
+    void manyAtOnce() {
+        User master = Mockito.spy(user(true, KycLevel.BASIC, true));
+        Mockito.doReturn(7L).when(master).getId();
+        User frozenMaster = Mockito.spy(user(true, KycLevel.BASIC, true));
+        Mockito.doReturn(8L).when(frozenMaster).getId();
+        frozenMaster.setStatus(UserStatus.SUSPENDED);
+        User sub = sub(21L, 7L);
+        User subOfFrozen = sub(22L, 8L);
+        User unverified = Mockito.spy(user(false, KycLevel.BASIC, true));
+        Mockito.doReturn(23L).when(unverified).getId();
+        Mockito.when(users.findAllById(List.of(21L, 22L, 23L, 24L))).thenReturn(List.of(sub, subOfFrozen, unverified));
+        Mockito.when(users.findAllById(Set.of(7L, 8L))).thenReturn(List.of(master, frozenMaster));
+
+        assertThat(eligibility.whoCanTrade(List.of(21L, 22L, 23L, 24L))).containsExactly(21L);
+    }
+
+    private static User sub(long id, long masterId) {
+        User sub = Mockito.spy(new User("k3j9x2p1_virtual@wv7vw8elnq.com", null));
+        Mockito.doReturn(id).when(sub).getId();
+        sub.setType(UserType.SUB);
+        sub.setParentUserId(masterId);
+        return sub;
     }
 
     private static User user(boolean emailVerified, KycLevel level, boolean mfa) {

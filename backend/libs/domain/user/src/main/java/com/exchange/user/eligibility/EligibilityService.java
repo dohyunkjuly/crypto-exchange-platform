@@ -11,6 +11,12 @@ import com.exchange.user.identity.UserType;
 import com.exchange.user.identity.UserRepository;
 import com.exchange.user.kyc.KycLevel;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,7 +61,20 @@ public class EligibilityService {
     }
 
     public boolean canTrade(User user) {
-        User gated = gated(user);
+        return canTrade(user, gated(user));
+    }
+
+    public Set<Long> whoCanTrade(Collection<Long> userIds) {
+        List<User> asked = users.findAllById(userIds);
+        Map<Long, User> masters = users.findAllById(asked.stream().filter(EligibilityService::hasMaster)
+                        .map(User::getParentUserId).collect(Collectors.toSet())).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+        return asked.stream()
+                .filter(user -> canTrade(user, hasMaster(user) ? masters.getOrDefault(user.getParentUserId(), user) : user))
+                .map(User::getId).collect(Collectors.toSet());
+    }
+
+    private boolean canTrade(User user, User gated) {
         return user.getStatus() == UserStatus.ACTIVE && gated.getStatus() == UserStatus.ACTIVE
                 && user.getType() != UserType.SYSTEM
                 && !user.isTradingSuspended() && !gated.isTradingSuspended()
@@ -63,10 +82,11 @@ public class EligibilityService {
     }
 
     private User gated(User user) {
-        if (user.getType() != UserType.SUB || user.getParentUserId() == null) {
-            return user;
-        }
-        return users.findById(user.getParentUserId()).orElse(user);
+        return hasMaster(user) ? users.findById(user.getParentUserId()).orElse(user) : user;
+    }
+
+    private static boolean hasMaster(User user) {
+        return user.getType() == UserType.SUB && user.getParentUserId() != null;
     }
 
     @Transactional(readOnly = true)

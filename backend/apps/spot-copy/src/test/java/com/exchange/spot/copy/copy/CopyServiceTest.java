@@ -32,14 +32,14 @@ import com.exchange.spot.order.exception.OrderExceptions.SymbolNotTradingExcepti
 import com.exchange.spot.symbol.SpotSymbol;
 import com.exchange.spot.symbol.SpotSymbolRepository;
 import com.exchange.user.eligibility.EligibilityService;
-import com.exchange.user.identity.User;
-import com.exchange.user.identity.UserRepository;
 import com.exchange.wallet.asset.Asset;
 import com.exchange.wallet.asset.AssetService;
 import com.exchange.wallet.balance.Balance;
 import com.exchange.wallet.balance.BalanceRepository;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,13 +62,12 @@ class CopyServiceTest {
     private final CopySettingsRepository settings = Mockito.mock(CopySettingsRepository.class);
     private final SpotSymbolRepository markets = Mockito.mock(SpotSymbolRepository.class);
     private final BalanceRepository balances = Mockito.mock(BalanceRepository.class);
-    private final UserRepository users = Mockito.mock(UserRepository.class);
     private final EligibilityService eligibility = Mockito.mock(EligibilityService.class);
     private final OrderService orderService = Mockito.mock(OrderService.class);
     private final CopyCloseService closes = Mockito.mock(CopyCloseService.class);
     private final AssetService assets = Mockito.mock(AssetService.class);
     private final CopyService service = new CopyService(follows, copyOrders, settings, markets, balances,
-            users, eligibility, orderService, closes, new CopyQuoteAsset(assets, "USDT"));
+            eligibility, orderService, closes, new CopyQuoteAsset(assets, "USDT"));
 
     private final UUID leaderId = Ulid.randomUuid();
     private final CopyFollow follow = new CopyFollow(Ulid.randomUuid(), leaderId, FOLLOWER, ACCOUNT,
@@ -77,6 +76,7 @@ class CopyServiceTest {
             100_000L, 1_000 * ONE, 10 * ONE, 0));
     private final CopyLeadOrder lead = new CopyLeadOrder(Ulid.randomUuid(), leaderId, 10L, Side.BUY,
             CopyLeadOrder.WHOLE / 2, 500 * ONE, 5 * ONE);
+    private final List<Balance> held = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -92,10 +92,9 @@ class CopyServiceTest {
         Mockito.when(follows.findByLeaderIdAndStatus(leaderId, FollowStatus.ACTIVE)).thenReturn(List.of(follow));
         Mockito.when(follows.findById(follow.getId())).thenReturn(Optional.of(follow));
         Mockito.when(follows.countFailure(follow.getId())).thenReturn(1);
-        User account = Mockito.mock(User.class);
-        Mockito.when(users.findById(ACCOUNT)).thenReturn(Optional.of(account));
-        Mockito.when(eligibility.canTrade(account)).thenReturn(true);
-        holds(USDT, 1_000 * ONE);
+        everyoneMayTrade();
+        Mockito.when(balances.findByUserIdIn(any())).thenAnswer(call -> List.copyOf(held));
+        holds(ACCOUNT, USDT, 1_000 * ONE);
     }
 
     @Test
@@ -109,12 +108,7 @@ class CopyServiceTest {
             long account = 100 + i;
             CopyFollow f = new CopyFollow(Ulid.randomUuid(), leaderId, 1_000L + i, account, CopyMode.FIXED_RATIO, null, 1000);
             many.add(f);
-            User user = Mockito.mock(User.class);
-            Mockito.when(users.findById(account)).thenReturn(Optional.of(user));
-            Mockito.when(eligibility.canTrade(user)).thenReturn(true);
-            Balance balance = Mockito.mock(Balance.class);
-            Mockito.when(balance.getAvailable()).thenReturn(1_000 * ONE);
-            Mockito.when(balances.findByUserIdAndAssetId(account, USDT)).thenReturn(Optional.of(balance));
+            holds(account, USDT, 1_000 * ONE);
         }
         Mockito.when(follows.findByLeaderIdAndStatus(leaderId, FollowStatus.ACTIVE)).thenReturn(many);
         SpotOrder order = Mockito.mock(SpotOrder.class);
@@ -146,18 +140,16 @@ class CopyServiceTest {
         }
         assertThat(everOutOfFirstWave).isTrue();
         assertThat(mostAtOnce.get()).isGreaterThan(1).isLessThanOrEqualTo(CopyService.PARALLELISM);
+        Mockito.verify(balances, Mockito.times(10)).findByUserIdIn(any());
+        Mockito.verify(eligibility, Mockito.times(10)).whoCanTrade(any());
+        Mockito.verifyNoMoreInteractions(balances, eligibility);
     }
 
     @Test
     @DisplayName("one copy that breaks does not stop the others, and still goes up to be tried again")
     void oneBrokenCopyDoesNotStopTheRest() {
         CopyFollow other = new CopyFollow(Ulid.randomUuid(), leaderId, 7L, 8L, CopyMode.FIXED_RATIO, null, 1000);
-        User otherUser = Mockito.mock(User.class);
-        Mockito.when(users.findById(8L)).thenReturn(Optional.of(otherUser));
-        Mockito.when(eligibility.canTrade(otherUser)).thenReturn(true);
-        Balance balance = Mockito.mock(Balance.class);
-        Mockito.when(balance.getAvailable()).thenReturn(1_000 * ONE);
-        Mockito.when(balances.findByUserIdAndAssetId(8L, USDT)).thenReturn(Optional.of(balance));
+        holds(8L, USDT, 1_000 * ONE);
         Mockito.when(follows.findByLeaderIdAndStatus(leaderId, FollowStatus.ACTIVE)).thenReturn(List.of(follow, other));
         placing();
         Mockito.doThrow(new IllegalStateException("database is down")).when(orderService)
@@ -198,7 +190,7 @@ class CopyServiceTest {
     @Test
     @DisplayName("a lead order already copied for a follow is not copied again")
     void copiesOnce() {
-        Mockito.when(copyOrders.existsByLeadOrderIdAndFollowId(lead.getOrderId(), follow.getId())).thenReturn(true);
+        Mockito.when(copyOrders.followsCopied(lead.getOrderId())).thenReturn(Set.of(follow.getId()));
 
         service.copy(lead);
 
@@ -221,13 +213,14 @@ class CopyServiceTest {
     @Test
     @DisplayName("a follower who may not trade, or has nothing to spend, has the copy recorded as failed and counted")
     void failuresBeforePlacing() {
-        Mockito.when(eligibility.canTrade(any())).thenReturn(false);
+        Mockito.doReturn(Set.of()).when(eligibility).whoCanTrade(any());
         service.copy(lead);
         assertThat(saved().getReason()).isEqualTo(CopyOrderReason.NOT_ELIGIBLE);
 
         Mockito.reset(copyOrders);
-        Mockito.when(eligibility.canTrade(any())).thenReturn(true);
-        holds(USDT, 0);
+        everyoneMayTrade();
+        held.clear();
+        holds(ACCOUNT, USDT, 0);
         service.copy(lead);
         CopyOrder failed = saved();
         assertThat(failed.getStatus()).isEqualTo(CopyOrderStatus.FAILED);
@@ -284,7 +277,7 @@ class CopyServiceTest {
     @Test
     @DisplayName("the failure that reaches the limit closes the account; one short of it does not")
     void closesAtTheLimit() {
-        Mockito.when(eligibility.canTrade(any())).thenReturn(false);
+        Mockito.doReturn(Set.of()).when(eligibility).whoCanTrade(any());
         follow.setFailuresInRow(4);
         service.copy(lead);
         Mockito.verifyNoInteractions(closes);
@@ -350,10 +343,16 @@ class CopyServiceTest {
                 CopyOrderStatus.PLACED, null);
     }
 
-    private void holds(long assetId, long available) {
+    private void holds(long account, long assetId, long available) {
         Balance balance = Mockito.mock(Balance.class);
+        Mockito.when(balance.getUserId()).thenReturn(account);
+        Mockito.when(balance.getAssetId()).thenReturn(assetId);
         Mockito.when(balance.getAvailable()).thenReturn(available);
-        Mockito.when(balances.findByUserIdAndAssetId(ACCOUNT, assetId)).thenReturn(Optional.of(balance));
+        held.add(balance);
+    }
+
+    private void everyoneMayTrade() {
+        Mockito.doAnswer(call -> Set.copyOf(call.<List<Long>>getArgument(0))).when(eligibility).whoCanTrade(any());
     }
 
     @SuppressWarnings("unchecked")
