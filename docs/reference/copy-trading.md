@@ -60,18 +60,31 @@ trade of a taker with the order's final status, so the first of five trades says
 much as the last (`CopyLeadOrder.isFilled`). A resting order cancelled after a partial fill
 copies the filled part; an amend the engine took moves the fraction with it.
 
-`CopyService` then gives each active follower its copy through `OrderService.placeCopyOrder`,
-the copier's door, which skips the hook and writes the `copy_orders` row -- unique on
-`(lead order, follow)` -- in the placing transaction, so a redelivered event finds the row and
-does nothing. The copy is an ordinary order: fees at the follower's tier, limits, the gate and
-locked funds all apply, and settlement stays the only writer of orders and balances.
+**Copies are placed 100 followers at a time.** `CopyService` hands each group of 100 to
+`OrderService.placeCopyOrders`. One group is one database transaction: the balances are locked,
+then the orders, their commands and the `copy_orders` rows are saved, and all of it commits
+together or not at all. A copy is still an ordinary order. The follower pays their own fee,
+their funds are locked, and settlement is the only thing that changes orders and balances
+afterwards.
 
-**In a new random order for every lead order, eight at a time.** Each copy buy moves the price
-for the next, so whoever is placed last finds the least inside the cap. Shuffling spreads that
-over every follower instead of the same ones each time, and placing eight at once shortens the
-time the price has to move; eight stays under the database pool so the listener keeps a
-connection. A copy that breaks for a reason other than a refusal is rethrown once the others have
-finished, and the batch is read again: the copies already placed have their rows and are skipped.
+**The same event arriving twice places nothing twice.** `copy_orders` allows one row per
+`(lead order, follow)`. A follower who already has a row for this lead order is left out.
+
+**Things that are the same for everyone are looked up once per lead order**, not once per
+follower: who already has a copy, who may trade, the balances, the fee rates and the market.
+
+**Open-order limits are not checked for a copy.** A copy buy is IOC and a copy sell is a market
+order, so a copy never stays on the book. A closing sale is different: it goes through
+`placeCopyOrder`, which checks everything itself.
+
+**Followers are shuffled for every lead order.** Each copy buy pushes the price up a little for
+the next one, so the last follower gets the worst price. Shuffling means it is not the same
+people last every time.
+
+**One follower's problem does not stop the others.** A follower who is short of funds, or whose
+order breaks the market's rules, gets a failed copy and the rest of the group is placed. If the
+group breaks for any other reason, nothing in it is saved and the lead order is tried again;
+groups that were already saved are not placed twice.
 
 - **A buy is `LIMIT IOC`** at the leader's average fill price plus the follower's slippage cap,
   on the tick: it fills up to the cap and the rest is cancelled, so a follower never pays more

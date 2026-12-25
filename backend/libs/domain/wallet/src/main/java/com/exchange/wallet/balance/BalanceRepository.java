@@ -25,4 +25,8 @@ public interface BalanceRepository extends JpaRepository<Balance, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM Balance b WHERE b.userId = :userId AND b.assetId = :assetId")
     Optional<Balance> findForUpdate(@Param("userId") Long userId, @Param("assetId") Long assetId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM Balance b WHERE b.assetId = :assetId AND b.userId IN :userIds ORDER BY b.id")
+    List<Balance> findAllForUpdate(@Param("assetId") Long assetId, @Param("userIds") Collection<Long> userIds);
 }

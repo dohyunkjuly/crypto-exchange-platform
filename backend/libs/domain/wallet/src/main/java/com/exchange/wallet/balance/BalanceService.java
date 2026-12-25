@@ -6,8 +6,10 @@ import com.exchange.wallet.ledger.LedgerEntryType;
 import com.exchange.wallet.ledger.ReferenceType;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.ObjLongConsumer;
@@ -136,6 +138,39 @@ public class BalanceService {
                 kind.balanceAfterField.applyAsLong(balance), referenceType, referenceId, idempotencyKey));
         changes.publishAfterCommit(balance);
         return balance;
+    }
+
+    public record LockRequest(Long userId, long amount, String referenceId, String idempotencyKey) {
+    }
+
+    /** One user once per call. Returns the users whose balance does not cover their lock; nothing of theirs is written. */
+    @Transactional
+    public Set<Long> lockAll(Long assetId, ReferenceType referenceType, List<LockRequest> requests) {
+        Map<Long, Balance> held = new HashMap<>();
+        for (Balance balance : balances.findAllForUpdate(assetId,
+                requests.stream().map(LockRequest::userId).toList())) {
+            held.put(balance.getUserId(), balance);
+        }
+        Set<Long> uncovered = new HashSet<>();
+        List<Balance> locked = new ArrayList<>(requests.size());
+        List<LedgerEntry> entries = new ArrayList<>(requests.size());
+        for (LockRequest request : requests) {
+            Balance balance = held.get(request.userId());
+            if (balance == null || balance.getAvailable() < request.amount()) {
+                uncovered.add(request.userId());
+                continue;
+            }
+            MovementKind.LOCK.mutation.accept(balance, request.amount());
+            locked.add(balance);
+            entries.add(new LedgerEntry(request.userId(), assetId, MovementKind.LOCK.entryType,
+                    MovementKind.LOCK.signedAmount(request.amount()),
+                    MovementKind.LOCK.balanceAfterField.applyAsLong(balance), referenceType,
+                    request.referenceId(), request.idempotencyKey()));
+        }
+        balances.saveAll(locked);
+        ledgerEntries.saveAll(entries);
+        locked.forEach(changes::publishAfterCommit);
+        return uncovered;
     }
 
     public record PendingMovement(MovementKind kind, long amount, ReferenceType referenceType,

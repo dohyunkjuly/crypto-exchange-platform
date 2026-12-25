@@ -1,7 +1,6 @@
 package com.exchange.spot.copy.copy;
 
 import com.exchange.common.id.Ulid;
-import com.exchange.common.money.Money;
 import com.exchange.copy.follow.CopyCloseService;
 import com.exchange.copy.settings.CopyQuoteAsset;
 import com.exchange.copy.follow.CloseReason;
@@ -15,11 +14,16 @@ import com.exchange.copy.order.CopyOrderRepository;
 import com.exchange.copy.order.CopyOrderStatus;
 import com.exchange.copy.settings.CopySettings;
 import com.exchange.copy.settings.CopySettingsRepository;
+import com.exchange.fee.FeeProduct;
+import com.exchange.fee.FeeQueryService;
+import com.exchange.fee.FeeRates;
 import com.exchange.spot.copy.copy.CopySizing.Fail;
 import com.exchange.spot.copy.copy.CopySizing.Place;
 import com.exchange.spot.copy.copy.CopySizing.Plan;
 import com.exchange.spot.copy.copy.CopySizing.Skip;
 import com.exchange.spot.order.OrderService;
+import com.exchange.spot.order.OrderService.CopiesPlaced;
+import com.exchange.spot.order.OrderService.CopyRequest;
 import com.exchange.spot.symbol.SpotSymbol;
 import com.exchange.spot.symbol.SpotSymbolRepository;
 import com.exchange.user.eligibility.EligibilityService;
@@ -28,20 +32,15 @@ import com.exchange.wallet.balance.BalanceRepository;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.Semaphore;
-import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 /** Once per follower: the copy's row is written with its order and the table refuses a second. Not retried. */
@@ -50,7 +49,7 @@ public class CopyService {
 
     private static final Logger log = LoggerFactory.getLogger(CopyService.class);
 
-    static final int PARALLELISM = 8;
+    static final int BATCH = 100;
 
     private final CopyFollowRepository follows;
     private final CopyOrderRepository copyOrders;
@@ -58,13 +57,14 @@ public class CopyService {
     private final SpotSymbolRepository markets;
     private final BalanceRepository balances;
     private final EligibilityService eligibility;
+    private final FeeQueryService feeQuery;
     private final OrderService orderService;
     private final CopyCloseService closes;
     private final CopyQuoteAsset quoteAsset;
 
     public CopyService(CopyFollowRepository follows, CopyOrderRepository copyOrders, CopySettingsRepository settings,
                        SpotSymbolRepository markets, BalanceRepository balances,
-                       EligibilityService eligibility, OrderService orderService,
+                       EligibilityService eligibility, FeeQueryService feeQuery, OrderService orderService,
                        CopyCloseService closes, CopyQuoteAsset quoteAsset) {
         this.follows = follows;
         this.copyOrders = copyOrders;
@@ -72,6 +72,7 @@ public class CopyService {
         this.markets = markets;
         this.balances = balances;
         this.eligibility = eligibility;
+        this.feeQuery = feeQuery;
         this.orderService = orderService;
         this.closes = closes;
         this.quoteAsset = quoteAsset;
@@ -91,11 +92,14 @@ public class CopyService {
         List<Long> accounts = followers.stream().map(CopyFollow::getCopyUserId).toList();
         Set<Long> mayTrade = eligibility.whoCanTrade(accounts);
         Map<Long, Map<Long, Long>> available = availableBalances(accounts);
+        Map<Long, FeeRates> fees = feeQuery.ratesFor(
+                followers.stream().map(CopyFollow::getUserId).collect(Collectors.toSet()), FeeProduct.SPOT);
 
         Collections.shuffle(followers);
-        eightAtATime(followers, follow -> copyFor(follow, lead, market.get(),
-                mayTrade.contains(follow.getCopyUserId()),
-                available.getOrDefault(follow.getCopyUserId(), Map.of())));
+        for (int from = 0; from < followers.size(); from += BATCH) {
+            copyBatch(followers.subList(from, Math.min(from + BATCH, followers.size())), lead, market.get(),
+                    mayTrade, available, fees);
+        }
     }
 
     private List<CopyFollow> followersNotYetCopied(CopyLeadOrder lead) {
@@ -115,81 +119,63 @@ public class CopyService {
         return available;
     }
 
-    private void eightAtATime(List<CopyFollow> followers, Consumer<CopyFollow> copy) {
-        Semaphore slots = new Semaphore(PARALLELISM);
-        List<Future<?>> copies = new ArrayList<>(followers.size());
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (CopyFollow follow : followers) {
-                copies.add(executor.submit(() -> {
-                    slots.acquireUninterruptibly();
-                    try {
-                        copy.accept(follow);
-                    } finally {
-                        slots.release();
-                    }
-                }));
-            }
-        }
-        rethrowFirstFailure(copies);
-    }
-
-    private static void rethrowFirstFailure(List<Future<?>> copies) {
-        for (Future<?> copy : copies) {
-            try {
-                copy.get();
-            } catch (ExecutionException e) {
-                if (e.getCause() instanceof RuntimeException runtime) {
-                    throw runtime;
+    private void copyBatch(List<CopyFollow> followers, CopyLeadOrder lead, SpotSymbol market, Set<Long> mayTrade,
+                           Map<Long, Map<Long, Long>> available, Map<Long, FeeRates> fees) {
+        Map<CopyFollow, CopyOrderReason> skipped = new LinkedHashMap<>();
+        Map<CopyFollow, CopyOrderReason> failed = new LinkedHashMap<>();
+        Map<Long, CopyFollow> placing = new LinkedHashMap<>();
+        List<CopyRequest> requests = new ArrayList<>();
+        for (CopyFollow follow : followers) {
+            Map<Long, Long> held = available.getOrDefault(follow.getCopyUserId(), Map.of());
+            Plan plan = mayTrade.contains(follow.getCopyUserId())
+                    ? CopySizing.plan(follow, lead, market, held.getOrDefault(quoteAsset.id(), 0L),
+                            held.getOrDefault(market.getBaseAssetId(), 0L), follow.getSlippageCapBps())
+                    : new Fail(CopyOrderReason.NOT_ELIGIBLE);
+            switch (plan) {
+                case Skip skip -> skipped.put(follow, skip.reason());
+                case Fail fail -> failed.put(follow, fail.reason());
+                case Place place -> {
+                    placing.put(follow.getCopyUserId(), follow);
+                    requests.add(new CopyRequest(follow.getCopyUserId(), fees.get(follow.getUserId()), place.side(),
+                            place.type(), place.timeInForce(), place.price(), place.quantity()));
                 }
-                throw new IllegalStateException(e.getCause());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("interrupted while placing copies", e);
             }
         }
-    }
-
-    private void copyFor(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, boolean mayTrade,
-                         Map<Long, Long> available) {
-        Plan plan = mayTrade
-                ? CopySizing.plan(follow, lead, market, available.getOrDefault(quoteAsset.id(), 0L),
-                        available.getOrDefault(market.getBaseAssetId(), 0L), follow.getSlippageCapBps())
-                : new Fail(CopyOrderReason.NOT_ELIGIBLE);
-        switch (plan) {
-            case Skip skip -> skip(follow, lead, market, skip.reason());
-            case Fail fail -> fail(follow, lead, market, fail.reason());
-            case Place place -> place(follow, lead, market, place);
+        if (!requests.isEmpty()) {
+            place(lead, market, placing, requests, skipped, failed);
         }
+        record(lead, market, skipped, CopyOrderStatus.SKIPPED);
+        record(lead, market, failed, CopyOrderStatus.FAILED);
+        failed.keySet().forEach(follow -> countFailure(follow.getId()));
     }
 
-    private void place(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, Place order) {
+    private void place(CopyLeadOrder lead, SpotSymbol market, Map<Long, CopyFollow> placing,
+                       List<CopyRequest> requests, Map<CopyFollow, CopyOrderReason> skipped,
+                       Map<CopyFollow, CopyOrderReason> failed) {
         try {
-            orderService.placeCopyOrder(follow.getCopyUserId(), follow.getUserId(), market.getSymbol(), order.side(),
-                    order.type(), order.timeInForce(), order.price() == null ? null : Money.toDecimal(order.price()),
-                    Money.toDecimal(order.quantity()),
-                    made -> copyOrders.save(new CopyOrder(Ulid.randomUuid(), follow.getId(), lead.getOrderId(),
-                            made.order().getId(), market.getId(), order.side(), CopyOrderStatus.PLACED, null)));
-        } catch (DataIntegrityViolationException e) {
-            log.info("lead order {} is already copied for follow {}", lead.getOrderId(), follow.getId());
+            CopiesPlaced copies = orderService.placeCopyOrders(market, requests, placed -> copyOrders.saveAll(
+                    placed.stream().map(made -> new CopyOrder(Ulid.randomUuid(),
+                            placing.get(made.order().getUserId()).getId(), lead.getOrderId(), made.order().getId(),
+                            market.getId(), made.order().getSide(), CopyOrderStatus.PLACED, null)).toList()));
+            copies.shortOfFunds().forEach(account ->
+                    failed.put(placing.get(account), CopyOrderReason.INSUFFICIENT_BALANCE));
+            copies.invalid().forEach(account -> failed.put(placing.get(account), CopyOrderReason.REFUSED));
         } catch (RuntimeException e) {
             CopyOrderReason reason = CopyOrderReason.ofRefusal(e).orElseThrow(() -> e);
-            if (reason == CopyOrderReason.MARKET_PAUSED) {
-                skip(follow, lead, market, reason);
-            } else {
-                fail(follow, lead, market, reason);
-            }
+            Map<CopyFollow, CopyOrderReason> outcome = reason == CopyOrderReason.MARKET_PAUSED ? skipped : failed;
+            placing.values().forEach(follow -> outcome.put(follow, reason));
         }
     }
 
-    private void skip(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, CopyOrderReason reason) {
-        copyOrders.save(new CopyOrder(Ulid.randomUuid(), follow.getId(), lead.getOrderId(), null, market.getId(),
-                lead.getSide(), CopyOrderStatus.SKIPPED, reason));
-    }
-
-    private void fail(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, CopyOrderReason reason) {
-        copyOrders.save(new CopyOrder(Ulid.randomUuid(), follow.getId(), lead.getOrderId(), null, market.getId(),
-                lead.getSide(), CopyOrderStatus.FAILED, reason));
-        countFailure(follow.getId());
+    private void record(CopyLeadOrder lead, SpotSymbol market, Map<CopyFollow, CopyOrderReason> reasons,
+                        CopyOrderStatus status) {
+        if (reasons.isEmpty()) {
+            return;
+        }
+        List<CopyOrder> rows = new ArrayList<>(reasons.size());
+        reasons.forEach((follow, reason) -> rows.add(new CopyOrder(Ulid.randomUuid(), follow.getId(),
+                lead.getOrderId(), null, market.getId(), lead.getSide(), status, reason)));
+        copyOrders.saveAll(rows);
     }
 
     public void filled(CopyOrder copy) {

@@ -7,6 +7,9 @@ import com.exchange.fee.tier.FeeTierRepository;
 import com.exchange.fee.usertier.UserFeeTier;
 import com.exchange.fee.usertier.UserFeeTierRepository;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -45,6 +48,36 @@ public class FeeQueryService {
 
     public FeeRates ratesFor(Long userId, Long masterId, FeeProduct product) {
         return summaryFor(userId, masterId, product).rates();
+    }
+
+    public Map<Long, FeeRates> ratesFor(Collection<Long> payerIds, FeeProduct product) {
+        Instant now = Instant.now();
+        Map<Long, FeeRates> rates = new HashMap<>();
+        for (UserFeeOverride override : overrides.findByUserIdInAndProduct(payerIds, product)) {
+            if (override.isEffective(now)) {
+                rates.put(override.getUserId(), override.rates());
+            }
+        }
+        Map<Integer, FeeRates> byLevel = new HashMap<>();
+        for (FeeTier tier : tiers.findByProductOrderByLevelAsc(product)) {
+            byLevel.put(tier.getLevel(), tier.rates());
+        }
+        Map<Long, Integer> levels = new HashMap<>();
+        for (UserFeeTier held : userTiers.findByUserIdInAndProduct(payerIds, product)) {
+            levels.put(held.getUserId(), held.getTierLevel());
+        }
+        for (Long payer : payerIds) {
+            if (rates.containsKey(payer)) {
+                continue;
+            }
+            int level = levels.getOrDefault(payer, BASE_TIER_LEVEL);
+            FeeRates tier = byLevel.get(level);
+            if (tier == null) {
+                throw new IllegalStateException("no " + product + " fee tier configured for level " + level);
+            }
+            rates.put(payer, tier);
+        }
+        return rates;
     }
 
     public UserFeeSummary summaryFor(Long userId, FeeProduct product) {

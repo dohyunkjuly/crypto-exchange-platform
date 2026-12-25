@@ -47,6 +47,8 @@ import com.exchange.wallet.ledger.ReferenceType;
 import com.google.protobuf.ByteString;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -187,6 +189,85 @@ public class OrderService {
         });
         send(placed.outgoing());
         return placed.order();
+    }
+
+    public record CopyRequest(Long userId, FeeRates fees, Side side, OrderType orderType, TimeInForce timeInForce,
+                              Long price, long quantity) {
+    }
+
+    public record CopiesPlaced(List<OrderDetail> placed, Set<Long> shortOfFunds, Set<Long> invalid) {
+    }
+
+    /**
+     * Many copies of one lead order in one transaction: one user once per call, on a market and at fees the caller
+     * has read. A copy never rests, so the open-order limits are not counted. {@code alongside} runs in the
+     * transaction, before anything is sent: it must not open one or send.
+     */
+    public CopiesPlaced placeCopyOrders(SpotSymbol market, List<CopyRequest> requests,
+                                        Consumer<List<OrderDetail>> alongside) {
+        List<SpotCommandOutbox> queued = new ArrayList<>(requests.size());
+        CopiesPlaced copies = transaction.execute(status -> {
+            if (!market.acceptsNewOrders()) {
+                throw new SymbolNotTradingException();
+            }
+            commandPartitions.requireExists(market);
+            requireEngine(market);
+
+            Set<Long> invalid = new HashSet<>();
+            Map<UUID, CopyRequest> byOrderId = new LinkedHashMap<>();
+            Map<Long, List<BalanceService.LockRequest>> locks = new LinkedHashMap<>();
+            for (CopyRequest request : requests) {
+                if (!isValidCopy(market, request)) {
+                    invalid.add(request.userId());
+                    continue;
+                }
+                UUID orderId = Ulid.randomUuid();
+                byOrderId.put(orderId, request);
+                boolean isBuy = request.side() == Side.BUY;
+                locks.computeIfAbsent(isBuy ? market.getQuoteAssetId() : market.getBaseAssetId(),
+                        assetId -> new ArrayList<>()).add(new BalanceService.LockRequest(request.userId(),
+                        isBuy ? market.notionalOf(request.price(), request.quantity()) : request.quantity(),
+                        orderId.toString(), "order-lock:" + orderId));
+            }
+            Set<Long> shortOfFunds = new HashSet<>();
+            locks.forEach((assetId, wanted) ->
+                    shortOfFunds.addAll(balanceService.lockAll(assetId, ReferenceType.ORDER, wanted)));
+
+            List<SpotOrder> orders = new ArrayList<>(byOrderId.size());
+            List<CommandOutboxService.NewOrderCommand> commands = new ArrayList<>(byOrderId.size());
+            byOrderId.forEach((orderId, request) -> {
+                if (shortOfFunds.contains(request.userId())) {
+                    return;
+                }
+                TimeInForce timeInForce = request.orderType() == OrderType.MARKET
+                        ? TimeInForce.IOC : request.timeInForce();
+                orders.add(new SpotOrder(orderId, request.userId(), market.getId(), request.side(),
+                        request.orderType(), timeInForce, request.price(), null, request.quantity(), null,
+                        request.fees().makerBps(), request.fees().takerBps(), null, null));
+                commands.add(new CommandOutboxService.NewOrderCommand(orderId, request.userId(),
+                        placeCommand(orderId, market.getSymbol(), request.userId(), request.side(),
+                                request.orderType(), timeInForce, request.price(), null, request.quantity(), null,
+                                request.fees(), null, null, null)));
+            });
+            List<OrderDetail> placed = spotOrders.saveAll(orders).stream()
+                    .map(order -> new OrderDetail(order, market.getSymbol())).toList();
+            queued.addAll(outbox.enqueueNewOrders(market, commands));
+            alongside.accept(placed);
+            return new CopiesPlaced(placed, shortOfFunds, invalid);
+        });
+        queued.forEach(outbox::handOff);
+        return copies;
+    }
+
+    private static boolean isValidCopy(SpotSymbol market, CopyRequest request) {
+        if (request.orderType() == OrderType.MARKET) {
+            return request.side() == Side.SELL && market.isMarketOrdersEnabled()
+                    && market.isValidQuantity(true, request.quantity());
+        }
+        return request.orderType() == OrderType.LIMIT && request.timeInForce() != null
+                && request.price() != null && market.isPriceOnTick(request.price())
+                && market.isValidQuantity(false, request.quantity())
+                && market.meetsNotional(request.price(), request.quantity());
     }
 
     private Placed placeInTransaction(Long userId, Long masterId, String symbol, Side side, OrderType orderType,

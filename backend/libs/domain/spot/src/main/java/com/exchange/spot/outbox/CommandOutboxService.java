@@ -5,6 +5,8 @@ import com.exchange.common.kafka.Topics;
 import com.exchange.contracts.spot.v1.Command;
 import com.exchange.spot.symbol.SpotSymbol;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -52,6 +54,20 @@ public class CommandOutboxService {
             row.markBehindAnother();
         }
         return row;
+    }
+
+    public record NewOrderCommand(UUID orderId, Long userId, Command command) {
+    }
+
+    /** For orders created in this same transaction: none can have another command pending, so none is looked for. */
+    public List<SpotCommandOutbox> enqueueNewOrders(SpotSymbol market, List<NewOrderCommand> commands) {
+        List<SpotCommandOutbox> made = new ArrayList<>(commands.size());
+        for (NewOrderCommand each : commands) {
+            made.add(new SpotCommandOutbox(Ulid.toUuid(each.command().getCommandId().toByteArray()),
+                    market.getSymbol(), market.getCommandPartition(), each.orderId(), each.userId(),
+                    each.command().toByteArray()));
+        }
+        return rows.saveAll(made);
     }
 
     public void handOff(SpotCommandOutbox row) {

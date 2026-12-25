@@ -3,6 +3,7 @@ package com.exchange.spot.copy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.exchange.common.id.Ulid;
+import com.exchange.common.money.Money;
 import com.exchange.contracts.spot.v1.Event;
 import com.exchange.contracts.spot.v1.OrderCanceled;
 import com.exchange.contracts.spot.v1.OrderStatus;
@@ -201,6 +202,35 @@ class CopierIT {
         assertThat(missed.getReason()).isEqualTo(CopyOrderReason.NOTHING_TO_SELL);
         assertThat(follows.findById(fixed.getId()).orElseThrow().getFailuresInRow())
                 .as("a sell with nothing to sell is not a failure").isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("more followers than one batch holds: each gets one order, one lock for exactly its cost, "
+            + "one ledger entry and one command")
+    void manyFollowersAcrossBatches() {
+        int count = 250;
+        List<CopyFollow> many = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            many.add(follower("m" + i, CopyMode.FIXED_RATIO, null, 1_000 * ONE));
+        }
+
+        UUID buy = leadOrder(Side.BUY, CopyLeadOrder.WHOLE / 2, 500 * ONE, 5 * ONE);
+        handler.handle(List.of(trade(buy, 5 * ONE, 500 * ONE, OrderStatus.ORDER_STATUS_FILLED)));
+
+        long cost = Money.multiply(100_50_000_000L, 4_975 * (ONE / 1_000));
+        for (CopyFollow follow : many) {
+            assertThat(copyOf(follow, buy).getQuantity()).isEqualTo(4_975 * (ONE / 1_000));
+            Balance balance = balances.findByUserIdAndAssetId(follow.getCopyUserId(), usdt).orElseThrow();
+            assertThat(balance.getLocked()).isEqualTo(cost);
+            assertThat(balance.getAvailable()).isEqualTo(1_000 * ONE - cost);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM spot_orders WHERE symbol_id = ?", Long.class,
+                market.getId())).isEqualTo(count);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM spot_command_outbox WHERE symbol = ?", Long.class,
+                market.getSymbol())).isEqualTo(count);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wallet_ledger_entries WHERE entry_type = 'ORDER_LOCK' "
+                + "AND asset_id = ? AND amount = ? AND reference_id IN (SELECT BIN_TO_UUID(id) FROM spot_orders "
+                + "WHERE symbol_id = ?)", Long.class, usdt, -cost, market.getId())).isEqualTo(count);
     }
 
     @Test

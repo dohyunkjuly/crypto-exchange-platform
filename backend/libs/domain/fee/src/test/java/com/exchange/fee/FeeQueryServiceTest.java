@@ -18,6 +18,8 @@ import com.exchange.fee.usertier.UserFeeTier;
 import com.exchange.fee.usertier.UserFeeTierRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -133,6 +135,36 @@ class FeeQueryServiceTest {
         when(tiers.findByProductAndLevel(FeeProduct.SPOT, 0)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().summaryFor(USER, FeeProduct.SPOT))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void askedForManyEachGetsWhatTheyWouldGetAlone() {
+        long custom = 1L;
+        long lapsed = 2L;
+        long vip = 3L;
+        long plain = 4L;
+        List<Long> payers = List.of(custom, lapsed, vip, plain);
+        UserFeeOverride expired = new UserFeeOverride(lapsed, FeeProduct.SPOT, -9, 1);
+        ReflectionTestUtils.setField(expired, "expiresAt", Instant.now().minus(Duration.ofDays(1)));
+        when(overrides.findByUserIdInAndProduct(payers, FeeProduct.SPOT))
+                .thenReturn(List.of(new UserFeeOverride(custom, FeeProduct.SPOT, -5, 3), expired));
+        UserFeeTier held = userTier(3);
+        ReflectionTestUtils.setField(held, "userId", vip);
+        when(userTiers.findByUserIdInAndProduct(payers, FeeProduct.SPOT)).thenReturn(List.of(held));
+        when(tiers.findByProductOrderByLevelAsc(FeeProduct.SPOT))
+                .thenReturn(List.of(tier(0, "Base", -2, 10), tier(3, "VIP 3", -4, 6)));
+
+        assertThat(service().ratesFor(payers, FeeProduct.SPOT)).isEqualTo(Map.of(
+                custom, new FeeRates(-5, 3), lapsed, new FeeRates(-2, 10),
+                vip, new FeeRates(-4, 6), plain, new FeeRates(-2, 10)));
+    }
+
+    @Test
+    void askedForManyAMissingTierFailsRatherThanChargingNothing() {
+        when(tiers.findByProductOrderByLevelAsc(FeeProduct.SPOT)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service().ratesFor(List.of(USER), FeeProduct.SPOT))
                 .isInstanceOf(IllegalStateException.class);
     }
 

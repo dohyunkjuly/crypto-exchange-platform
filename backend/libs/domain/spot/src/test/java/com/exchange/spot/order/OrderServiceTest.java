@@ -714,6 +714,72 @@ class OrderServiceTest {
     }
 
     @Test
+    @DisplayName("many copies are placed together at the fees handed in, recorded before anything is sent, "
+            + "without reading the market, the fees or the order limits again")
+    void copies_of_a_lead_order_are_placed_together() {
+        com.exchange.fee.FeeRates fees = new com.exchange.fee.FeeRates(1, 4);
+        when(spotOrders.saveAll(any())).thenAnswer(call -> call.getArgument(0));
+        when(outboxRows.saveAll(any())).thenAnswer(call -> call.getArgument(0));
+        List<String> order = new java.util.ArrayList<>();
+        when(kafka.send(anyString(), anyInt(), anyString(), any(byte[].class))).thenAnswer(call -> {
+            order.add("sent");
+            return CompletableFuture.completedFuture(mock(SendResult.class));
+        });
+
+        OrderService.CopiesPlaced copies = orderService.placeCopyOrders(symbol, List.of(
+                new OrderService.CopyRequest(11L, fees, Side.BUY, OrderType.LIMIT, TimeInForce.IOC, 6_325_000_000_000L, 50_000_000L),
+                new OrderService.CopyRequest(12L, fees, Side.BUY, OrderType.LIMIT, TimeInForce.IOC, 6_325_000_000_000L, 50_000_000L)),
+                placed -> order.add("recorded " + placed.size()));
+
+        assertThat(order).containsExactly("recorded 2", "sent", "sent");
+        assertThat(copies.placed()).extracting(made -> made.order().getUserId()).containsExactly(11L, 12L);
+        assertThat(copies.placed()).allSatisfy(made -> {
+            assertThat(made.order().getMakerFeeBps()).isEqualTo(1);
+            assertThat(made.order().getTakerFeeBps()).isEqualTo(4);
+            assertThat(made.order().getTimeInForce()).isEqualTo(TimeInForce.IOC);
+        });
+        verify(balanceService).lockAll(eq(QUOTE_ASSET_ID), any(), any());
+        org.mockito.Mockito.verifyNoInteractions(spotSymbols, feeQuery, exchangeLimits, userLimitOverrides,
+                symbolUserLimitOverrides, subAccountHook);
+    }
+
+    @Test
+    @DisplayName("a copy whose balance does not cover it, or that breaks the market's rules, is left out; the others are placed")
+    void a_copy_that_cannot_be_placed_does_not_stop_the_rest() {
+        com.exchange.fee.FeeRates fees = new com.exchange.fee.FeeRates(1, 4);
+        when(spotOrders.saveAll(any())).thenAnswer(call -> call.getArgument(0));
+        when(outboxRows.saveAll(any())).thenAnswer(call -> call.getArgument(0));
+        when(balanceService.lockAll(any(), any(), any())).thenReturn(java.util.Set.of(12L));
+
+        OrderService.CopiesPlaced copies = orderService.placeCopyOrders(symbol, List.of(
+                new OrderService.CopyRequest(11L, fees, Side.BUY, OrderType.LIMIT, TimeInForce.IOC, 6_325_000_000_000L, 50_000_000L),
+                new OrderService.CopyRequest(12L, fees, Side.BUY, OrderType.LIMIT, TimeInForce.IOC, 6_325_000_000_000L, 50_000_000L),
+                new OrderService.CopyRequest(13L, fees, Side.BUY, OrderType.LIMIT, TimeInForce.IOC, 6_325_000_000_001L, 50_000_000L)),
+                placed -> { });
+
+        assertThat(copies.placed()).extracting(made -> made.order().getUserId()).containsExactly(11L);
+        assertThat(copies.shortOfFunds()).containsExactly(12L);
+        assertThat(copies.invalid()).containsExactly(13L);
+        verify(kafka, org.mockito.Mockito.times(1)).send(anyString(), anyInt(), anyString(), any(byte[].class));
+    }
+
+    @Test
+    @DisplayName("copies are refused together on a market that is not trading or has no engine, and nothing is locked")
+    void copies_still_need_a_live_market() {
+        List<OrderService.CopyRequest> one = List.of(new OrderService.CopyRequest(11L,
+                new com.exchange.fee.FeeRates(1, 4), Side.BUY, OrderType.LIMIT, TimeInForce.IOC,
+                6_325_000_000_000L, 50_000_000L));
+        when(enginePresence.isLive(anyInt())).thenReturn(false);
+        assertThatThrownBy(() -> orderService.placeCopyOrders(symbol, one, placed -> { }))
+                .isInstanceOf(com.exchange.spot.order.exception.OrderExceptions.EngineUnavailableException.class);
+
+        symbol.setStatus(SymbolStatus.HALTED);
+        assertThatThrownBy(() -> orderService.placeCopyOrders(symbol, one, placed -> { }))
+                .isInstanceOf(com.exchange.spot.order.exception.OrderExceptions.SymbolNotTradingException.class);
+        verify(balanceService, never()).lockAll(any(), any(), any());
+    }
+
+    @Test
     @DisplayName("a copy whose record cannot be written is not placed: nothing is sent")
     void a_copy_order_whose_record_fails_sends_nothing() {
         assertThatThrownBy(() -> orderService.placeCopyOrder(USER_ID, 9L, SYMBOL, Side.BUY, OrderType.LIMIT,

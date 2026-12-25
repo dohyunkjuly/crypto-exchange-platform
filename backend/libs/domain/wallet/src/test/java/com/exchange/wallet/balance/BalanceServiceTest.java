@@ -2,6 +2,7 @@ package com.exchange.wallet.balance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
@@ -18,6 +19,7 @@ import com.exchange.wallet.ledger.LedgerEntryType;
 import com.exchange.wallet.ledger.ReferenceType;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -151,6 +153,46 @@ class BalanceServiceTest {
         assertThatThrownBy(() -> balanceService.lock(USER_ID, ASSET_ID, 1L,
                 ReferenceType.ORDER, "order-1", "lock:order-1"))
                 .isInstanceOf(InsufficientBalanceException.class);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void lockAllLocksWhoCanCoverItAndReturnsWhoCannot() {
+        Balance covered = new Balance(1L, ASSET_ID);
+        covered.credit(1_000L);
+        Balance exact = new Balance(2L, ASSET_ID);
+        exact.credit(400L);
+        Balance shortOfIt = new Balance(3L, ASSET_ID);
+        shortOfIt.credit(399L);
+        when(balances.findAllForUpdate(ASSET_ID, List.of(1L, 2L, 3L, 4L)))
+                .thenReturn(List.of(covered, exact, shortOfIt));
+
+        Set<Long> uncovered = balanceService.lockAll(ASSET_ID, ReferenceType.ORDER, List.of(
+                new BalanceService.LockRequest(1L, 400L, "order-1", "lock:order-1"),
+                new BalanceService.LockRequest(2L, 400L, "order-2", "lock:order-2"),
+                new BalanceService.LockRequest(3L, 400L, "order-3", "lock:order-3"),
+                new BalanceService.LockRequest(4L, 400L, "order-4", "lock:order-4")));
+
+        assertThat(uncovered).containsExactlyInAnyOrder(3L, 4L);
+        assertThat(covered.getAvailable()).isEqualTo(600L);
+        assertThat(covered.getLocked()).isEqualTo(400L);
+        assertThat(exact.getAvailable()).isEqualTo(0L);
+        assertThat(exact.getLocked()).isEqualTo(400L);
+        assertThat(shortOfIt.getAvailable()).isEqualTo(399L);
+        assertThat(shortOfIt.getLocked()).isEqualTo(0L);
+
+        ArgumentCaptor<List<LedgerEntry>> entries = ArgumentCaptor.forClass(List.class);
+        verify(ledgerEntries).saveAll(entries.capture());
+        assertThat(entries.getValue())
+                .extracting(LedgerEntry::getUserId, LedgerEntry::getEntryType, LedgerEntry::getAmount,
+                        LedgerEntry::getBalanceAfter, LedgerEntry::getReferenceId, LedgerEntry::getIdempotencyKey)
+                .containsExactly(
+                        tuple(1L, LedgerEntryType.ORDER_LOCK, -400L, 600L, "order-1", "lock:order-1"),
+                        tuple(2L, LedgerEntryType.ORDER_LOCK, -400L, 0L, "order-2", "lock:order-2"));
+        verify(balances).saveAll(List.of(covered, exact));
+        verify(changes).publishAfterCommit(covered);
+        verify(changes).publishAfterCommit(exact);
+        verify(changes, never()).publishAfterCommit(shortOfIt);
     }
 
     @Test
