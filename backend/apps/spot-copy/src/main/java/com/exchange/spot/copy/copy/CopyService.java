@@ -38,6 +38,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -83,45 +84,57 @@ public class CopyService {
                     lead.getOrderId(), lead.getSymbolId());
             return;
         }
-        CopySettings set = settings();
-        Set<UUID> copied = copyOrders.followsCopied(lead.getOrderId());
-        List<CopyFollow> inTurn = new ArrayList<>(
-                follows.findByLeaderIdAndStatus(lead.getLeaderId(), FollowStatus.ACTIVE));
-        inTurn.removeIf(follow -> copied.contains(follow.getId()));
-        if (inTurn.isEmpty()) {
+        List<CopyFollow> followers = followersNotYetCopied(lead);
+        if (followers.isEmpty()) {
             return;
         }
-        Collections.shuffle(inTurn);
-
-        List<Long> accounts = inTurn.stream().map(CopyFollow::getCopyUserId).toList();
+        List<Long> accounts = followers.stream().map(CopyFollow::getCopyUserId).toList();
         Set<Long> mayTrade = eligibility.whoCanTrade(accounts);
+        Map<Long, Map<Long, Long>> available = availableBalances(accounts);
+
+        Collections.shuffle(followers);
+        eightAtATime(followers, follow -> copyFor(follow, lead, market.get(),
+                mayTrade.contains(follow.getCopyUserId()),
+                available.getOrDefault(follow.getCopyUserId(), Map.of())));
+    }
+
+    private List<CopyFollow> followersNotYetCopied(CopyLeadOrder lead) {
+        Set<UUID> copied = copyOrders.followsCopied(lead.getOrderId());
+        List<CopyFollow> followers = new ArrayList<>(
+                follows.findByLeaderIdAndStatus(lead.getLeaderId(), FollowStatus.ACTIVE));
+        followers.removeIf(follow -> copied.contains(follow.getId()));
+        return followers;
+    }
+
+    private Map<Long, Map<Long, Long>> availableBalances(List<Long> accounts) {
         Map<Long, Map<Long, Long>> available = new HashMap<>();
         for (Balance balance : balances.findByUserIdIn(accounts)) {
             available.computeIfAbsent(balance.getUserId(), id -> new HashMap<>())
                     .put(balance.getAssetId(), balance.getAvailable());
         }
+        return available;
+    }
 
+    private void eightAtATime(List<CopyFollow> followers, Consumer<CopyFollow> copy) {
         Semaphore slots = new Semaphore(PARALLELISM);
-        List<Future<?>> placing = new ArrayList<>(inTurn.size());
+        List<Future<?>> copies = new ArrayList<>(followers.size());
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (CopyFollow follow : inTurn) {
-                placing.add(executor.submit(() -> {
+            for (CopyFollow follow : followers) {
+                copies.add(executor.submit(() -> {
                     slots.acquireUninterruptibly();
                     try {
-                        copyFor(follow, lead, market.get(), set.getFailureLimit(),
-                                mayTrade.contains(follow.getCopyUserId()),
-                                available.getOrDefault(follow.getCopyUserId(), Map.of()));
+                        copy.accept(follow);
                     } finally {
                         slots.release();
                     }
                 }));
             }
         }
-        rethrowFirstFailure(placing);
+        rethrowFirstFailure(copies);
     }
 
-    private static void rethrowFirstFailure(List<Future<?>> placing) {
-        for (Future<?> copy : placing) {
+    private static void rethrowFirstFailure(List<Future<?>> copies) {
+        for (Future<?> copy : copies) {
             try {
                 copy.get();
             } catch (ExecutionException e) {
@@ -136,23 +149,20 @@ public class CopyService {
         }
     }
 
-    private void copyFor(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, int failureLimit,
-                         boolean mayTrade, Map<Long, Long> available) {
+    private void copyFor(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, boolean mayTrade,
+                         Map<Long, Long> available) {
         Plan plan = mayTrade
                 ? CopySizing.plan(follow, lead, market, available.getOrDefault(quoteAsset.id(), 0L),
                         available.getOrDefault(market.getBaseAssetId(), 0L), follow.getSlippageCapBps())
                 : new Fail(CopyOrderReason.NOT_ELIGIBLE);
         switch (plan) {
-            case Skip skip -> record(follow, lead, market, CopyOrderStatus.SKIPPED, skip.reason());
-            case Fail fail -> {
-                record(follow, lead, market, CopyOrderStatus.FAILED, fail.reason());
-                countFailure(follow.getId(), failureLimit);
-            }
-            case Place place -> place(follow, lead, market, place, failureLimit);
+            case Skip skip -> skip(follow, lead, market, skip.reason());
+            case Fail fail -> fail(follow, lead, market, fail.reason());
+            case Place place -> place(follow, lead, market, place);
         }
     }
 
-    private void place(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, Place order, int failureLimit) {
+    private void place(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, Place order) {
         try {
             orderService.placeCopyOrder(follow.getCopyUserId(), follow.getUserId(), market.getSymbol(), order.side(),
                     order.type(), order.timeInForce(), order.price() == null ? null : Money.toDecimal(order.price()),
@@ -164,18 +174,22 @@ public class CopyService {
         } catch (RuntimeException e) {
             CopyOrderReason reason = CopyOrderReason.ofRefusal(e).orElseThrow(() -> e);
             if (reason == CopyOrderReason.MARKET_PAUSED) {
-                record(follow, lead, market, CopyOrderStatus.SKIPPED, reason);
-                return;
+                skip(follow, lead, market, reason);
+            } else {
+                fail(follow, lead, market, reason);
             }
-            record(follow, lead, market, CopyOrderStatus.FAILED, reason);
-            countFailure(follow.getId(), failureLimit);
         }
     }
 
-    private void record(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, CopyOrderStatus status,
-                        CopyOrderReason reason) {
+    private void skip(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, CopyOrderReason reason) {
         copyOrders.save(new CopyOrder(Ulid.randomUuid(), follow.getId(), lead.getOrderId(), null, market.getId(),
-                lead.getSide(), status, reason));
+                lead.getSide(), CopyOrderStatus.SKIPPED, reason));
+    }
+
+    private void fail(CopyFollow follow, CopyLeadOrder lead, SpotSymbol market, CopyOrderReason reason) {
+        copyOrders.save(new CopyOrder(Ulid.randomUuid(), follow.getId(), lead.getOrderId(), null, market.getId(),
+                lead.getSide(), CopyOrderStatus.FAILED, reason));
+        countFailure(follow.getId());
     }
 
     public void filled(CopyOrder copy) {
@@ -197,21 +211,18 @@ public class CopyService {
         copy.setReason(reason);
         copyOrders.save(copy);
         if (copy.getLeadOrderId() != null) {
-            countFailure(copy.getFollowId(), settings().getFailureLimit());
+            countFailure(copy.getFollowId());
         }
     }
 
-    private void countFailure(UUID followId, int limit) {
+    private void countFailure(UUID followId) {
         if (follows.countFailure(followId) == 0) {
             return;
         }
         int inRow = follows.findById(followId).map(CopyFollow::getFailuresInRow).orElse(0);
+        int limit = settings.findById(CopySettings.SINGLETON_ID).orElseThrow().getFailureLimit();
         if (inRow >= limit && closes.begin(followId, CloseReason.FAILURES)) {
             log.info("follow {} closed after {} failed copies in a row", followId, inRow);
         }
-    }
-
-    private CopySettings settings() {
-        return settings.findById(CopySettings.SINGLETON_ID).orElseThrow();
     }
 }
