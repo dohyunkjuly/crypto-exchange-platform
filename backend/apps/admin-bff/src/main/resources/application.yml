@@ -31,7 +31,7 @@ management:
 
 exchange:
   engine:
-    partition-count: ${ENGINE_PARTITION_COUNT}
+    partition-count: ${ENGINE_PARTITION_COUNT:8}
 
   treasury:
     fee-account-email: fees@exchange

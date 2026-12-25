@@ -62,7 +62,7 @@ and must be given it.
 | `MFA_ENCRYPTION_KEY` | over staff TOTP seeds. No default |
 | `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `FLYWAY_LOCATIONS` | MySQL, as above |
 | `ADMIN_WEB_ORIGIN` | the console's origin; `https://admin.<domain>` |
-| `ENGINE_PARTITION_COUNT` | the engine's partition count, so listing a market picks a partition that exists. No default |
+| `ENGINE_PARTITION_COUNT` | the engine's partition count, so listing a market picks a partition that exists. 8 when unset, like the engine |
 
 ### spot-open-api
 

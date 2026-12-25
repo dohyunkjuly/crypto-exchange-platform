@@ -75,7 +75,7 @@ the ones marked *code* also need a fresh authenticator code.
   a minute. Staff set `TRADING` and `CANCEL_ONLY` only: `HALTED` would do what cancel-only does,
   and delisting is not a staff action. A limit off the market's own step is refused, since no
   order could meet it. admin-bff has no Kafka, so the partition count is
-  `ENGINE_PARTITION_COUNT`, with no default.
+  `ENGINE_PARTITION_COUNT`, 8 when unset like the engine's own.
 - **Fee schedule.** Level 0 starts at no volume, each level asks for more than the one below,
   the taker fee is never negative and a maker rebate never exceeds it -- otherwise a trade
   between two customers costs the exchange. No level is removed: a customer on it would have no
