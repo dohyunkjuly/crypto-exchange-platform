@@ -40,12 +40,12 @@ export function Settings() {
 
   return (
     <>
-      {notice && <p role="status" className="m-0 rounded-md border border-[var(--success-border)] bg-success-bg px-4 py-2.5 text-success">{notice}</p>}
       {canAct && data && (
-        <div className="flex justify-end">
+        <div className="flex justify-end -mt-12 md:-mt-[3.4rem]">
           <button className="btn btn-primary" onClick={() => setEditing(true)}>Edit settings</button>
         </div>
       )}
+      {notice && <p role="status" className="m-0 rounded-md border border-[var(--success-border)] bg-success-bg px-4 py-2.5 text-success">{notice}</p>}
       <Table
         empty="Loading…"
         head={["Setting", "Value"]}
