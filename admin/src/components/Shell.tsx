@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { EXCHANGE_NAME } from "@/lib/env";
 import { logout, useAdmin, type Admin } from "@/lib/session";
 import { Icon, type IconName } from "./Icon";
+import { ThemeToggle } from "./ThemeToggle";
 
 type Section = { href: string; label: string; icon: IconName; least: Admin["role"] };
 
@@ -64,7 +65,7 @@ export function Shell({ title, actions, children }: {
       </nav>
       {menu && (
         <div className="md:hidden fixed inset-0 z-40 flex">
-          <div aria-hidden className="absolute inset-0 bg-[rgba(31,35,40,0.35)]" onClick={() => setMenu(false)} />
+          <div aria-hidden className="absolute inset-0 bg-overlay" onClick={() => setMenu(false)} />
           <nav aria-label="Sections" className="relative w-64 max-w-[80vw] h-full overflow-y-auto border-r border-border bg-bg px-3 py-3 flex flex-col">
             {sections}
           </nav>
@@ -80,6 +81,7 @@ export function Shell({ title, actions, children }: {
             <Crumbs group={current?.group} section={current} deeper={!!current && pathname !== current.href} />
           </div>
           <JumpBox />
+          <ThemeToggle />
         </header>
         <main className="flex-1 min-h-0 overflow-auto px-4 py-4 md:px-6 md:py-6 flex flex-col gap-4 md:gap-5">
           {(title || actions) && (
@@ -111,7 +113,7 @@ function Sections({ groups, current, admin, onNavigate }: {
                 <li key={s.href}>
                   <Link href={s.href} onClick={onNavigate} aria-current={active ? "page" : undefined}
                         className={`flex items-center gap-2.5 h-8 px-2.5 rounded-md text-[14px] no-underline ${
-                          active ? "bg-surface border border-border font-semibold text-text" : "text-text hover:bg-[#eaeef2]"}`}>
+                          active ? "bg-surface border border-border font-semibold text-text" : "text-text hover:bg-hover"}`}>
                     <Icon name={s.icon} className={active ? "text-text" : "text-muted"} />
                     {s.label}
                   </Link>
@@ -184,7 +186,7 @@ function Account({ admin }: { admin: Admin }) {
   const initials = admin.email.slice(0, 2).toUpperCase();
   return (
     <div className="border-t border-border pt-3 px-2.5 flex items-center gap-2.5">
-      <span aria-hidden className="w-7 h-7 shrink-0 rounded-full bg-[#ddf4ff] text-accent flex items-center justify-center text-[11px] font-semibold">{initials}</span>
+      <span aria-hidden className="w-7 h-7 shrink-0 rounded-full bg-accent-bg text-accent flex items-center justify-center text-[11px] font-semibold">{initials}</span>
       <span className="flex-1 min-w-0 flex flex-col leading-tight">
         <span className="truncate text-[13px] font-medium" title={admin.email}>{admin.email}</span>
         <span className="text-[11px] text-muted">{admin.role}</span>

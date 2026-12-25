@@ -64,7 +64,7 @@ export function UserDetail({ id }: { id: number }) {
 
       <section className="card px-4 py-4 sm:px-5 sm:py-[18px] flex flex-col sm:flex-row items-start gap-4 sm:gap-5">
         <span aria-hidden className={`hidden sm:flex w-14 h-14 shrink-0 rounded-full items-center justify-center text-xl font-bold ${
-          u.status === "SUSPENDED" ? "bg-danger-bg text-danger" : "bg-[#ddf4ff] text-accent"}`}>{u.email.slice(0, 1).toUpperCase()}</span>
+          u.status === "SUSPENDED" ? "bg-danger-bg text-danger" : "bg-accent-bg text-accent"}`}>{u.email.slice(0, 1).toUpperCase()}</span>
 
         <div className="flex-1 min-w-0 flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2.5">

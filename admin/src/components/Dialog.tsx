@@ -21,9 +21,9 @@ export function Dialog({ title, onClose, children, footer, onSubmit }: {
       <div className="px-5 py-3 border-t border-border flex justify-end gap-2">{footer}</div>
     </>
   );
-  const frame = "w-full max-w-md card shadow-[0_8px_24px_rgba(140,149,159,0.2)]";
+  const frame = "w-full max-w-md card shadow-[0_8px_24px_var(--shadow)]";
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto px-4 pt-[8vh] pb-4 sm:pt-[12vh] bg-[rgba(31,35,40,0.35)]" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto px-4 pt-[8vh] pb-4 sm:pt-[12vh] bg-overlay" onClick={onClose}>
       {onSubmit
         ? <form role="dialog" aria-modal aria-labelledby="dialog-title" className={frame} onClick={(e) => e.stopPropagation()}
                 onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>{body}</form>

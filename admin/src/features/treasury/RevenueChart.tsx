@@ -93,7 +93,7 @@ export function RevenueChart({ asset, decimals, days: DAYS = 30, fill = false }:
 
       {focused && focus !== null && (
         <div role="status" aria-live="polite"
-             className="pointer-events-none absolute top-6 rounded-md border border-border bg-surface px-2.5 py-1.5 text-[12px] shadow-[0_4px_12px_rgba(140,149,159,0.25)]"
+             className="pointer-events-none absolute top-6 rounded-md border border-border bg-surface px-2.5 py-1.5 text-[12px] shadow-[0_4px_12px_var(--shadow)]"
              style={{ left: `${((focus + 0.5) / days.length) * 100}%`, transform: "translateX(-50%)" }}>
           <div className="font-mono text-text">{amount(focused.fees, decimals)} {asset}</div>
           <div className="text-muted">{focused.day} · rebates {amount(focused.rebates, decimals)}</div>
