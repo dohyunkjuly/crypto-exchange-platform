@@ -14,6 +14,7 @@ web-bff already used; open-api is a second edge with a different credential.
 | Symbols, filters, groupings | `SymbolCatalog` (spot) | moved out of web-bff when open-api became the second user |
 | Ticker, candles, depth, trade tape | `TickerService`, `CandleService`, `DepthService`, `TradeTapeService` (marketdata) | |
 | Place, amend, cancel | `OrderService` (spot) | publishes to the market's `command_partition` |
+| Test an order | `OrderService.testOrder` (spot) | a placement in a transaction that is always rolled back, so it checks exactly what placing checks. Not `@CountsAsOrder` |
 | Open orders, history, by id | `OrderQueryService` (spot) | `TimeRange` caps history at 90 days |
 | My trades with fees | `TradeQueryService.history` (spot) | a negative fee is a rebate |
 | Balances | `BalanceService.list` (wallet) | |

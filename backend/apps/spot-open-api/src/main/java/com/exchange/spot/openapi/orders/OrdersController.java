@@ -1,5 +1,6 @@
 package com.exchange.spot.openapi.orders;
 
+import com.exchange.core.api.response.HttpApiResponse;
 import com.exchange.spot.history.TimeRange;
 import com.exchange.spot.openapi.common.ratelimit.CountsAsOrder;
 import com.exchange.spot.openapi.common.ratelimit.Weight;
@@ -68,6 +69,17 @@ public class OrdersController {
                 r.price(), r.stopPrice(), r.quantity(), r.quoteOrderQty(), r.clientOrderId(),
                 OrderRequestFields.selfTradePreventionMode(r.selfTradePreventionMode()), r.trailingDeltaBps());
         return PlaceOrderResponse.of(OrderView.of(placed));
+    }
+
+    @PostMapping("/test")
+    @RequiresPermission(Permission.TRADE)
+    @RequiresTrading
+    public HttpApiResponse<Void> test(@Valid @RequestBody PlaceOrderRequest r, @CurrentUser User user) {
+        orders.testOrder(user.getId(), user.getParentUserId(), r.symbol(), OrderRequestFields.side(r.side()),
+                OrderRequestFields.orderType(r.orderType()), OrderRequestFields.timeInForce(r.timeInForce()),
+                r.price(), r.stopPrice(), r.quantity(), r.quoteOrderQty(), r.clientOrderId(),
+                OrderRequestFields.selfTradePreventionMode(r.selfTradePreventionMode()), r.trailingDeltaBps());
+        return HttpApiResponse.success(HttpStatus.OK.value(), null);
     }
 
     @GetMapping("/open")

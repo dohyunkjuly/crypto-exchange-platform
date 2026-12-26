@@ -144,6 +144,79 @@ A conditional order whose condition already holds at placement is accepted, then
 | status | String | `NEW`, or `PENDING_TRIGGER` on a conditional order. A replayed `clientOrderId` shows the original order's current status |
 | transactTime | String | Acceptance time, ISO-8601 UTC |
 
+## Test order
+
+> Request
+
+```shell
+# Test order
+POST /v1/orders/test
+
+{
+    "symbol": "BTCUSDT",
+    "side": "BUY",
+    "orderType": "LIMIT",
+    "timeInForce": "GTC",
+    "price": "75000.00",
+    "quantity": "0.01000"
+}
+```
+
+```python
+print(request("POST", "/v1/orders/test", {
+    "symbol": "BTCUSDT",
+    "side": "BUY",
+    "orderType": "LIMIT",
+    "timeInForce": "GTC",
+    "price": "75000.00",
+    "quantity": "0.01000",
+}))
+```
+
+```javascript
+console.log(await request("POST", "/v1/orders/test", {
+  symbol: "BTCUSDT",
+  side: "BUY",
+  orderType: "LIMIT",
+  timeInForce: "GTC",
+  price: "75000.00",
+  quantity: "0.01000",
+}));
+```
+
+> Response
+
+```json
+{
+    "status": 200,
+    "code": 0,
+    "data": null,
+    "message": "OK"
+}
+```
+
+Check an order without placing it. The order goes through every check `POST /v1/orders` makes:
+the market, the fields, the open-order limits and the balance. Nothing is placed, no funds are
+locked and nothing reaches the engine.
+
+It answers `200` when the order would be accepted, and otherwise the same error placing would
+give. It cannot tell whether the order would fill. A `clientOrderId` that was already used
+passes, because placing would return the original order.
+
+**Rate limit:** weight 1. Does not count toward the order limits
+
+**HTTP request**
+
+`POST /v1/orders/test`
+
+**Request parameters**
+
+The same as [Place order](#place-order).
+
+**Response parameters**
+
+None. `data` is `null`.
+
 ## Get order
 
 > Request

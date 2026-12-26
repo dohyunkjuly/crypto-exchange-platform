@@ -177,6 +177,21 @@ public class OrderService {
         return placed.order();
     }
 
+    public void testOrder(Long userId, Long masterId, String symbol, Side side, OrderType orderType,
+                          TimeInForce requestedTimeInForce, String priceDecimal,
+                          String stopPriceDecimal, String quantityDecimal,
+                          String quoteOrderQtyDecimal, String clientOrderId,
+                          com.exchange.contracts.spot.v1.SelfTradePreventionMode
+                                  selfTradePreventionMode,
+                          Integer trailingDeltaBps) {
+        transaction.executeWithoutResult(status -> {
+            placeInTransaction(userId, masterId, symbol, side, orderType, requestedTimeInForce, priceDecimal,
+                    stopPriceDecimal, quantityDecimal, quoteOrderQtyDecimal, clientOrderId, selfTradePreventionMode,
+                    trailingDeltaBps, true);
+            status.setRollbackOnly();
+        });
+    }
+
     /** {@code alongside} runs in the placing transaction, before anything is sent: it must not open one or send. */
     public OrderDetail placeCopyOrder(Long userId, Long masterId, String symbol, Side side, OrderType orderType,
                                       TimeInForce timeInForce, String priceDecimal, String quantityDecimal,

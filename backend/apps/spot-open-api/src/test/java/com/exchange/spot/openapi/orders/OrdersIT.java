@@ -276,6 +276,33 @@ class OrdersIT {
         assertThat(call(readOnlyKey, HttpMethod.GET, "/v1/orders/open", "").getStatusCode().value()).isEqualTo(200);
     }
 
+    @Test
+    @DisplayName("a test order answers what placing would, and leaves no order, no command and no locked funds")
+    void testOrder() {
+        String fine = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"0.02\"}";
+        ResponseEntity<JsonNode> passed = call(key, HttpMethod.POST, "/v1/orders/test", fine);
+        assertThat(passed.getStatusCode().value()).as(passed.getBody().toString()).isEqualTo(200);
+        assertThat(passed.getBody().get("code").asInt()).isZero();
+        assertThat(passed.getBody().get("data").isNull()).isTrue();
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM spot_orders WHERE symbol_id = ?", Integer.class, market.getId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM spot_command_outbox WHERE symbol = ?", Integer.class, symbol)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wallet_ledger_entries WHERE user_id = ? AND entry_type = 'ORDER_LOCK'", Integer.class, traderId)).isZero();
+        JsonNode usdt = call(key, HttpMethod.GET, "/v1/wallet/balances", "").getBody().get("data").get(0);
+        assertThat(usdt.get("locked").asText()).isEqualTo("0");
+        assertThat(usdt.get("available").asText()).isEqualTo("100000");
+
+        String tooMuch = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"500\"}";
+        int shortOfFunds = call(key, HttpMethod.POST, "/v1/orders", tooMuch).getBody().get("code").asInt();
+        assertThat(shortOfFunds).isNotZero();
+        assertThat(call(key, HttpMethod.POST, "/v1/orders/test", tooMuch).getBody().get("code").asInt()).isEqualTo(shortOfFunds);
+        String offStep = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"0.000001\"}";
+        assertThat(call(key, HttpMethod.POST, "/v1/orders/test", offStep).getBody().get("code").asInt()).isEqualTo(5008);
+        assertThat(call(readOnlyKey, HttpMethod.POST, "/v1/orders/test", fine).getBody().get("code").asInt()).isEqualTo(2105);
+
+        assertThat(call(key, HttpMethod.POST, "/v1/orders", fine).getStatusCode().value()).isEqualTo(202);
+    }
+
     private ResponseEntity<JsonNode> call(UserApiKey with, HttpMethod method, String pathWithQuery, String body) {
         String ts = String.valueOf(Instant.now().toEpochMilli());
         HttpHeaders headers = new HttpHeaders();
