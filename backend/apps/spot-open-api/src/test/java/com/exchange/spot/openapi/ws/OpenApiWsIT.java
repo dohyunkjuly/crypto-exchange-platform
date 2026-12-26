@@ -2,14 +2,18 @@ package com.exchange.spot.openapi.ws;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.exchange.marketdata.candle.Market;
+import com.exchange.marketdata.depth.DepthBook;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import org.bson.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -19,6 +23,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
@@ -42,6 +49,7 @@ class OpenApiWsIT {
 
     @LocalServerPort private int port;
     @Autowired private ObjectMapper json;
+    @Autowired private MongoTemplate mongo;
     @Autowired private org.springframework.boot.test.web.client.TestRestTemplate rest;
 
     private WebSocketSession session;
@@ -84,6 +92,38 @@ class OpenApiWsIT {
         if (traded) {
             assertThat(await("ticker").get("data").get("lastPrice").asText()).isNotBlank();
             assertThat(await("kline").get("data").get("interval").asText()).isEqualTo("1m");
+        }
+    }
+
+    @Test
+    @DisplayName("bookTicker opens with nulls on an empty book, then pushes the best bid and ask once orders rest")
+    void bookTickerPushesTheTopOfTheBook() throws Exception {
+        String symbol = "BTK" + (System.nanoTime() % 1_000_000);
+        String bookId = DepthBook.idOf(Market.SPOT, symbol);
+        try {
+            send(Map.of("id", 1, "action", "subscribe", "channel", "bookTicker", "symbol", symbol));
+            assertThat(await("subscribed").get("data").get("channel").asText()).isEqualTo("bookTicker");
+            JsonNode opening = await("bookTicker").get("data");
+            assertThat(opening.get("symbol").asText()).isEqualTo(symbol);
+            assertThat(opening.get("bidPrice").isNull()).isTrue();
+            assertThat(opening.get("askPrice").isNull()).isTrue();
+
+            mongo.getCollection(Market.SPOT.depthCollection()).insertOne(new Document("_id", bookId)
+                    .append("market", Market.SPOT.name()).append("symbol", symbol)
+                    .append("bids", new Document("10125000000", 200_000_000L))
+                    .append("asks", new Document("10300000000", 50_000_000L))
+                    .append("topBids", List.of(new Document("price", 10_125_000_000L).append("quantity", 200_000_000L)))
+                    .append("topAsks", List.of(new Document("price", 10_300_000_000L).append("quantity", 50_000_000L)))
+                    .append("lastSequence", 42L).append("updatedAt", java.util.Date.from(java.time.Instant.now())));
+
+            JsonNode pushed = await("bookTicker").get("data");
+            assertThat(pushed.get("lastSequence").asLong()).isEqualTo(42L);
+            assertThat(pushed.get("bidPrice").asText()).isEqualTo("101.25");
+            assertThat(pushed.get("bidQuantity").asText()).isEqualTo("2");
+            assertThat(pushed.get("askPrice").asText()).isEqualTo("103");
+            assertThat(pushed.get("askQuantity").asText()).isEqualTo("0.5");
+        } finally {
+            mongo.remove(new Query(Criteria.where("_id").is(bookId)), Market.SPOT.depthCollection());
         }
     }
 

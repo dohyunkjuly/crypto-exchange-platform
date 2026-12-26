@@ -18,6 +18,11 @@ next frame for that level, which is why every venue sends them rather than signe
 deltas. The client procedure is on the developer site; the backend side is in
 [depth-fold.md](depth-fold.md). web-bff never uses this channel.
 
+`bookTicker`, also on spot-open-api only, is whole state: the top level of each side, read from
+the stored book on the depth tick and sent only when a price or quantity at the top changed, so a
+change deeper in the book sends nothing. It lives in the app (`ws/bookticker`), not the shared
+module, because the website already has the top of the book from `depth`.
+
 ## Two topics may drop frames
 
 `exchange.spot.settlements.v1` and `exchange.spot.depth.v1` have finite retention, unlike every

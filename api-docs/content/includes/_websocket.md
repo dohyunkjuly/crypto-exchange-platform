@@ -67,7 +67,7 @@ balances.
 |---|---|---|---|
 | id | Integer | No | Echoed on the reply, so several requests in flight can be told apart |
 | action | String | Yes | `subscribe`<br>`unsubscribe`<br>`auth` |
-| channel | String | No | `ticker`<br>`trade`<br>`depth`<br>`kline`<br>`depthUpdate`<br>Default `trade` |
+| channel | String | No | `ticker`<br>`trade`<br>`depth`<br>`bookTicker`<br>`kline`<br>`depthUpdate`<br>Default `trade` |
 | symbol | String | Yes | Market symbol. Not needed on `auth` |
 | interval | String | Conditional | `kline` only. Bar size, see Get candles |
 | grouping | String | No | `depth` only. One of the market's `depthGroupings`. Absent means the raw ladder |
@@ -332,13 +332,56 @@ push is the current book, empty if nothing rests.
 | > price | String | Price |
 | > quantity | String | Quantity at this price |
 
-## Kline channel
+## Book ticker channel
 
 > Request
 
 ```json
 {
     "id": 6,
+    "action": "subscribe",
+    "channel": "bookTicker",
+    "symbol": "BTCUSDT"
+}
+```
+
+> Push
+
+```json
+{
+    "type": "bookTicker",
+    "data": {
+        "symbol": "BTCUSDT",
+        "lastSequence": 18422,
+        "bidPrice": "75502.0",
+        "bidQuantity": "1.20000",
+        "askPrice": "75502.1",
+        "askQuantity": "0.50000"
+    }
+}
+```
+
+The best bid and the best ask, pushed when either price or quantity changes, at most once every
+100 ms. Each frame replaces the last. The first push is the current top of the book.
+
+**Push parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| symbol | String | Market symbol |
+| lastSequence | Integer | Engine sequence this book reflects |
+| bidPrice | String | Highest bid price. `null` when there are no bids |
+| bidQuantity | String | Quantity at the highest bid. `null` when there are no bids |
+| askPrice | String | Lowest ask price. `null` when there are no asks |
+| askQuantity | String | Quantity at the lowest ask. `null` when there are no asks |
+
+## Kline channel
+
+> Request
+
+```json
+{
+    "id": 7,
     "action": "subscribe",
     "channel": "kline",
     "symbol": "BTCUSDT",
@@ -400,7 +443,7 @@ market has never traded.
 
 ```json
 {
-    "id": 7,
+    "id": 8,
     "action": "subscribe",
     "channel": "depthUpdate",
     "symbol": "BTCUSDT"
