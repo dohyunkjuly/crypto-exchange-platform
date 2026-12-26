@@ -374,6 +374,68 @@ Retrieve the order book of one market.
 | > price | String | Price |
 | > quantity | String | Quantity at this price |
 
+## Get book ticker
+
+> Request
+
+```shell
+# Get book ticker
+GET /v1/markets/BTCUSDT/book-ticker
+```
+
+```python
+print(json.load(urllib.request.urlopen(
+    "https://api.example.com/v1/markets/BTCUSDT/book-ticker")))
+```
+
+```javascript
+const res = await fetch("https://api.example.com/v1/markets/BTCUSDT/book-ticker");
+console.log(await res.json());
+```
+
+> Response
+
+```json
+{
+    "status": 200,
+    "code": 0,
+    "data": {
+        "symbol": "BTCUSDT",
+        "lastSequence": 18422,
+        "bidPrice": "75502.0",
+        "bidQuantity": "1.20000",
+        "askPrice": "75502.1",
+        "askQuantity": "0.50000"
+    },
+    "message": "OK"
+}
+```
+
+Retrieve the best bid and the best ask of one market.
+
+**Rate limit:** weight 1
+
+**HTTP request**
+
+`GET /v1/markets/{symbol}/book-ticker`
+
+**Request parameters**
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| symbol | String | Yes | Market symbol |
+
+**Response parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| symbol | String | Market symbol |
+| lastSequence | Integer | Event sequence this book reflects |
+| bidPrice | String | Highest bid price. `null` when there are no bids |
+| bidQuantity | String | Quantity at the highest bid. `null` when there are no bids |
+| askPrice | String | Lowest ask price. `null` when there are no asks |
+| askQuantity | String | Quantity at the lowest ask. `null` when there are no asks |
+
 ## Get trades
 
 > Request

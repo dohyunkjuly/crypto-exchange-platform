@@ -10,6 +10,7 @@ import com.exchange.marketdata.tape.TradeTapeService;
 import com.exchange.marketdata.ticker.TickerService;
 import com.exchange.spot.openapi.common.errors.OpenApiErrorCode;
 import com.exchange.spot.openapi.common.ratelimit.Weight;
+import com.exchange.spot.openapi.markets.dto.BookTickerView;
 import com.exchange.spot.openapi.markets.dto.CandleView;
 import com.exchange.spot.openapi.markets.dto.DepthView;
 import com.exchange.spot.openapi.markets.dto.MarketsInfoView;
@@ -97,6 +98,13 @@ public class MarketsController {
                 : depth.grouped(Market.SPOT, symbol, parseGrouping(grouping), levels))
                 .map(DepthView::of)
                 .orElseGet(() -> DepthView.empty(symbol));
+    }
+
+    @GetMapping("/{symbol}/book-ticker")
+    public BookTickerView bookTicker(@PathVariable String symbol) {
+        requireListed(symbol);
+        return depth.of(Market.SPOT, symbol, 1).map(BookTickerView::of)
+                .orElseGet(() -> BookTickerView.empty(symbol));
     }
 
     @GetMapping("/{symbol}/trades")
