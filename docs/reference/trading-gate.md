@@ -23,7 +23,7 @@ V13). The gate refuses it after the frozen check, on the row or its master's, so
 suspension stops its subs with no sub row written. It also refuses what would carry trading on
 around it: minting or widening a trading key (a read-only key is still allowed) and any
 sub-account transfer in the family. Orders already on the book stay; staff never cancel them.
-Codes: web-bff 2031, spot-open-api 2115.
+Code: 10205 in both web-bff and spot-open-api.
 
 **A customer is never told they were suspended, or why.** The refusal says only that trading
 is not available, `GET /v1/account` shows `canTrade: false` and nothing more, and the web shows
@@ -38,7 +38,7 @@ its replay has reached the committed offset and only while its consumer is polli
 (`EngineHeartbeatPublisher`). Every app with an order path reads the topic (`EnginePresence`,
 one consumer group per instance, judged by the receiver's clock) and `placeOrder` and
 `amendOrder` refuse a market whose partition has been silent for five seconds: web-bff and
-spot-open-api code 5031, a 503. Before this, an order placed while the engine was down was
+spot-open-api code 20023, a 503. Before this, an order placed while the engine was down was
 accepted with a 202 and sat in Kafka with its funds locked until the engine returned, to be
 matched at whatever the price was then. A fresh app instance has heard nothing and pauses
 every market for its first seconds; a broker it cannot reach pauses them all, which is right,
@@ -49,4 +49,4 @@ screen. **Cancelling is still never refused**: a cancel
 waiting in Kafka is exactly what the trader wants.
 
 `GET /v1/account` answers "why can't I trade" as booleans, so a bot learns it without a failed
-order. Codes: 2107 KYC, 2108 MFA, 2109 email.
+order. Codes: 10201 KYC, 10202 MFA, 10203 email.

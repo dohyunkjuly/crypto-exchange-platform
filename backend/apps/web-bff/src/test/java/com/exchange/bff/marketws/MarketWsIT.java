@@ -182,7 +182,7 @@ class MarketWsIT {
         session.sendMessage(new TextMessage("not json at all"));
 
         JsonNode error = awaitMessage(received, "error");
-        assertThat(error.get("code").asInt()).isEqualTo(7001);
+        assertThat(error.get("code").asInt()).isEqualTo(70001);
         assertThat(error.has("data")).isFalse();
         assertThat(error.has("id")).isFalse();
 
@@ -198,7 +198,7 @@ class MarketWsIT {
         send(Map.of("id", 7, "action", "subscrbe", "symbol", "BTCUSDT"));
 
         JsonNode error = awaitMessage(received, "error");
-        assertThat(error.get("code").asInt()).isEqualTo(7003);
+        assertThat(error.get("code").asInt()).isEqualTo(70003);
         assertThat(error.get("id").asLong()).isEqualTo(7L);
     }
 
@@ -211,7 +211,7 @@ class MarketWsIT {
         send(Map.of("id", 9, "action", "subscribe"));
 
         JsonNode error = awaitMessage(received, "error");
-        assertThat(error.get("code").asInt()).isEqualTo(7002);
+        assertThat(error.get("code").asInt()).isEqualTo(70002);
         assertThat(error.get("id").asLong()).isEqualTo(9L);
     }
 

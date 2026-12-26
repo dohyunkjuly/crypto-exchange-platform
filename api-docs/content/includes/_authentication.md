@@ -96,9 +96,9 @@ The WebSocket `auth` message signs `timestamp + "GET" + "/v1/ws"`.
 
 | Symptom | Cause |
 |---|---|
-| `2102` on every request | The body was serialised again after signing, changing key order or spacing, or the query string was left out of the signed path |
-| `2103` | The client clock is off by more than five seconds. Send `X-ACCESS-RECV-WINDOW` up to `60000`, or fix the clock |
-| `2105` on placing | The key was created without trade permission |
-| `2107` or `2108` | The account, not the key: identity verification lapsed, or the second factor is off |
+| `10102` on every request | The body was serialised again after signing, changing key order or spacing, or the query string was left out of the signed path |
+| `10103` | The client clock is off by more than five seconds. Send `X-ACCESS-RECV-WINDOW` up to `60000`, or fix the clock |
+| `10105` on placing | The key was created without trade permission |
+| `10201` or `10202` | The account, not the key: identity verification lapsed, or the second factor is off |
 | `429` with `Retry-After` | Over the weight budget per IP or the order budget per key. The refused request still counts |
 

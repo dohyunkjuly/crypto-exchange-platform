@@ -141,7 +141,7 @@ class DepthWsIT {
                 "symbol", "BTCUSDT", "grouping", "0.037"));
 
         JsonNode error = awaitMessage(received, "error");
-        assertThat(error.get("code").asInt()).isEqualTo(7007);
+        assertThat(error.get("code").asInt()).isEqualTo(70007);
         assertThat(error.get("id").asInt()).isEqualTo(5);
     }
 
@@ -183,7 +183,7 @@ class DepthWsIT {
                 "symbol", "BTCUSDT"));
 
         JsonNode error = awaitMessage(received, "error");
-        assertThat(error.get("code").asInt()).isEqualTo(7005);
+        assertThat(error.get("code").asInt()).isEqualTo(70005);
         assertThat(error.get("id").asInt()).isEqualTo(9);
     }
 

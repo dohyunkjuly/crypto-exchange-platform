@@ -65,7 +65,7 @@ class OrderBudgetIT {
     }
 
     @Test
-    @DisplayName("the second placement inside the window is 3001 with Retry-After; the cancel that follows is not")
+    @DisplayName("the second placement inside the window is 10003 with Retry-After; the cancel that follows is not")
     void secondPlacementIsRefused() {
         User alice = users.findByEmail("alice@example.com").orElse(null);
         Assumptions.assumeTrue(alice != null, "the dev seeder's alice is not present");
@@ -84,7 +84,7 @@ class OrderBudgetIT {
 
         ResponseEntity<JsonNode> second = call(HttpMethod.POST, "/v1/orders", order);
         assertThat(second.getStatusCode().value()).isEqualTo(429);
-        assertThat(second.getBody().get("code").asInt()).isEqualTo(3001);
+        assertThat(second.getBody().get("code").asInt()).isEqualTo(10003);
         assertThat(second.getHeaders().getFirst("Retry-After")).isNotNull();
 
         ResponseEntity<JsonNode> cancel = call(HttpMethod.DELETE, "/v1/orders/" + orderId, "");

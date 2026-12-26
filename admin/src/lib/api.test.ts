@@ -20,7 +20,7 @@ describe("api", () => {
   });
 
   it("turns admin-bff's error into one that says whether the session is gone, and never retries", async () => {
-    const fetched = answering(401, { status: "ERROR", code: 2004, data: null, message: "No valid session" });
+    const fetched = answering(401, { status: "ERROR", code: 10403, data: null, message: "No valid session" });
     vi.stubGlobal("fetch", fetched);
 
     const error = await api("/admin/auth/me").catch((e: unknown) => e);

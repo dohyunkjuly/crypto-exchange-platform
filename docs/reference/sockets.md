@@ -72,9 +72,9 @@ with no subscribe step: a bot that wants orders wants fills and balances too.
 
 | Limit | Value | On breach |
 |---|---|---|
-| Inbound messages per connection | 10 a second | error frame 7009; closed after 10 seconds over |
-| Subscriptions per connection | 50 | 7004 |
-| Authenticated connections per key | 5 | 7010 on `auth` |
+| Inbound messages per connection | 10 a second | error frame 70009; closed after 10 seconds over |
+| Subscriptions per connection | 50 | 70004 |
+| Authenticated connections per key | 5 | 70010 on `auth` |
 | Connections per IP | 20, `RATE_LIMIT_WS_CONNECTIONS_PER_IP` | closed, reason `too many connections`. The local stack lifts it for `bots/`: every bot on one machine is one IP, and each account holds a socket |
 | Connection lifetime | 24 hours | closed with code 1000, reason `reconnect` |
 | Send buffer | 256 KB, 5 seconds | closed: a slow bot must not hold up the Kafka thread fanning out to everyone |

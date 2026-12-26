@@ -141,7 +141,7 @@ class CopyFollowIT {
 
         assertThat(get(null, "/bff/copy/leaders/" + leaderId).getBody().get("data").get("leader").get("id").asText())
                 .isEqualTo(leaderId.toString());
-        assertThat(get(null, "/bff/copy/leaders/" + UUID.randomUUID()).getBody().get("code").asInt()).isEqualTo(8001);
+        assertThat(get(null, "/bff/copy/leaders/" + UUID.randomUUID()).getBody().get("code").asInt()).isEqualTo(40001);
         assertThat(get(null, "/bff/copy/follows").getStatusCode().value()).as("a copy account is not public").isEqualTo(401);
     }
 
@@ -202,13 +202,13 @@ class CopyFollowIT {
 
         assertThat(post(session, "/bff/copy/follows", Map.of("followId", UUID.randomUUID().toString(),
                 "leaderId", leaderId.toString(), "mode", "FIXED_RATIO", "slippageCapBps", 50, "amount", "200")).getBody().get("code").asInt())
-                .isEqualTo(8003);
+                .isEqualTo(40003);
 
         assertThat(post(session, "/bff/copy/follows/" + followId + "/deposits",
                 Map.of("transferId", UUID.randomUUID().toString(), "amount", "100")).getStatusCode().value()).isEqualTo(204);
         assertThat(post(session, "/bff/copy/follows/" + followId + "/withdrawals",
                 Map.of("transferId", UUID.randomUUID().toString(), "amount", "550")).getBody().get("code").asInt())
-                .isEqualTo(8009);
+                .isEqualTo(40009);
         assertThat(post(session, "/bff/copy/follows/" + followId + "/withdrawals",
                 Map.of("transferId", UUID.randomUUID().toString(), "amount", "200")).getStatusCode().value()).isEqualTo(204);
         assertThat(available(copyAccount)).isEqualTo(400 * ONE);
@@ -226,20 +226,20 @@ class CopyFollowIT {
                 .isEqualTo(1);
 
         HttpHeaders stranger = followerWith(1_000 * ONE);
-        assertThat(get(stranger, "/bff/copy/follows/" + followId).getBody().get("code").asInt()).isEqualTo(8007);
-        assertThat(get(stranger, "/bff/copy/follows/" + followId + "/copies").getBody().get("code").asInt()).isEqualTo(8007);
-        assertThat(get(stranger, "/bff/copy/follows/" + followId + "/shares").getBody().get("code").asInt()).isEqualTo(8007);
+        assertThat(get(stranger, "/bff/copy/follows/" + followId).getBody().get("code").asInt()).isEqualTo(40007);
+        assertThat(get(stranger, "/bff/copy/follows/" + followId + "/copies").getBody().get("code").asInt()).isEqualTo(40007);
+        assertThat(get(stranger, "/bff/copy/follows/" + followId + "/shares").getBody().get("code").asInt()).isEqualTo(40007);
         assertThat(post(stranger, "/bff/copy/follows/" + followId + "/stop", Map.of()).getBody().get("code").asInt())
-                .isEqualTo(8007);
+                .isEqualTo(40007);
 
         assertThat(post(session, "/bff/copy/follows/" + followId + "/stop", Map.of()).getStatusCode().value()).isEqualTo(204);
         assertThat(follows.findById(followId).orElseThrow().getStatus()).as("closing, or already closed by the copier")
                 .isNotEqualTo(FollowStatus.ACTIVE);
         assertThat(post(session, "/bff/copy/follows/" + followId + "/stop", Map.of()).getBody().get("code").asInt())
-                .isEqualTo(8008);
+                .isEqualTo(40008);
         assertThat(post(session, "/bff/copy/follows/" + followId + "/deposits",
                 Map.of("transferId", UUID.randomUUID().toString(), "amount", "50")).getBody().get("code").asInt())
-                .isEqualTo(8008);
+                .isEqualTo(40008);
     }
 
     @Test
@@ -255,12 +255,12 @@ class CopyFollowIT {
         HttpHeaders session = followerWith(300 * ONE);
         assertThat(post(session, "/bff/copy/follows", Map.of("followId", UUID.randomUUID().toString(),
                 "leaderId", leaderId.toString(), "mode", "FIXED_RATIO", "slippageCapBps", 50, "amount", "99")).getBody().get("code").asInt())
-                .as("under the minimum").isEqualTo(8005);
+                .as("under the minimum").isEqualTo(40005);
         assertThat(post(session, "/bff/copy/follows", Map.of("followId", UUID.randomUUID().toString(),
                 "leaderId", leaderId.toString(), "mode", "FIXED_AMOUNT", "slippageCapBps", 50, "amount", "50")).getBody().get("code").asInt())
-                .as("a fixed amount with no amount per order").isEqualTo(8005);
+                .as("a fixed amount with no amount per order").isEqualTo(40005);
         assertThat(post(session, "/bff/copy/follows", request).getBody().get("code").asInt())
-                .as("more than the account holds").isEqualTo(4001);
+                .as("more than the account holds").isEqualTo(12001);
         assertThat(follows.findByLeaderIdAndStatus(leaderId, FollowStatus.ACTIVE))
                 .as("a refused follow leaves no account and no follow behind").isEmpty();
         assertThat(available(userId(session))).isEqualTo(300 * ONE);
@@ -278,12 +278,12 @@ class CopyFollowIT {
 
         assertThat(get(session, "/bff/copy/lead").getBody().get("data").get("lead").isNull()).isTrue();
         assertThat(post(session, "/bff/copy/lead/apply", application).getBody().get("code").asInt())
-                .as("the bar is the API key's: BASIC is not verified far enough to lead").isEqualTo(2007);
+                .as("the bar is the API key's: BASIC is not verified far enough to lead").isEqualTo(10201);
         User user = users.findById(me).orElseThrow();
         user.setKycLevel(KycLevel.INTERMEDIATE);
         users.save(user);
         assertThat(post(session, "/bff/copy/lead/apply", new HashMap<>(application) {{ put("amount", "100"); }})
-                .getBody().get("code").asInt()).as("under the 500 a lead account keeps").isEqualTo(8017);
+                .getBody().get("code").asInt()).as("under the 500 a lead account keeps").isEqualTo(40017);
 
         ResponseEntity<JsonNode> applied = post(session, "/bff/copy/lead/apply", application);
         assertThat(applied.getStatusCode().value()).as(String.valueOf(applied.getBody())).isEqualTo(201);
@@ -293,17 +293,17 @@ class CopyFollowIT {
         accounts.add(leadAccount);
         assertThat(available(leadAccount)).isEqualTo(1_000 * ONE);
         assertThat(available(me)).isEqualTo(1_000 * ONE);
-        assertThat(post(session, "/bff/copy/lead/apply", application).getBody().get("code").asInt()).isEqualTo(8010);
+        assertThat(post(session, "/bff/copy/lead/apply", application).getBody().get("code").asInt()).isEqualTo(40010);
         HttpHeaders stranger = followerWith(ONE);
         User other = users.findById(userId(stranger)).orElseThrow();
         other.setKycLevel(KycLevel.INTERMEDIATE);
         users.save(other);
         assertThat(post(stranger, "/bff/copy/lead/apply", application).getBody().get("code").asInt())
-                .as("somebody else's name, refused before any money moves").isEqualTo(8011);
+                .as("somebody else's name, refused before any money moves").isEqualTo(40011);
         assertThat(available(userId(stranger))).isEqualTo(ONE);
 
         assertThat(post(session, "/bff/copy/lead/withdrawals", Map.of("transferId", UUID.randomUUID().toString(),
-                "asset", "USDT", "amount", "600")).getBody().get("code").asInt()).as("under the 500 it keeps").isEqualTo(8013);
+                "asset", "USDT", "amount", "600")).getBody().get("code").asInt()).as("under the 500 it keeps").isEqualTo(40013);
         assertThat(post(session, "/bff/copy/lead/withdrawals", Map.of("transferId", UUID.randomUUID().toString(),
                 "asset", "USDT", "amount", "500")).getStatusCode().value()).isEqualTo(204);
 
@@ -338,7 +338,7 @@ class CopyFollowIT {
                 "asset", "USDT", "amount", "500")).getStatusCode().value()).isEqualTo(204);
         assertThat(available(me)).isEqualTo(2_000 * ONE);
         assertThat(post(session, "/bff/copy/lead/close", Map.of()).getBody().get("code").asInt())
-                .as("only an active leader stops leading").isEqualTo(8014);
+                .as("only an active leader stops leading").isEqualTo(40014);
     }
 
     @Test

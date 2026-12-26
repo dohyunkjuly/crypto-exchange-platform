@@ -13,7 +13,7 @@ entries are written with the first public release.
 ## Sample: market-order caps per market
 
 `GET /v1/markets/info` will carry `marketMinQty` and `marketMaxQty` for every market, and a market
-order outside them will be refused with `5008`. Effective in production from **September 30, 2026**.
+order outside them will be refused with `20008`. Effective in production from **September 30, 2026**.
 
 # 2026-09-16
 

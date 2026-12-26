@@ -49,13 +49,13 @@ class HttpApiExceptionHandlerTest {
     @DisplayName("an unknown enum name in a body is a 400 validation failure, not a 500")
     void unknown_enum_in_body_is_400() throws Exception {
         expect(post("/body").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"colour\":\"BLUE\",\"amount\":1}"), 400, 1000);
+                        .content("{\"colour\":\"BLUE\",\"amount\":1}"), 400, 10000);
     }
 
     @Test
     @DisplayName("an unknown enum name in a query parameter is a 400 naming the parameter")
     void unknown_enum_in_query_is_400() throws Exception {
-        expect(get("/param").param("colour", "BLUE"), 400, 1000);
+        expect(get("/param").param("colour", "BLUE"), 400, 10000);
         String body = mvc.perform(get("/param").param("colour", "BLUE")).andReturn()
                 .getResponse().getContentAsString();
         assertTrue(body.contains("'colour'"), body);
@@ -64,13 +64,13 @@ class HttpApiExceptionHandlerTest {
     @Test
     @DisplayName("a known path with the wrong verb is a 405, not a 500")
     void wrong_method_is_405() throws Exception {
-        expect(post("/param"), 405, 1002);
+        expect(post("/param"), 405, 10002);
     }
 
     @Test
     @DisplayName("a missing required query parameter is a 400 validation failure")
     void missing_parameter_is_400() throws Exception {
-        expect(get("/param"), 400, 1000);
+        expect(get("/param"), 400, 10000);
     }
 
     @Test
@@ -80,13 +80,13 @@ class HttpApiExceptionHandlerTest {
                 new org.springframework.web.servlet.resource.NoResourceFoundException(
                         org.springframework.http.HttpMethod.GET, "/nope"));
         assertEquals(404, response.getStatusCode().value());
-        assertEquals(1001, response.getBody().code());
+        assertEquals(10001, response.getBody().code());
     }
 
     @Test
     @DisplayName("an unclassified exception is still a 500")
     void a_bug_is_still_500() throws Exception {
-        expect(get("/boom"), 500, 9000);
+        expect(get("/boom"), 500, 10099);
     }
 
     private void expect(RequestBuilder request, int status, int code) throws Exception {

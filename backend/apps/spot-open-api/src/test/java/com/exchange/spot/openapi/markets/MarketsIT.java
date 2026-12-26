@@ -37,11 +37,11 @@ class MarketsIT {
     }
 
     @Test
-    @DisplayName("a mistyped symbol is refused with 5001 rather than answered with an empty book")
+    @DisplayName("a mistyped symbol is refused with 20001 rather than answered with an empty book")
     void errorsCarryThisAppsCodes() {
-        assertThat(get("/v1/markets/NOPEUSDT/depth").get("code").asInt()).isEqualTo(5001);
-        assertThat(get("/v1/markets/BTCUSDT/candles?interval=7m").get("code").asInt()).isEqualTo(6001);
-        assertThat(get("/v1/markets/BTCUSDT/depth?grouping=-1").get("code").asInt()).isEqualTo(6003);
+        assertThat(get("/v1/markets/NOPEUSDT/depth").get("code").asInt()).isEqualTo(20001);
+        assertThat(get("/v1/markets/BTCUSDT/candles?interval=7m").get("code").asInt()).isEqualTo(30001);
+        assertThat(get("/v1/markets/BTCUSDT/depth?grouping=-1").get("code").asInt()).isEqualTo(30003);
     }
 
     private static void requirePort(String service, int port) {

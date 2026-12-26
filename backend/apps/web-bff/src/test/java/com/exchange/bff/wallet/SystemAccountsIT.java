@@ -76,7 +76,7 @@ class SystemAccountsIT {
                     new HttpEntity<>(Map.of("email", email, "password", "anything-at-all"), json()),
                     Map.class);
 
-            assertThat(response.getBody().get("code")).isEqualTo(2001);
+            assertThat(response.getBody().get("code")).isEqualTo(10301);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_sessions s JOIN user_users u "
                     + "ON u.id = s.user_id WHERE u.email = ?", Integer.class, email)).isZero();
         }

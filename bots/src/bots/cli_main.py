@@ -24,8 +24,8 @@ from bots.utils.money import D, fmt
 class BotsCli:
 
     SIMULATOR = "trade_replay"
-    NO_TICKER_YET = 6002
-    UNKNOWN_KEY = 2101
+    NO_TICKER_YET = 30002
+    UNKNOWN_KEY = 10101
     MAX_SKEW_MS = 1_000
     AT_ONCE = 32
     LISTED = 10

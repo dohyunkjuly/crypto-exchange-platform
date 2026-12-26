@@ -126,7 +126,7 @@ class SubAccountIT {
         ResponseEntity<Map> tooMuch = post("/bff/sub-accounts/transfers", Map.of("fromUserId", subId,
                 "toUserId", master.userId(), "asset", "USDT", "amount", "251"), master.session());
         assertThat(tooMuch.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(tooMuch.getBody().get("code")).isEqualTo(4001);
+        assertThat(tooMuch.getBody().get("code")).isEqualTo(12001);
 
         Map<String, Object> key = data(post("/bff/sub-accounts/" + subId + "/api-keys",
                 Map.of("label", "bot", "canRead", true, "canTrade", true,
@@ -150,11 +150,11 @@ class SubAccountIT {
         assertThat(eligibility.canTrade(users.findById(subId).orElseThrow())).isFalse();
         ResponseEntity<Map> toFrozen = post("/bff/sub-accounts/transfers", Map.of("fromUserId", master.userId(),
                 "toUserId", subId, "asset", "USDT", "amount", "1"), master.session());
-        assertThat(toFrozen.getBody().get("code")).isEqualTo(2030);
+        assertThat(toFrozen.getBody().get("code")).isEqualTo(11004);
 
         String subEmail = (String) sub.get("email");
         assertThat(post("/bff/auth/login", Map.of("email", subEmail, "password", PASSWORD), null)
-                .getBody().get("code")).isEqualTo(2001);
+                .getBody().get("code")).isEqualTo(10301);
         assertThat(post("/bff/auth/password-reset", Map.of("email", subEmail), null).getStatusCode().is2xxSuccessful())
                 .isTrue();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_password_reset_codes WHERE user_id = ?",
@@ -162,7 +162,7 @@ class SubAccountIT {
 
         Account stranger = eligibleAccount();
         assertThat(get("/bff/sub-accounts/" + subId + "/balances", stranger.session()).getBody().get("code"))
-                .isEqualTo(2029);
+                .isEqualTo(11003);
     }
 
     private record Account(long userId, String email, String session, String secret) {

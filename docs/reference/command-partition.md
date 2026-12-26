@@ -19,7 +19,7 @@ Pick the partition when listing the market, below `engine.partition-count`. The 
 page offers only those, and shows which markets already share each. A partition past
 the topic's last one is caught by `CommandPartitions` in every app that places orders: at
 startup the app refuses to start and names the markets; a market listed while running refuses
-orders with `MARKET_UNAVAILABLE` (5018) before any funds are locked.
+orders with `MARKET_UNAVAILABLE` (20015) before any funds are locked.
 
 The topic itself is declared by the engine (`CommandTopicConfig`, `engine.partition-count`,
 kept forever), and by the `kafka-topics` one-shot in `docker-compose.yml` with the same shape,

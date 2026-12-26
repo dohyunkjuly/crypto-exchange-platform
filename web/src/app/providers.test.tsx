@@ -13,7 +13,7 @@ describe("makeQueryClient", () => {
     await client
       .fetchQuery({
         queryKey: ["balances"],
-        queryFn: () => Promise.reject(new BffError(2004, status, "no")),
+        queryFn: () => Promise.reject(new BffError(10304, status, "no")),
         retry: false,
       })
       .catch(() => undefined);
@@ -31,7 +31,7 @@ describe("makeQueryClient", () => {
     await client
       .fetchQuery({
         queryKey: SESSION_KEY,
-        queryFn: () => Promise.reject(new BffError(2004, 401, "no")),
+        queryFn: () => Promise.reject(new BffError(10304, 401, "no")),
         retry: false,
       })
       .catch(() => undefined);

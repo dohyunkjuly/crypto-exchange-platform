@@ -92,17 +92,17 @@ class SignedRequestIT {
     }
 
     @Test
-    @DisplayName("without headers the gate answers 2101, and a wrong secret answers 2102 -- both in the envelope")
+    @DisplayName("without headers the gate answers 10101, and a wrong secret answers 10102 -- both in the envelope")
     void refusals() {
         ResponseEntity<JsonNode> anonymous = rest.getForEntity("http://localhost:" + port + "/v1/account", JsonNode.class);
         assertThat(anonymous.getStatusCode().value()).isEqualTo(401);
-        assertThat(anonymous.getBody().get("code").asInt()).isEqualTo(2101);
+        assertThat(anonymous.getBody().get("code").asInt()).isEqualTo(10101);
 
         HttpHeaders headers = headersFor(key.getApiKey(), "GET", "/v1/account", "", "wrong-secret");
         ResponseEntity<JsonNode> forged = rest.exchange("http://localhost:" + port + "/v1/account", HttpMethod.GET,
                 new HttpEntity<>(headers), JsonNode.class);
         assertThat(forged.getStatusCode().value()).isEqualTo(401);
-        assertThat(forged.getBody().get("code").asInt()).isEqualTo(2102);
+        assertThat(forged.getBody().get("code").asInt()).isEqualTo(10102);
     }
 
     private ResponseEntity<JsonNode> signed(HttpMethod method, String pathWithQuery, String body) {

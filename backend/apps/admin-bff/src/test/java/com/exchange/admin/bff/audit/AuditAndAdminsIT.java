@@ -83,12 +83,12 @@ class AuditAndAdminsIT {
 
         assertThat(call(session, HttpMethod.POST, "/admin/admins",
                 Map.of("email", tag + "-new@x.dev", "password", "another-long-password", "role", "OPERATOR"), null)
-                .getBody().get("code").asInt()).isEqualTo(2021);
+                .getBody().get("code").asInt()).isEqualTo(10408);
         assertThat(admins.findByEmail(tag + "-new@x.dev")).isEmpty();
 
         assertThat(call(session, HttpMethod.POST, "/admin/admins",
                 Map.of("email", tag + "-new@x.dev", "password", "short", "role", "OPERATOR"),
-                Totp.codeAt(secret, Instant.now())).getBody().get("code").asInt()).isEqualTo(2029);
+                Totp.codeAt(secret, Instant.now())).getBody().get("code").asInt()).isEqualTo(10412);
 
         ResponseEntity<JsonNode> created = call(session, HttpMethod.POST, "/admin/admins",
                 Map.of("email", tag + "-new@x.dev", "password", "another-long-password", "role", "OPERATOR"),
@@ -104,7 +104,7 @@ class AuditAndAdminsIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM admin_sessions WHERE admin_id = ?", Integer.class, newId)).isEqualTo(1);
 
         assertThat(call(session, HttpMethod.PATCH, "/admin/admins/" + superId + "/disable", Map.of(), null)
-                .getBody().get("code").asInt()).isEqualTo(2028);
+                .getBody().get("code").asInt()).isEqualTo(10411);
 
         JsonNode all = call(session, HttpMethod.GET, "/admin/audit?adminId=" + superId, null, null).getBody().get("data");
         List<String> actions = new ArrayList<>();

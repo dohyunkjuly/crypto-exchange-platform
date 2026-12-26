@@ -29,7 +29,7 @@ account a person:
   master's tier ([fee-tiers.md](fee-tiers.md)).
 - **Everything else is its own.** Balances, orders, trades, order limits and API keys are keyed
   by the sub's id like any user's. A request signed with a sub's key *is* the
-  sub, and it sees only itself; the sub-account endpoints answer it `2111`.
+  sub, and it sees only itself; the sub-account endpoints answer it `11001`.
 - **One level.** A sub cannot have subs. At most `MAX_SUB_ACCOUNTS` (20) per master.
 - **Never deleted.** Frozen instead: `SUSPENDED` stops placing and amending, and blocks
   transfers in either direction. Open orders stay and can be cancelled -- cancelling is never

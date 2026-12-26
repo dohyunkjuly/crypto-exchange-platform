@@ -113,7 +113,7 @@ class UsersIT {
                 Integer.class, master)).isZero();
 
         assertThat(post(session, "/admin/users/" + master + "/freeze", Map.of("reason", "again"))
-                .getBody().get("code").asInt()).isEqualTo(2025);
+                .getBody().get("code").asInt()).isEqualTo(10502);
 
         post(session, "/admin/users/" + master + "/unfreeze", Map.of());
         assertThat(status(master)).isEqualTo("ACTIVE");
@@ -145,7 +145,7 @@ class UsersIT {
                 quietSub)).as("the gate reads the master for a sub").isNull();
 
         assertThat(post(session, "/admin/users/" + master + "/suspend-trading", Map.of("reason", "again"))
-                .getBody().get("code").asInt()).isEqualTo(2025);
+                .getBody().get("code").asInt()).isEqualTo(10502);
         assertThat(post(session, "/admin/users/" + master + "/suspend-trading", Map.of("reason", " "))
                 .getStatusCode().value()).isEqualTo(400);
 
@@ -177,7 +177,7 @@ class UsersIT {
     void houseIsNotACustomer() {
         String session = signIn();
         Long fees = jdbc.queryForObject("SELECT id FROM user_users WHERE email = 'fees@exchange'", Long.class);
-        assertThat(get(session, "/admin/users/" + fees).getBody().get("code").asInt()).isEqualTo(2024);
+        assertThat(get(session, "/admin/users/" + fees).getBody().get("code").asInt()).isEqualTo(10501);
         assertThat(get(session, "/admin/users?q=fees@exchange").getBody().get("data").get("total").asLong()).isZero();
     }
 

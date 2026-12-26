@@ -44,7 +44,7 @@ describe("AmendOrder", () => {
   it("a failed PATCH is shown, never resent, and the dialog stays open", async () => {
     const user = userEvent.setup();
     const { BffError } = await import("@/lib/bff/errors");
-    api.amendOrder.mockRejectedValue(new BffError(5026, 409, "pending"));
+    api.amendOrder.mockRejectedValue(new BffError(20502, 409, "pending"));
     const { onClose } = renderDialog(order());
 
     await user.clear(screen.getByLabelText("Price"));

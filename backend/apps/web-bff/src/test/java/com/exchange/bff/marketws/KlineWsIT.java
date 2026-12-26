@@ -181,7 +181,7 @@ class KlineWsIT {
                 "symbol", "BTCUSDT", "interval", "7s"));
 
         JsonNode error = awaitMessage(received, "error");
-        assertThat(error.get("code").asInt()).isEqualTo(7006);
+        assertThat(error.get("code").asInt()).isEqualTo(70006);
         assertThat(error.get("id").asInt()).isEqualTo(3);
     }
 

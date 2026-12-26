@@ -53,7 +53,7 @@ wss://api.example.com/v1/ws
 {
     "type": "error",
     "id": 1,
-    "code": 7005,
+    "code": 70005,
     "message": "Unknown channel: trades"
 }
 ```
@@ -98,10 +98,10 @@ channel has one. Money is a decimal string. Times are ISO-8601 UTC.
 
 | Rule | Value | On breach |
 |---|---|---|
-| Inbound messages per connection | 10 a second | `7009`. Closed after 10 seconds over |
-| Subscriptions per connection | 50 | `7004` |
+| Inbound messages per connection | 10 a second | `70009`. Closed after 10 seconds over |
+| Subscriptions per connection | 50 | `70004` |
 | Connections per IP | 20 | Closed with reason `too many connections` |
-| Authenticated connections per key | 5 | `7010` on `auth` |
+| Authenticated connections per key | 5 | `70010` on `auth` |
 | Connection lifetime | 24 hours | Closed with code `1000`, reason `reconnect`. Reconnect, resubscribe, `auth` again |
 | Send buffer | 256 KB, 5 seconds | Closed. A client that does not keep up is dropped |
 
@@ -175,8 +175,8 @@ There is no subscribe step for private data. The key needs read permission.
 |---|---|---|
 | uid | Integer | Account id |
 
-A failed `auth` answers an `error` frame with the REST code, `2101` to `2106`. A second `auth`
-on the same connection answers `7008`.
+A failed `auth` answers an `error` frame with the REST code, `10101` to `10106`. A second `auth`
+on the same connection answers `70008`.
 
 ## Ticker channel
 

@@ -152,7 +152,7 @@ class ApiKeyAuthInterceptorTest {
     }
 
     @Test
-    @DisplayName("the signature covers the body: a tampered body fails with 2102 and reveals nothing about permissions")
+    @DisplayName("the signature covers the body: a tampered body fails with 10102 and reveals nothing about permissions")
     void tamperedBodyIs2102() throws Exception {
         keyKnown();
         when(apiKeys.decryptSecret(key)).thenReturn(SECRET);

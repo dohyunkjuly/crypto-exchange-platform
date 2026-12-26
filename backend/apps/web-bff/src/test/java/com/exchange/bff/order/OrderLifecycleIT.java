@@ -354,7 +354,7 @@ class OrderLifecycleIT {
         ResponseEntity<Map> tooLong = get(session, "/bff/orders/history?from="
                 + now.minus(Duration.ofDays(91)) + "&to=" + now);
         assertThat(tooLong.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(tooLong.getBody().get("code")).isEqualTo(5017);
+        assertThat(tooLong.getBody().get("code")).isEqualTo(20602);
         assertThat(get(session, "/bff/trades?from=" + now.minus(Duration.ofDays(91)) + "&to=" + now)
                 .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
@@ -372,12 +372,12 @@ class OrderLifecycleIT {
         ResponseEntity<Map> read = exchange(stranger, HttpMethod.GET,
                 "/bff/orders/" + orderId, Map.class);
         assertThat(read.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(read.getBody().get("code")).isEqualTo(5015);
+        assertThat(read.getBody().get("code")).isEqualTo(20601);
 
         ResponseEntity<Map> cancel = exchange(stranger, HttpMethod.DELETE,
                 "/bff/orders/" + orderId, Map.class);
         assertThat(cancel.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(cancel.getBody().get("code")).isEqualTo(5015);
+        assertThat(cancel.getBody().get("code")).isEqualTo(20601);
 
         List<Map<String, Object>> stillOpen = dataList(get(owner, "/bff/orders"));
         assertThat(stillOpen).anyMatch(o -> orderId.equals(o.get("orderId")));
@@ -392,13 +392,13 @@ class OrderLifecycleIT {
         verifyAccountForTrading(session);
         fundQuoteBalance(session);
 
-        assertThat(placeCode(session, Map.of("side", "HOLD"))).isEqualTo(5021);
-        assertThat(placeCode(session, Map.of("orderType", "ICEBERG"))).isEqualTo(5022);
-        assertThat(placeCode(session, Map.of("timeInForce", "DAY"))).isEqualTo(5023);
+        assertThat(placeCode(session, Map.of("side", "HOLD"))).isEqualTo(20017);
+        assertThat(placeCode(session, Map.of("orderType", "ICEBERG"))).isEqualTo(20018);
+        assertThat(placeCode(session, Map.of("timeInForce", "DAY"))).isEqualTo(20019);
         assertThat(placeCode(session,
-                Map.of("selfTradePreventionMode", "NONE"))).isEqualTo(5024);
+                Map.of("selfTradePreventionMode", "NONE"))).isEqualTo(20020);
         assertThat(placeCode(session, Map.of("timeInForce", "FOK",
-                "selfTradePreventionMode", "EXPIRE_BOTH"))).isEqualTo(5020);
+                "selfTradePreventionMode", "EXPIRE_BOTH"))).isEqualTo(20016);
     }
 
     private Object placeCode(HttpHeaders session, Map<String, String> overrides) {
@@ -444,7 +444,7 @@ class OrderLifecycleIT {
 
         ResponseEntity<Map> second = amend(session, orderId, Map.of("price", "9500"));
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(second.getBody().get("code")).isEqualTo(5026);
+        assertThat(second.getBody().get("code")).isEqualTo(20502);
 
         HttpHeaders unverified = registerAndLogin();
         assertThat(amend(unverified, orderId, Map.of("price", "9000")).getStatusCode())
@@ -473,7 +473,7 @@ class OrderLifecycleIT {
         ResponseEntity<Map> response = placeRaw(session);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(response.getBody().get("code")).isEqualTo(2007);
+        assertThat(response.getBody().get("code")).isEqualTo(10201);
         assertThat((String) response.getBody().get("message")).contains("BASIC");
     }
 
@@ -488,7 +488,7 @@ class OrderLifecycleIT {
         ResponseEntity<Map> response = placeRaw(session);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(response.getBody().get("code")).isEqualTo(2008);
+        assertThat(response.getBody().get("code")).isEqualTo(10202);
     }
 
     @Test
@@ -503,7 +503,7 @@ class OrderLifecycleIT {
         ResponseEntity<Map> response = placeRaw(session);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(response.getBody().get("code")).isEqualTo(2007);
+        assertThat(response.getBody().get("code")).isEqualTo(10201);
     }
 
     @Test
@@ -516,7 +516,7 @@ class OrderLifecycleIT {
         ResponseEntity<Map> response = placeRaw(session);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(response.getBody().get("code")).isEqualTo(2015);
+        assertThat(response.getBody().get("code")).isEqualTo(10203);
     }
 
     @Test
@@ -530,7 +530,7 @@ class OrderLifecycleIT {
                         "mfaCode", "000000"), jsonHeaders(session)), Map.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(response.getBody().get("code")).isEqualTo(2007);
+        assertThat(response.getBody().get("code")).isEqualTo(10201);
         assertThat((String) response.getBody().get("message")).contains("INTERMEDIATE");
     }
 

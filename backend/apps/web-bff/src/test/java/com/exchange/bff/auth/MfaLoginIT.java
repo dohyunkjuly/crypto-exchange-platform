@@ -111,7 +111,7 @@ class MfaLoginIT {
                 Map.of("challengeToken", challenge, "code", "000000"), null);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(response.getBody().get("code")).isEqualTo(2009);
+        assertThat(response.getBody().get("code")).isEqualTo(10305);
         assertThat(sessionCookie(response)).isNull();
     }
 
@@ -131,7 +131,7 @@ class MfaLoginIT {
                 Map.of("challengeToken", challenge, "code", code), null);
 
         assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(replay.getBody().get("code")).isEqualTo(2013);
+        assertThat(replay.getBody().get("code")).isEqualTo(10309);
     }
 
     @Test
@@ -170,7 +170,7 @@ class MfaLoginIT {
 
         ResponseEntity<Map> withRetired = completeLogin(email, retired);
         assertThat(withRetired.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(withRetired.getBody().get("code")).isEqualTo(2009);
+        assertThat(withRetired.getBody().get("code")).isEqualTo(10305);
         assertThat(sessionCookie(withRetired)).isNull();
 
         ResponseEntity<Map> withFresh = completeLogin(email, fresh.get(0));
@@ -189,7 +189,7 @@ class MfaLoginIT {
                 Map.of("code", "000000"), session);
 
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(refused.getBody().get("code")).isEqualTo(2009);
+        assertThat(refused.getBody().get("code")).isEqualTo(10305);
         ResponseEntity<Map> stillWorks =
                 completeLogin(email, enrolment.recoveryCodes().get(0));
         assertThat(stillWorks.getStatusCode()).isEqualTo(HttpStatus.OK);

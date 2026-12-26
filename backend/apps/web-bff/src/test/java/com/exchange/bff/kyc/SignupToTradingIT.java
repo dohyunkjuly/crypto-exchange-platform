@@ -224,7 +224,7 @@ class SignupToTradingIT {
                 "nationality", "GB", "residenceCountry", "GB"), session);
 
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(refused.getBody().get("code")).isEqualTo(2015);
+        assertThat(refused.getBody().get("code")).isEqualTo(10203);
         assertThat(data(get("/bff/kyc", session)).get("status")).isEqualTo("NOT_STARTED");
     }
 
@@ -274,7 +274,7 @@ class SignupToTradingIT {
         ResponseEntity<Map> again = post("/bff/kyc", details, session);
 
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(again.getBody().get("code")).isEqualTo(2016);
+        assertThat(again.getBody().get("code")).isEqualTo(10320);
         assertThat(data(get("/bff/kyc", session)).get("level")).isEqualTo("INTERMEDIATE");
     }
 

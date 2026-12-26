@@ -195,13 +195,13 @@ class OrdersIT {
         String orderId = call(key, HttpMethod.POST, "/v1/orders", body).getBody().get("data").get("orderId").asText();
 
         assertThat(call(key, HttpMethod.PATCH, "/v1/orders/" + orderId, "{\"price\":\"1000.00\"}")
-                .getBody().get("code").asInt()).isEqualTo(5027);
+                .getBody().get("code").asInt()).isEqualTo(20503);
         assertThat(call(key, HttpMethod.PATCH, "/v1/orders/" + orderId, "{\"stopPrice\":\"900.00\"}")
-                .getBody().get("code").asInt()).isEqualTo(5028);
+                .getBody().get("code").asInt()).isEqualTo(20504);
         assertThat(call(key, HttpMethod.PATCH, "/v1/orders/" + orderId, "{\"price\":\"1000.005\"}")
-                .getBody().get("code").asInt()).isEqualTo(5006);
+                .getBody().get("code").asInt()).isEqualTo(20006);
         assertThat(call(readOnlyKey, HttpMethod.PATCH, "/v1/orders/" + orderId, "{\"price\":\"1001.00\"}")
-                .getBody().get("code").asInt()).isEqualTo(2105);
+                .getBody().get("code").asInt()).isEqualTo(10105);
 
         ResponseEntity<JsonNode> amended = call(key, HttpMethod.PATCH, "/v1/orders/by-client-id/" + clientId,
                 "{\"price\":\"1001.00\",\"quantity\":\"0.03\"}");
@@ -213,13 +213,13 @@ class OrdersIT {
 
         ResponseEntity<JsonNode> second = call(key, HttpMethod.PATCH, "/v1/orders/" + orderId, "{\"price\":\"1002.00\"}");
         assertThat(second.getStatusCode().value()).isEqualTo(409);
-        assertThat(second.getBody().get("code").asInt()).isEqualTo(5026);
+        assertThat(second.getBody().get("code").asInt()).isEqualTo(20502);
 
         call(key, HttpMethod.DELETE, "/v1/orders/" + orderId, "");
     }
 
     @Test
-    @DisplayName("with no engine behind the market, placing is 5031 and the listing says paused; cancelling goes through")
+    @DisplayName("with no engine behind the market, placing is 20023 and the listing says paused; cancelling goes through")
     void pausedMarket() {
         String body = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"0.02\"}";
         String orderId = call(key, HttpMethod.POST, "/v1/orders", body).getBody().get("data").get("orderId").asText();
@@ -229,9 +229,9 @@ class OrdersIT {
         try {
             ResponseEntity<JsonNode> refused = call(key, HttpMethod.POST, "/v1/orders", body);
             assertThat(refused.getStatusCode().value()).isEqualTo(503);
-            assertThat(refused.getBody().get("code").asInt()).isEqualTo(5031);
+            assertThat(refused.getBody().get("code").asInt()).isEqualTo(20023);
             assertThat(call(key, HttpMethod.PATCH, "/v1/orders/" + orderId, "{\"price\":\"1001.00\"}")
-                    .getBody().get("code").asInt()).isEqualTo(5031);
+                    .getBody().get("code").asInt()).isEqualTo(20023);
 
             catalog.refresh();
             JsonNode listed = rest.getForEntity("http://localhost:" + port + "/v1/markets/info", JsonNode.class)
@@ -253,26 +253,26 @@ class OrdersIT {
     @DisplayName("the domain's refusals arrive with this app's codes; a read-only key cannot place at all")
     void refusals() {
         String offStep = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"0.000001\"}";
-        assertThat(call(key, HttpMethod.POST, "/v1/orders", offStep).getBody().get("code").asInt()).isEqualTo(5008);
+        assertThat(call(key, HttpMethod.POST, "/v1/orders", offStep).getBody().get("code").asInt()).isEqualTo(20008);
         String marketBuyByQuantity = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"MARKET\",\"quantity\":\"0.01\"}";
-        assertThat(call(key, HttpMethod.POST, "/v1/orders", marketBuyByQuantity).getBody().get("code").asInt()).isEqualTo(5009);
-        assertThat(call(key, HttpMethod.GET, "/v1/orders/" + UUID.randomUUID(), "").getBody().get("code").asInt()).isEqualTo(5015);
-        assertThat(call(key, HttpMethod.DELETE, "/v1/orders/by-client-id/never-" + UUID.randomUUID(), "").getBody().get("code").asInt()).isEqualTo(5015);
+        assertThat(call(key, HttpMethod.POST, "/v1/orders", marketBuyByQuantity).getBody().get("code").asInt()).isEqualTo(20009);
+        assertThat(call(key, HttpMethod.GET, "/v1/orders/" + UUID.randomUUID(), "").getBody().get("code").asInt()).isEqualTo(20601);
+        assertThat(call(key, HttpMethod.DELETE, "/v1/orders/by-client-id/never-" + UUID.randomUUID(), "").getBody().get("code").asInt()).isEqualTo(20601);
         assertThat(call(key, HttpMethod.GET, "/v1/orders?startTime=2020-01-01T00:00:00Z&endTime=2021-01-01T00:00:00Z", "")
-                .getBody().get("code").asInt()).isEqualTo(5017);
+                .getBody().get("code").asInt()).isEqualTo(20602);
         String fokExpireBoth = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"FOK\",\"price\":\"1000.00\",\"quantity\":\"0.02\",\"selfTradePreventionMode\":\"EXPIRE_BOTH\"}";
-        assertThat(call(key, HttpMethod.POST, "/v1/orders", fokExpireBoth).getBody().get("code").asInt()).isEqualTo(5020);
+        assertThat(call(key, HttpMethod.POST, "/v1/orders", fokExpireBoth).getBody().get("code").asInt()).isEqualTo(20016);
         String badSide = "{\"symbol\":\"" + symbol + "\",\"side\":\"HOLD\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"0.02\"}";
-        assertThat(call(key, HttpMethod.POST, "/v1/orders", badSide).getBody().get("code").asInt()).isEqualTo(5021);
+        assertThat(call(key, HttpMethod.POST, "/v1/orders", badSide).getBody().get("code").asInt()).isEqualTo(20017);
         String badType = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"ICEBERG\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"0.02\"}";
-        assertThat(call(key, HttpMethod.POST, "/v1/orders", badType).getBody().get("code").asInt()).isEqualTo(5022);
+        assertThat(call(key, HttpMethod.POST, "/v1/orders", badType).getBody().get("code").asInt()).isEqualTo(20018);
         String badTif = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"DAY\",\"price\":\"1000.00\",\"quantity\":\"0.02\"}";
-        assertThat(call(key, HttpMethod.POST, "/v1/orders", badTif).getBody().get("code").asInt()).isEqualTo(5023);
+        assertThat(call(key, HttpMethod.POST, "/v1/orders", badTif).getBody().get("code").asInt()).isEqualTo(20019);
         String none = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"0.02\",\"selfTradePreventionMode\":\"NONE\"}";
-        assertThat(call(key, HttpMethod.POST, "/v1/orders", none).getBody().get("code").asInt()).isEqualTo(5024);
-        assertThat(call(key, HttpMethod.POST, "/v1/orders", "{\"symbol\":").getBody().get("code").asInt()).isEqualTo(1000);
+        assertThat(call(key, HttpMethod.POST, "/v1/orders", none).getBody().get("code").asInt()).isEqualTo(20020);
+        assertThat(call(key, HttpMethod.POST, "/v1/orders", "{\"symbol\":").getBody().get("code").asInt()).isEqualTo(10000);
         String fine = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"0.02\"}";
-        assertThat(call(readOnlyKey, HttpMethod.POST, "/v1/orders", fine).getBody().get("code").asInt()).isEqualTo(2105);
+        assertThat(call(readOnlyKey, HttpMethod.POST, "/v1/orders", fine).getBody().get("code").asInt()).isEqualTo(10105);
         assertThat(call(readOnlyKey, HttpMethod.GET, "/v1/orders/open", "").getStatusCode().value()).isEqualTo(200);
     }
 
@@ -297,8 +297,8 @@ class OrdersIT {
         assertThat(shortOfFunds).isNotZero();
         assertThat(call(key, HttpMethod.POST, "/v1/orders/test", tooMuch).getBody().get("code").asInt()).isEqualTo(shortOfFunds);
         String offStep = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"0.000001\"}";
-        assertThat(call(key, HttpMethod.POST, "/v1/orders/test", offStep).getBody().get("code").asInt()).isEqualTo(5008);
-        assertThat(call(readOnlyKey, HttpMethod.POST, "/v1/orders/test", fine).getBody().get("code").asInt()).isEqualTo(2105);
+        assertThat(call(key, HttpMethod.POST, "/v1/orders/test", offStep).getBody().get("code").asInt()).isEqualTo(20008);
+        assertThat(call(readOnlyKey, HttpMethod.POST, "/v1/orders/test", fine).getBody().get("code").asInt()).isEqualTo(10105);
 
         assertThat(call(key, HttpMethod.POST, "/v1/orders", fine).getStatusCode().value()).isEqualTo(202);
     }

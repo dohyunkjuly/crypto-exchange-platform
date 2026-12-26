@@ -157,7 +157,7 @@ Retrieve every listed market with its order rules, and the rate limits.
 | > marketOrdersEnabled | Boolean | Whether market orders are accepted |
 | > stopOrdersEnabled | Boolean | Whether conditional orders are accepted |
 | > depthGroupings | Array | Price groupings accepted by the order book endpoint and channel |
-| > paused | Boolean | No matching engine is running this market right now. New orders and amends are refused with `5031`; cancels go through. Clears on its own, usually within seconds |
+| > paused | Boolean | No matching engine is running this market right now. New orders and amends are refused with `20023`; cancels go through. Clears on its own, usually within seconds |
 | rateLimits | Array | Limits in force |
 | > type | String | `REQUEST_WEIGHT`<br>`ORDERS` |
 | > window | String | `1m`<br>`10s`<br>`1d` |

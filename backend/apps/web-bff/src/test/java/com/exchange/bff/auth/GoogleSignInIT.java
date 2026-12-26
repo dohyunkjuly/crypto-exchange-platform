@@ -178,7 +178,7 @@ class GoogleSignInIT {
         ResponseEntity<Map> response = signIn(google.issue(subject(), email, true));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody().get("code")).isEqualTo(2019);
+        assertThat(response.getBody().get("code")).isEqualTo(10315);
         assertThat(linkCount(userId)).isZero();
     }
 
@@ -209,7 +209,7 @@ class GoogleSignInIT {
         ResponseEntity<Map> response = signIn(google.issue(subject(), email, false));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody().get("code")).isEqualTo(2019);
+        assertThat(response.getBody().get("code")).isEqualTo(10315);
     }
 
     @Test
@@ -234,7 +234,7 @@ class GoogleSignInIT {
         ResponseEntity<Map> response = signIn("not-a-token-we-issued");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(response.getBody().get("code")).isEqualTo(2017);
+        assertThat(response.getBody().get("code")).isEqualTo(10313);
     }
 
     @Test
@@ -250,7 +250,7 @@ class GoogleSignInIT {
                 post("/bff/auth/google/unlink", Map.of("password", PASSWORD), session);
 
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(refused.getBody().get("code")).isEqualTo(2023);
+        assertThat(refused.getBody().get("code")).isEqualTo(10317);
         assertThat(linkCount(userId)).isEqualTo(1);
     }
 
@@ -290,7 +290,7 @@ class GoogleSignInIT {
                 post("/bff/auth/google/unlink", Map.of("password", "not-the-password"), session);
 
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(refused.getBody().get("code")).isEqualTo(2001);
+        assertThat(refused.getBody().get("code")).isEqualTo(10301);
         assertThat(linkCount(userId)).isEqualTo(1);
     }
 

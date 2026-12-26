@@ -121,7 +121,7 @@ class MarketsIT {
 
         ResponseEntity<JsonNode> off = call(session, HttpMethod.PATCH, "/admin/markets/" + id + "/limits",
                 limitsBody("0.0015"), code(30));
-        assertThat(off.getBody().get("code").asInt()).isEqualTo(5031);
+        assertThat(off.getBody().get("code").asInt()).isEqualTo(20701);
     }
 
     @Test
@@ -131,9 +131,9 @@ class MarketsIT {
         String session = signIn();
 
         assertThat(call(session, HttpMethod.POST, "/admin/markets/" + id + "/status", Map.of("status", "CANCEL_ONLY"),
-                code(0)).getBody().get("code").asInt()).isEqualTo(5031);
+                code(0)).getBody().get("code").asInt()).isEqualTo(20701);
         assertThat(call(session, HttpMethod.POST, "/admin/markets", newMarket(0), code(30))
-                .getBody().get("code").asInt()).isEqualTo(5032);
+                .getBody().get("code").asInt()).isEqualTo(20702);
     }
 
     @Test
@@ -141,9 +141,9 @@ class MarketsIT {
     void guards() {
         String session = signIn();
         assertThat(call(session, HttpMethod.POST, "/admin/markets", newMarket(0), null)
-                .getBody().get("code").asInt()).isEqualTo(2021);
+                .getBody().get("code").asInt()).isEqualTo(10408);
         assertThat(call(session, HttpMethod.POST, "/admin/markets", newMarket(8), code(0))
-                .getBody().get("code").asInt()).isEqualTo(5031);
+                .getBody().get("code").asInt()).isEqualTo(20701);
 
         jdbc.update("UPDATE admin_users SET role = 'VIEWER' WHERE id = ?", adminId);
         assertThat(get(session, "/admin/markets").get("markets").size()).isGreaterThan(0);

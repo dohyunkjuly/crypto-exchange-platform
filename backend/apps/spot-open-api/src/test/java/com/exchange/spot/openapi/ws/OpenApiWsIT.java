@@ -90,15 +90,15 @@ class OpenApiWsIT {
     @Test
     void protocolErrorsCarryThisAppsCodes() throws Exception {
         send(Map.of("id", 7, "action", "subscribe", "channel", "nope", "symbol", "BTCUSDT"));
-        assertThat(await("error").get("code").asInt()).isEqualTo(7005);
+        assertThat(await("error").get("code").asInt()).isEqualTo(70005);
         send(Map.of("id", 8, "action", "subscribe", "channel", "kline", "symbol", "BTCUSDT", "interval", "7m"));
-        assertThat(await("error").get("code").asInt()).isEqualTo(7006);
+        assertThat(await("error").get("code").asInt()).isEqualTo(70006);
         send(Map.of("id", 9, "action", "dance", "symbol", "BTCUSDT"));
-        assertThat(await("error").get("code").asInt()).isEqualTo(7003);
+        assertThat(await("error").get("code").asInt()).isEqualTo(70003);
     }
 
     @Test
-    @DisplayName("more than ten messages in a second are refused with 7009, and the connection stays open")
+    @DisplayName("more than ten messages in a second are refused with 70009, and the connection stays open")
     void inboundBudget() throws Exception {
         for (int i = 0; i < 25; i++) {
             send(Map.of("id", 100 + i, "action", "unsubscribe", "channel", "trade", "symbol", "BTCUSDT"));
@@ -106,7 +106,7 @@ class OpenApiWsIT {
         boolean refused = false;
         for (int i = 0; i < 25; i++) {
             String payload = received.poll(3, TimeUnit.SECONDS);
-            if (payload != null && json.readTree(payload).path("code").asInt() == 7009) {
+            if (payload != null && json.readTree(payload).path("code").asInt() == 70009) {
                 refused = true;
             }
         }

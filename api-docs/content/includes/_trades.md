@@ -62,7 +62,7 @@ Retrieve the account's fills, newest first. The key needs read permission.
 | page | Integer | No | Page number from `0` |
 | size | Integer | No | Page size. Default `100`, maximum `500` |
 
-The window may span at most 90 days, else `5017`.
+The window may span at most 90 days, else `20602`.
 
 **Response parameters**
 

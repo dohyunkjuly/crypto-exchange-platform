@@ -94,7 +94,7 @@ class CopySettingsIT {
                 Map.entry("leadMinBalance", "750"), Map.entry("leadMaxBalance", "2000000"), Map.entry("closeSellThreshold", "5")));
 
         assertThat(call(session, HttpMethod.PATCH, "/admin/copy/settings", body, null).getBody().get("code").asInt())
-                .isEqualTo(2021);
+                .isEqualTo(10408);
         assertThat(settings.findById(CopySettings.SINGLETON_ID).orElseThrow().getProfitShareBps())
                 .as("refused without the code").isEqualTo(before.get("profitShareBps").asInt());
 
@@ -114,7 +114,7 @@ class CopySettingsIT {
 
         body.put("minFixedAmount", "0");
         assertThat(call(session, HttpMethod.PATCH, "/admin/copy/settings", body, Totp.codeAt(secret, Instant.now().plusSeconds(30)))
-                .getBody().get("code").asInt()).isEqualTo(8015);
+                .getBody().get("code").asInt()).isEqualTo(40015);
         assertThat(settings.findById(CopySettings.SINGLETON_ID).orElseThrow().getMinFixedAmount()).isEqualTo(ONE * 25 / 2);
     }
 

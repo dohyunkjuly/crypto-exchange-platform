@@ -98,7 +98,7 @@ class ApiKeyStepUpIT {
         ResponseEntity<Map> response = createKey(account, "000000");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(response.getBody().get("code")).isEqualTo(2009);
+        assertThat(response.getBody().get("code")).isEqualTo(10305);
         assertThat(keyCount(account.userId())).isZero();
     }
 
@@ -160,7 +160,7 @@ class ApiKeyStepUpIT {
 
         ResponseEntity<Map> trading = createKey(account, nextCode(account.secret()));
         assertThat(trading.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(trading.getBody().get("code")).isEqualTo(2031);
+        assertThat(trading.getBody().get("code")).isEqualTo(10205);
         assertThat((String) trading.getBody().get("message")).doesNotContainIgnoringCase("suspend");
         assertThat(keyCount(account.userId())).isZero();
 

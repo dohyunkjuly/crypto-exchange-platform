@@ -123,7 +123,7 @@ class SubAccountsIT {
         assertThat(subBalances.get(0).get("available").asText()).isEqualTo("40");
 
         UserApiKey subKey = mint(subId, true);
-        assertThat(call(subKey, HttpMethod.GET, "/v1/sub-accounts", "").getBody().get("code").asInt()).isEqualTo(2111);
+        assertThat(call(subKey, HttpMethod.GET, "/v1/sub-accounts", "").getBody().get("code").asInt()).isEqualTo(11001);
         assertThat(call(subKey, HttpMethod.GET, "/v1/wallet/balances", "").getBody().get("data").get(0)
                 .get("available").asText()).isEqualTo("40");
         String order = "{\"symbol\":\"BTCUSDT\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\","
@@ -135,11 +135,11 @@ class SubAccountsIT {
 
         assertThat(call(masterKey, HttpMethod.PATCH, "/v1/sub-accounts/" + subId + "/frozen", "{\"frozen\":true}")
                 .getBody().get("data").get("frozen").asBoolean()).isTrue();
-        assertThat(call(subKey, HttpMethod.POST, "/v1/orders", order).getBody().get("code").asInt()).isEqualTo(2110);
+        assertThat(call(subKey, HttpMethod.POST, "/v1/orders", order).getBody().get("code").asInt()).isEqualTo(10204);
         String toFrozen = "{\"fromUserId\":" + alice.getId() + ",\"toUserId\":" + subId + ",\"asset\":\"USDT\","
                 + "\"amount\":\"1\",\"transferId\":\"" + UUID.randomUUID() + "\"}";
         assertThat(call(masterKey, HttpMethod.POST, "/v1/sub-accounts/transfers", toFrozen)
-                .getBody().get("code").asInt()).isEqualTo(2114);
+                .getBody().get("code").asInt()).isEqualTo(11004);
 
         UserApiKey readOnly = mint(alice.getId(), false);
         assertThat(call(readOnly, HttpMethod.GET, "/v1/sub-accounts", "").getStatusCode().value()).isEqualTo(200);
@@ -164,14 +164,14 @@ class SubAccountsIT {
                 alice.getId());
 
         JsonNode refused = call(masterKey, HttpMethod.POST, "/v1/orders", order).getBody();
-        assertThat(refused.get("code").asInt()).isEqualTo(2115);
+        assertThat(refused.get("code").asInt()).isEqualTo(10205);
         assertThat(refused.get("message").asText()).as("never says suspended, or why").doesNotContainIgnoringCase("suspend");
         assertThat(call(subKey, HttpMethod.POST, "/v1/orders", order).getBody().get("code").asInt())
-                .as("the sub's own row is untouched; its master's suspension is enough").isEqualTo(2115);
+                .as("the sub's own row is untouched; its master's suspension is enough").isEqualTo(10205);
         String transfer = "{\"fromUserId\":" + subId + ",\"toUserId\":" + alice.getId() + ",\"asset\":\"USDT\","
                 + "\"amount\":\"1\",\"transferId\":\"" + UUID.randomUUID() + "\"}";
         assertThat(call(masterKey, HttpMethod.POST, "/v1/sub-accounts/transfers", transfer).getBody().get("code").asInt())
-                .isEqualTo(2115);
+                .isEqualTo(10205);
 
         JsonNode account = call(subKey, HttpMethod.GET, "/v1/account", "").getBody().get("data");
         assertThat(account.get("canTrade").asBoolean()).isFalse();

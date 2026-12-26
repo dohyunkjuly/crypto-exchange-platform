@@ -106,7 +106,7 @@ class AdminLoginIT {
         assertThat(stale.getStatusCode().value()).isEqualTo(401);
         ResponseEntity<JsonNode> none = call(cookie, HttpMethod.PATCH, "/admin/admins/" + adminId + "/role",
                 Map.of("role", "OPERATOR"), null);
-        assertThat(none.getBody().get("code").asInt()).isEqualTo(2021);
+        assertThat(none.getBody().get("code").asInt()).isEqualTo(10408);
         ResponseEntity<JsonNode> fresh = call(cookie, HttpMethod.PATCH, "/admin/admins/" + adminId + "/role",
                 Map.of("role", "OPERATOR"), Totp.codeAt(secret, loggedInAt.plusSeconds(30)));
         assertThat(fresh.getStatusCode().value()).isEqualTo(200);
@@ -129,10 +129,10 @@ class AdminLoginIT {
     void lockout() {
         for (int i = 0; i < 5; i++) {
             assertThat(call(null, HttpMethod.POST, "/admin/auth/login", Map.of("email", email, "password", "no"))
-                    .getBody().get("code").asInt()).isEqualTo(2001);
+                    .getBody().get("code").asInt()).isEqualTo(10401);
         }
         assertThat(call(null, HttpMethod.POST, "/admin/auth/login", Map.of("email", email, "password", PASSWORD))
-                .getBody().get("code").asInt()).isEqualTo(2002);
+                .getBody().get("code").asInt()).isEqualTo(10402);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM admin_audit_log WHERE target_id = ?", Long.class, email))
                 .isEqualTo(6);
     }

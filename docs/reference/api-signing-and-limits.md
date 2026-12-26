@@ -53,14 +53,14 @@ client library written against a white-label deployment.
 and a servlet reads it once. Each step has its own error so a client can tell what to fix:
 
 1. Look the key up by `api_key`: indexed, cached in-process for 30 seconds including negative
-   results. Missing, revoked or past `expires_at`: 2101 or 2106.
-2. `|now − timestamp| ≤ recvWindow`, else 2103. Rejects replays and clock drift together.
-3. The IP against the CIDR allowlist when one is set, else 2104.
-4. The signature, constant-time compare, else 2102.
+   results. Missing, revoked or past `expires_at`: 10101 or 10106.
+2. `|now − timestamp| ≤ recvWindow`, else 10103. Rejects replays and clock drift together.
+3. The IP against the CIDR allowlist when one is set, else 10104.
+4. The signature, constant-time compare, else 10102.
 5. The permission for this endpoint: `can_read` for reads, `can_trade` for placing, amending
-   and cancelling, else 2105.
+   and cancelling, else 10105.
 6. Load the `User`. For placing and amending only, `EligibilityService.requireCanTrade`:
-   2107 KYC, 2108 MFA, 2109 email. Never for cancel or read.
+   10201 KYC, 10202 MFA, 10203 email. Never for cancel or read.
 7. Write `last_used_at` at most once per key per minute, in its own short transaction.
 
 Two layers on purpose: the key decides what this credential may do, eligibility decides what

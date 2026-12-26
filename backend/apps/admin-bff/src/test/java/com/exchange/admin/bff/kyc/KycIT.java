@@ -101,7 +101,7 @@ class KycIT {
 
         ResponseEntity<JsonNode> noCode = call(session, HttpMethod.POST, "/admin/kyc/" + customer + "/approve",
                 Map.of("level", "BASIC"), null);
-        assertThat(noCode.getBody().get("code").asInt()).isEqualTo(2021);
+        assertThat(noCode.getBody().get("code").asInt()).isEqualTo(10408);
         assertThat(kycLevel()).isEqualTo("NONE");
 
         ResponseEntity<JsonNode> approved = call(session, HttpMethod.POST, "/admin/kyc/" + customer + "/approve",
@@ -116,7 +116,7 @@ class KycIT {
 
         assertThat(call(session, HttpMethod.POST, "/admin/kyc/" + customer + "/approve",
                 Map.of("level", "NONE"), Totp.codeAt(secret, Instant.now().plusSeconds(30)))
-                .getBody().get("code").asInt()).isEqualTo(2027);
+                .getBody().get("code").asInt()).isEqualTo(10504);
     }
 
     @Test

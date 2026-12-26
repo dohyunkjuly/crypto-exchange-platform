@@ -97,7 +97,7 @@ The rules for the returned data are as follows:
 ## Transaction timeouts
 
 A signed request carries `X-ACCESS-TIMESTAMP`, the time it was made in epoch milliseconds. The
-server refuses it with `2103` when its own clock is more than `X-ACCESS-RECV-WINDOW` milliseconds
+server refuses it with `10103` when its own clock is more than `X-ACCESS-RECV-WINDOW` milliseconds
 away from that time, in either direction. The default window is `5000` and the maximum is
 `60000`.
 

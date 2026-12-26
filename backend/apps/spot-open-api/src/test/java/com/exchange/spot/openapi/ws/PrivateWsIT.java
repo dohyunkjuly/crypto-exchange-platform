@@ -101,10 +101,10 @@ class PrivateWsIT {
     }
 
     @Test
-    @DisplayName("a bad signature is 2102, a good one opens the stream, and a second auth is 7008")
+    @DisplayName("a bad signature is 10102, a good one opens the stream, and a second auth is 70008")
     void authentication() throws Exception {
         send(auth(1, "wrong-secret"));
-        assertThat(await("error").get("code").asInt()).isEqualTo(2102);
+        assertThat(await("error").get("code").asInt()).isEqualTo(10102);
 
         send(auth(2, SECRET));
         JsonNode ok = await("authenticated");
@@ -113,7 +113,7 @@ class PrivateWsIT {
         assertThat(handler.authenticatedCount(user.getId())).isEqualTo(1);
 
         send(auth(3, SECRET));
-        assertThat(await("error").get("code").asInt()).isEqualTo(7008);
+        assertThat(await("error").get("code").asInt()).isEqualTo(70008);
     }
 
     @Test

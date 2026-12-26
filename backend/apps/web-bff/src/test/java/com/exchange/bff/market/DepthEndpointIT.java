@@ -119,7 +119,7 @@ class DepthEndpointIT {
         JsonNode body = http.getForObject(
                 "/bff/market/" + symbol + "/depth?grouping=abc", JsonNode.class);
 
-        assertThat(body.get("code").asInt()).isEqualTo(6003);
+        assertThat(body.get("code").asInt()).isEqualTo(30003);
     }
 
     @Test

@@ -19,7 +19,7 @@ show: the session is gone and the gate handles it.
 
 **Never retry a 4xx. Never retry a mutation.** `POST /bff/orders` and `PATCH /bff/orders/{id}`
 answer `202` before matching, so a timeout tells you nothing. A retry is a second order, or a
-second amend refused with 5026. React Query mutations are created with `retry: false`.
+second amend refused with 20502. React Query mutations are created with `retry: false`.
 
 **Branch on error codes, never on message text** (`lib/bff/errors.ts`). Messages are copy
 shown to users and are reworded without anyone searching the frontend; the UI translates a

@@ -5,7 +5,7 @@ Every movement of a lock has one owner:
 
 | Moment | Who | What |
 |---|---|---|
-| Placement | the API, before publishing | locks `quantity` of base (sell), `price × quantity` of quote (buy), or the quote budget (quote-sized buy). `4001` if short; nothing is published. The lock, the row and the command commit together; the publish follows the commit ([delivery-guarantees.md](delivery-guarantees.md)) |
+| Placement | the API, before publishing | locks `quantity` of base (sell), `price × quantity` of quote (buy), or the quote budget (quote-sized buy). `12001` if short; nothing is published. The lock, the row and the command commit together; the publish follows the commit ([delivery-guarantees.md](delivery-guarantees.md)) |
 | Fill | settlement, per trade | `SETTLE_LOCKED` takes what was actually paid or delivered |
 | Fill of a buying taker below its limit | settlement, per trade | releases `limit × quantity − quote_quantity`, from `TradeExecuted.taker_limit_price` |
 | Cancel or reject | settlement | releases what the unfilled part holds, `OrderLock.amount` from the row |

@@ -10,7 +10,7 @@ export class AdminApiError extends Error {
   }
 
   get notAuthenticated(): boolean {
-    return this.code === 2004;
+    return this.code === 10403;
   }
 }
 

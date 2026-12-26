@@ -152,7 +152,7 @@ class EmailVerificationIT {
                 post("/bff/auth/verify-email", Map.of("code", code), session);
 
         assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(replay.getBody().get("code")).isEqualTo(2014);
+        assertThat(replay.getBody().get("code")).isEqualTo(10310);
     }
 
     @Test
@@ -165,7 +165,7 @@ class EmailVerificationIT {
                 post("/bff/auth/verify-email", Map.of("code", "000000"), session);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody().get("code")).isEqualTo(2014);
+        assertThat(response.getBody().get("code")).isEqualTo(10310);
         assertThat(isVerified(email)).isFalse();
     }
 
@@ -194,7 +194,7 @@ class EmailVerificationIT {
         ResponseEntity<Map> tooSoon = post("/bff/auth/verify-email/resend", Map.of(), session);
 
         assertThat(tooSoon.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-        assertThat(tooSoon.getBody().get("code")).isEqualTo(2021);
+        assertThat(tooSoon.getBody().get("code")).isEqualTo(10311);
         assertThat(mailer.count()).isEqualTo(1);
     }
 

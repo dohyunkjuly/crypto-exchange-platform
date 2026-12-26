@@ -138,7 +138,7 @@ class TreasuryIT {
 
         ResponseEntity<JsonNode> tooMuch = post(session, "/admin/treasury/payouts", Map.of("id", UUID.randomUUID(),
                 "customer", customerId.toString(), "asset", symbol, "amount", "100", "reason", "x"), code(30));
-        assertThat(tooMuch.getBody().get("code").asInt()).isEqualTo(4001);
+        assertThat(tooMuch.getBody().get("code").asInt()).isEqualTo(12001);
         assertThat(held(treasuryAccountId)).isEqualTo(6_00000000L);
 
         JsonNode latest = call(session, "/admin/treasury/moves").getBody().get("data").get(0);
@@ -158,15 +158,15 @@ class TreasuryIT {
         String viewer = signIn();
         ResponseEntity<JsonNode> notAllowed = post(viewer, "/admin/treasury/fee-moves",
                 Map.of("id", UUID.randomUUID(), "asset", symbol, "amount", "1", "reason", "x"), code(0));
-        assertThat(notAllowed.getBody().get("code").asInt()).isEqualTo(2020);
+        assertThat(notAllowed.getBody().get("code").asInt()).isEqualTo(10407);
 
         jdbc.update("UPDATE admin_users SET role = 'OPERATOR' WHERE id = ?", adminId);
         ResponseEntity<JsonNode> toSub = post(viewer, "/admin/treasury/payouts", Map.of("id", UUID.randomUUID(),
                 "customer", customerId.toString(), "asset", symbol, "amount", "1", "reason", "x"), code(0));
-        assertThat(toSub.getBody().get("code").asInt()).isEqualTo(2033);
+        assertThat(toSub.getBody().get("code").asInt()).isEqualTo(12004);
         ResponseEntity<JsonNode> toHouse = post(viewer, "/admin/treasury/payouts", Map.of("id", UUID.randomUUID(),
                 "customer", "fees@exchange", "asset", symbol, "amount", "1", "reason", "x"), code(30));
-        assertThat(toHouse.getBody().get("code").asInt()).isEqualTo(2033);
+        assertThat(toHouse.getBody().get("code").asInt()).isEqualTo(12004);
         assertThat(held(treasuryAccountId)).isEqualTo(10_00000000L);
     }
 
@@ -175,7 +175,7 @@ class TreasuryIT {
     void staffOnly() {
         ResponseEntity<JsonNode> anonymous = call(null, "/admin/treasury");
         assertThat(anonymous.getStatusCode().value()).isEqualTo(401);
-        assertThat(anonymous.getBody().get("code").asInt()).isEqualTo(2004);
+        assertThat(anonymous.getBody().get("code").asInt()).isEqualTo(10403);
     }
 
     private String operator() {

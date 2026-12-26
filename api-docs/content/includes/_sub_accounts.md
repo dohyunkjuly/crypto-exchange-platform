@@ -6,7 +6,7 @@ sub-account cannot log in and has no verification of its own: it trades because 
 One level only: a sub-account cannot have sub-accounts. At most 20 per master.
 
 Signed endpoints, **with the master's key**. A sub-account's own key is refused here with
-`2111`; everywhere else it is an ordinary account. Reads need read permission; creating,
+`11001`; everywhere else it is an ordinary account. Reads need read permission; creating,
 freezing and transferring need trade permission.
 
 ## Create a sub-account
@@ -144,7 +144,7 @@ console.log(await request("GET", "/v1/sub-accounts/7305916284/balances"));
 }
 ```
 
-The same shape as `GET /v1/wallet/balances`, for the sub-account. `2113` if it is not yours.
+The same shape as `GET /v1/wallet/balances`, for the sub-account. `11003` if it is not yours.
 
 **Rate limit:** weight 10
 
@@ -187,8 +187,8 @@ console.log(await request("PATCH", "/v1/sub-accounts/7305916284/frozen", { froze
 }
 ```
 
-A frozen sub-account cannot place or amend orders (`2110` on its own key), and no transfer may
-reach or leave it (`2114`). Its open orders stay, and it can still cancel them: cancelling is
+A frozen sub-account cannot place or amend orders (`10204` on its own key), and no transfer may
+reach or leave it (`11004`). Its open orders stay, and it can still cancel them: cancelling is
 never gated. Its keys keep working for reads and cancels.
 
 **Rate limit:** weight 1
@@ -244,7 +244,7 @@ console.log(await request("POST", "/v1/sub-accounts/transfers", {
 }
 ```
 
-Instant. Moves from the sender's available balance; `4001` if it is short, and nothing moves.
+Instant. Moves from the sender's available balance; `12001` if it is short, and nothing moves.
 Either side is the master (its `uid` from `GET /v1/account`) or one of its sub-accounts.
 
 **Send `transferId`.** A UUID you choose. A retry after a timeout with the same id returns the

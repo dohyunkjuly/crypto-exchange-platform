@@ -91,7 +91,7 @@ class CopyLeadersIT {
         assertThat(leading.get("email").asText()).as("staff see whose leader it is").isEqualTo(tag + "-c@x.dev");
 
         assertThat(call(session, HttpMethod.POST, "/admin/copy/leaders/" + leaderId + "/suspend",
-                Map.of("reason", "x"), null).getBody().get("code").asInt()).isEqualTo(2021);
+                Map.of("reason", "x"), null).getBody().get("code").asInt()).isEqualTo(10408);
         assertThat(status()).isEqualTo("ACTIVE");
 
         JsonNode suspended = call(session, HttpMethod.POST, "/admin/copy/leaders/" + leaderId + "/suspend",
@@ -104,7 +104,7 @@ class CopyLeadersIT {
 
         ResponseEntity<JsonNode> again = call(session, HttpMethod.POST, "/admin/copy/leaders/" + leaderId + "/suspend",
                 Map.of("reason", "again"), Totp.codeAt(secret, Instant.now().plusSeconds(30)));
-        assertThat(again.getBody().get("code").asInt()).isEqualTo(8014);
+        assertThat(again.getBody().get("code").asInt()).isEqualTo(40014);
     }
 
     @Test
@@ -118,7 +118,7 @@ class CopyLeadersIT {
         assertThat(mine(call(session, HttpMethod.GET, "/admin/copy/leaders?size=100", null, null)).get("status").asText())
                 .isEqualTo("ACTIVE");
         assertThat(call(session, HttpMethod.POST, "/admin/copy/leaders/" + UUID.randomUUID() + "/reinstate", null,
-                Totp.codeAt(secret, Instant.now().plusSeconds(30))).getBody().get("code").asInt()).isEqualTo(8001);
+                Totp.codeAt(secret, Instant.now().plusSeconds(30))).getBody().get("code").asInt()).isEqualTo(40001);
     }
 
     @Test
@@ -131,7 +131,7 @@ class CopyLeadersIT {
                 .get("profitShareBps").isNull()).as("on the exchange's rate until set").isTrue();
 
         assertThat(call(session, HttpMethod.PATCH, path, Map.of("profitShareBps", 1500), null).getBody().get("code").asInt())
-                .isEqualTo(2021);
+                .isEqualTo(10408);
         JsonNode set = call(session, HttpMethod.PATCH, path, Map.of("profitShareBps", 1500), Totp.codeAt(secret, Instant.now()))
                 .getBody().get("data");
         assertThat(set.get("profitShareBps").asInt()).isEqualTo(1500);

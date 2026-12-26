@@ -106,7 +106,7 @@ class UserOverridesIT {
 
         assertThat(call(session, HttpMethod.POST, "/admin/users/" + sub + "/overrides/fee",
                 Map.of("makerFeeBps", 0, "takerFeeBps", 1, "reason", "x"), code(30)).getBody().get("code").asInt())
-                .isEqualTo(2030);
+                .isEqualTo(13001);
         assertThat(jdbc.queryForList("SELECT action FROM admin_audit_log WHERE admin_id = ? AND action LIKE 'USER_FEE%'",
                 String.class, adminId)).containsExactly("USER_FEE_OVERRIDE_SET");
     }
@@ -117,12 +117,12 @@ class UserOverridesIT {
         String session = signIn();
         assertThat(call(session, HttpMethod.POST, "/admin/users/" + master + "/overrides/fee",
                 Map.of("makerFeeBps", 0, "takerFeeBps", 1, "reason", "x"), null).getBody().get("code").asInt())
-                .isEqualTo(2021);
+                .isEqualTo(10408);
         ResponseEntity<JsonNode> costly = call(session, HttpMethod.POST, "/admin/users/" + master + "/overrides/fee",
                 Map.of("makerFeeBps", -5, "takerFeeBps", 4, "reason", "x"), code(0));
-        assertThat(costly.getBody().get("code").asInt()).isEqualTo(2031);
+        assertThat(costly.getBody().get("code").asInt()).isEqualTo(13002);
         assertThat(call(session, HttpMethod.DELETE, "/admin/users/" + master + "/overrides/fee", null, code(30))
-                .getBody().get("code").asInt()).as("nothing to remove").isEqualTo(2032);
+                .getBody().get("code").asInt()).as("nothing to remove").isEqualTo(13003);
     }
 
     @Test
@@ -142,9 +142,9 @@ class UserOverridesIT {
         assertThat(markets.get(0).get("own").get("maxStops").isNull()).isTrue();
 
         assertThat(call(session, HttpMethod.POST, "/admin/users/" + sub + "/overrides/order-limit",
-                body(null, 10, 20, "x"), null).getBody().get("code").asInt()).as("stops above orders").isEqualTo(2031);
+                body(null, 10, 20, "x"), null).getBody().get("code").asInt()).as("stops above orders").isEqualTo(13002);
         assertThat(call(session, HttpMethod.POST, "/admin/users/" + sub + "/overrides/markets",
-                body("NOPE", 1, null, "x"), null).getBody().get("code").asInt()).isEqualTo(5001);
+                body("NOPE", 1, null, "x"), null).getBody().get("code").asInt()).isEqualTo(20001);
 
         JsonNode removed = call(session, HttpMethod.DELETE, "/admin/users/" + sub + "/overrides/markets/BTCUSDT", null,
                 null).getBody().get("data");

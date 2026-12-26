@@ -33,8 +33,8 @@ being copied.
 and before the funds are locked; a master's order never gets there. `CopyAccountOrderHook` is
 the hook:
 
-- a `COPY` account placing by hand is refused (`5029`);
-- a `LEAD` account on a market not quoted in the copy asset is refused (`5030`);
+- a `COPY` account placing by hand is refused (`20021`);
+- a `LEAD` account on a market not quoted in the copy asset is refused (`20022`);
 - an **active** leader's order is written to `copy_lead_orders` with the **fraction** it was of
   the account: the cost over the available USDT for a buy, the quantity over everything held
   of the base for a sell. It is recorded now because by the time the order fills the balance
@@ -161,7 +161,7 @@ account back. A display name is one leader's.
   (`CopyLeadAccountService`): only USDT above it can be taken out. Trading under it is not
   stopped; the minimum is on taking money out. Once not leading, anything comes out.
 - **A leader stops only once the lead account is flat**: no order open, nothing held but USDT
-  and dust (`CopyCloseService.requireFlat`, `8016`). Each sale on the way is copied, so the
+  and dust (`CopyCloseService.requireFlat`, `40016`). Each sale on the way is copied, so the
   followers are sold down at the leader's own pace rather than by a burst of market sells when
   the leader goes. Staff's suspension is unconditional and does sell them down.
 - **The profile's figures are always public; the positions are the leader's to show.**

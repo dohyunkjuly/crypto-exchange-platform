@@ -136,7 +136,7 @@ class LeadTradingIT {
         assertThat(available(send(session, null, HttpMethod.GET, "/bff/wallet/balances", null))).isEqualTo("500");
 
         assertThat(send(session, null, HttpMethod.POST, "/bff/copy/lead/close", Map.of()).getBody().get("code").asInt())
-                .isEqualTo(8016);
+                .isEqualTo(40016);
 
         assertThat(send(session, null, HttpMethod.DELETE, "/bff/orders/" + leadOrder, null).getStatusCode().value())
                 .as("the customer's own account does not hold the lead account's order").isEqualTo(404);
@@ -155,18 +155,18 @@ class LeadTradingIT {
         Map<String, String> buy = Map.of("symbol", market.getSymbol(), "side", "BUY", "orderType", "LIMIT",
                 "timeInForce", "GTC", "price", "100", "quantity", "5");
 
-        assertThat(send(stranger, LEAD, HttpMethod.GET, "/bff/orders", null).getBody().get("code").asInt()).isEqualTo(8012);
-        assertThat(send(stranger, LEAD, HttpMethod.POST, "/bff/orders", buy).getBody().get("code").asInt()).isEqualTo(8012);
+        assertThat(send(stranger, LEAD, HttpMethod.GET, "/bff/orders", null).getBody().get("code").asInt()).isEqualTo(40012);
+        assertThat(send(stranger, LEAD, HttpMethod.POST, "/bff/orders", buy).getBody().get("code").asInt()).isEqualTo(40012);
         assertThat(send(stranger, LEAD, HttpMethod.GET, "/bff/wallet/balances", null).getBody().get("code").asInt())
-                .isEqualTo(8012);
-        assertThat(send(stranger, LEAD, HttpMethod.GET, "/bff/trades", null).getBody().get("code").asInt()).isEqualTo(8012);
+                .isEqualTo(40012);
+        assertThat(send(stranger, LEAD, HttpMethod.GET, "/bff/trades", null).getBody().get("code").asInt()).isEqualTo(40012);
 
         HttpHeaders leader = customer();
         long lead = becomeLeader(leader);
         assertThat(send(stranger, String.valueOf(lead), HttpMethod.GET, "/bff/orders", null).getBody().get("code").asInt())
-                .isEqualTo(8012);
+                .isEqualTo(40012);
         assertThat(send(leader, String.valueOf(userId(stranger)), HttpMethod.GET, "/bff/wallet/balances", null)
-                .getBody().get("code").asInt()).isEqualTo(8012);
+                .getBody().get("code").asInt()).isEqualTo(40012);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM spot_orders WHERE symbol_id = ?", Long.class, market.getId()))
                 .isZero();
     }
@@ -179,7 +179,7 @@ class LeadTradingIT {
         Map<String, Object> key = Map.of("label", "bot", "canRead", true, "canTrade", true,
                 "mfaCode", Totp.codeAt(totpSecret, Instant.now().plusSeconds(30)));
         assertThat(send(session, null, HttpMethod.POST, "/bff/copy/lead/api-keys", key).getBody().get("code").asInt())
-                .as("no lead account yet").isEqualTo(8012);
+                .as("no lead account yet").isEqualTo(40012);
         long lead = becomeLeader(session);
 
         Map<String, Object> wrong = Map.of("label", "bot", "canRead", true, "canTrade", true, "mfaCode", "000000");
@@ -201,7 +201,7 @@ class LeadTradingIT {
 
         String keyId = created.get("id").asText();
         assertThat(send(customer(), null, HttpMethod.DELETE, "/bff/copy/lead/api-keys/" + keyId, null).getBody()
-                .get("code").asInt()).as("somebody else").isEqualTo(8012);
+                .get("code").asInt()).as("somebody else").isEqualTo(40012);
         assertThat(send(session, null, HttpMethod.DELETE, "/bff/copy/lead/api-keys/" + keyId, null).getStatusCode().value())
                 .isEqualTo(204);
         assertThat(send(session, null, HttpMethod.GET, "/bff/copy/lead/api-keys", null).getBody().get("data").get(0)

@@ -79,7 +79,7 @@ class PasswordChangeIT {
 
         ResponseEntity<Map> wrong = change(session, NEW_PASSWORD, "not-the-password-at-all", null);
         assertThat(wrong.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(wrong.getBody().get("code")).isEqualTo(2024);
+        assertThat(wrong.getBody().get("code")).isEqualTo(10318);
         assertThat(login(email, OLD_PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
 
         assertThat(change(session, NEW_PASSWORD, OLD_PASSWORD, null).getStatusCode())
@@ -123,7 +123,7 @@ class PasswordChangeIT {
 
         ResponseEntity<Map> refused = change(session, NEW_PASSWORD, "anything-at-all-here", null);
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(refused.getBody().get("code")).isEqualTo(2025);
+        assertThat(refused.getBody().get("code")).isEqualTo(10319);
     }
 
     @Test

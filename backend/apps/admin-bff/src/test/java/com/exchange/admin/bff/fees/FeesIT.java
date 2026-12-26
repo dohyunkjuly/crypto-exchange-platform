@@ -106,7 +106,7 @@ class FeesIT {
 
         ResponseEntity<JsonNode> costly = call(session, HttpMethod.PATCH, "/admin/fees/1",
                 Map.of("name", "Silver", "min30dVolume", volume, "makerFeeBps", -8, "takerFeeBps", 7), code(30));
-        assertThat(costly.getBody().get("code").asInt()).isEqualTo(5033);
+        assertThat(costly.getBody().get("code").asInt()).isEqualTo(13004);
     }
 
     @Test
@@ -121,7 +121,7 @@ class FeesIT {
                 "makerFeeBps", 0, "takerFeeBps", 1);
 
         assertThat(call(session, HttpMethod.POST, "/admin/fees", next, null).getBody().get("code").asInt())
-                .isEqualTo(2021);
+                .isEqualTo(10408);
         JsonNode added = call(session, HttpMethod.POST, "/admin/fees", next, code(0)).getBody().get("data");
         assertThat(added.get("level").asInt()).isEqualTo(top + 1);
 

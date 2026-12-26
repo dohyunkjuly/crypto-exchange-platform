@@ -305,7 +305,7 @@ Retrieve one order, open or closed.
 | rejectReason | String | Engine's reason. `null` unless `REJECTED` |
 | createdAt | String | Placement time, ISO-8601 UTC |
 | updatedAt | String | Last change, ISO-8601 UTC |
-| amendPending | Boolean | An amend is queued and not yet applied. A second amend is refused with `5026` until it is |
+| amendPending | Boolean | An amend is queued and not yet applied. A second amend is refused with `20502` until it is |
 
 ## Get open orders
 
@@ -452,7 +452,7 @@ Retrieve orders, open and closed, newest first.
 | page | Integer | No | Page number from `0` |
 | size | Integer | No | Page size. Default `100`, maximum `500` |
 
-The window may span at most 90 days, else `5017`.
+The window may span at most 90 days, else `20602`.
 
 **Response parameters**
 
@@ -500,13 +500,13 @@ Change an open order in place. Send only the fields to change.
 
 The outcome arrives as an `orderUpdate` frame with `amend` set: the new terms, or the reason the
 engine refused and left the order as it was. Until then the order reads `amendPending: true` and
-a second amend is refused with `5026`. Never retry a timed-out amend: read the order back.
+a second amend is refused with `20502`. Never retry a timed-out amend: read the order back.
 
-An amend can trade, so a market that is not open for trading refuses it with `5002`, and a
-market with no engine running refuses it with `5031`, as each refuses a new order. Cancelling
+An amend can trade, so a market that is not open for trading refuses it with `20002`, and a
+market with no engine running refuses it with `20023`, as each refuses a new order. Cancelling
 is never refused.
 
-If the new terms need more funds locked, they are locked before the `202`, and `4001` is
+If the new terms need more funds locked, they are locked before the `202`, and `12001` is
 returned if the balance is short. Funds no longer needed are released once the amend is applied.
 
 | Order | Can change | Notes |
@@ -515,7 +515,7 @@ returned if the balance is short. Funds no longer needed are released once the a
 | Resting `LIMIT_MAKER` | `price`, `quantity` | A price that would cross is refused: `AMEND_REJECT_REASON_WOULD_TAKE` |
 | Waiting conditional order | `stopPrice`, `price` on the `_LIMIT` types, size | A `stopPrice` that already holds is refused: `AMEND_REJECT_REASON_WOULD_TRIGGER_IMMEDIATELY` |
 | Waiting trailing order | size only | Cancel and place again to change the trigger |
-| `MARKET`, `IOC`, `FOK`, or closed | nothing | `5025` |
+| `MARKET`, `IOC`, `FOK`, or closed | nothing | `20501` |
 
 Size is `quantity`, or `quoteOrderQty` on an order that was placed with one. A conditional
 `_LIMIT` order that has fired is a resting `LIMIT`.
