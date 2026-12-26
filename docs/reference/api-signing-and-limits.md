@@ -79,6 +79,8 @@ point the key header is unverified text a flood could vary freely, and the addre
 thing a caller cannot choose. The order budget needs an identity, so it runs after the gate,
 per key. A 429 still counts, so a retry loop makes its own wait longer. Every response carries
 `X-USED-WEIGHT-1M`; a placement also carries `X-ORDER-COUNT-10S` and `X-ORDER-COUNT-1D`.
+`GET /v1/account/rate-limits` reads all three counters without charging the order budget
+(`RateLimiter.peek`).
 
 ## 202 on placement and amend
 

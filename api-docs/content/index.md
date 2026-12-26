@@ -114,4 +114,5 @@ when a slow network makes the default too tight.
 
 Every response carries `X-USED-WEIGHT-1M`. A placement also carries `X-ORDER-COUNT-10S` and
 `X-ORDER-COUNT-1D`. A refused request answers `429` with `Retry-After`, the seconds to wait, and
-still counts.
+still counts. `GET /v1/account/rate-limits` reports the same counts without
+placing an order.

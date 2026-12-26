@@ -303,6 +303,36 @@ class OrdersIT {
         assertThat(call(key, HttpMethod.POST, "/v1/orders", fine).getStatusCode().value()).isEqualTo(202);
     }
 
+    @Test
+    @DisplayName("the rate-limit status shows each limit with what this key has used, and reading it places nothing")
+    void rateLimitStatus() {
+        JsonNode before = call(readOnlyKey, HttpMethod.GET, "/v1/account/rate-limits", "").getBody().get("data");
+        assertThat(before).hasSize(3);
+        assertThat(before.get(0).get("type").asText()).isEqualTo("REQUEST_WEIGHT");
+        assertThat(before.get(0).get("window").asText()).isEqualTo("1m");
+        assertThat(before.get(0).get("limit").asInt()).isPositive();
+        assertThat(before.get(0).get("used").asInt()).isPositive();
+        assertThat(before.get(0).get("resetSeconds").asInt()).isBetween(1, 60);
+
+        String fine = "{\"symbol\":\"" + symbol + "\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"timeInForce\":\"GTC\",\"price\":\"1000.00\",\"quantity\":\"0.02\"}";
+        assertThat(call(key, HttpMethod.POST, "/v1/orders", fine).getStatusCode().value()).isEqualTo(202);
+
+        JsonNode mine = call(key, HttpMethod.GET, "/v1/account/rate-limits", "").getBody().get("data");
+        assertThat(mine.get(1).get("type").asText()).isEqualTo("ORDERS");
+        assertThat(mine.get(1).get("window").asText()).isEqualTo("10s");
+        assertThat(mine.get(1).get("used").asInt()).isEqualTo(1);
+        assertThat(mine.get(1).get("resetSeconds").asInt()).isBetween(1, 10);
+        assertThat(mine.get(2).get("window").asText()).isEqualTo("1d");
+        assertThat(mine.get(2).get("used").asInt()).isEqualTo(1);
+        assertThat(mine.get(2).get("limit").asInt()).isGreaterThan(mine.get(1).get("limit").asInt());
+
+        JsonNode others = call(readOnlyKey, HttpMethod.GET, "/v1/account/rate-limits", "").getBody().get("data");
+        assertThat(others.get(1).get("used").asInt()).as("orders are counted per key").isZero();
+        assertThat(others.get(1).get("resetSeconds").asInt()).isZero();
+        assertThat(call(key, HttpMethod.GET, "/v1/account/rate-limits", "").getBody().get("data").get(1).get("used").asInt())
+                .as("reading the status is not an order").isEqualTo(1);
+    }
+
     private ResponseEntity<JsonNode> call(UserApiKey with, HttpMethod method, String pathWithQuery, String body) {
         String ts = String.valueOf(Instant.now().toEpochMilli());
         HttpHeaders headers = new HttpHeaders();

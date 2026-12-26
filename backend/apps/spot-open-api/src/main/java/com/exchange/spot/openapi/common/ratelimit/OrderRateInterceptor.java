@@ -8,6 +8,7 @@ import com.exchange.spot.openapi.common.security.SignedRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
@@ -18,6 +19,9 @@ public class OrderRateInterceptor implements HandlerInterceptor {
 
     public static final String TEN_SECONDS_HEADER = "X-ORDER-COUNT-10S";
     public static final String DAY_HEADER = "X-ORDER-COUNT-1D";
+
+    private static final String TEN_SECONDS_KEY = "ratelimit:oapi:orders10s:";
+    private static final String DAY_KEY = "ratelimit:oapi:orders1d:";
 
     private final RateLimiter limiter;
     private final int perTenSeconds;
@@ -38,8 +42,8 @@ public class OrderRateInterceptor implements HandlerInterceptor {
             return true;
         }
         String key = signed.key().getApiKey();
-        Usage tenSeconds = limiter.charge("ratelimit:oapi:orders10s:" + key, 1, Duration.ofSeconds(10));
-        Usage day = limiter.charge("ratelimit:oapi:orders1d:" + key, 1, Duration.ofDays(1));
+        Usage tenSeconds = limiter.charge(TEN_SECONDS_KEY + key, 1, Duration.ofSeconds(10));
+        Usage day = limiter.charge(DAY_KEY + key, 1, Duration.ofDays(1));
         response.setHeader(TEN_SECONDS_HEADER, String.valueOf(tenSeconds.used()));
         response.setHeader(DAY_HEADER, String.valueOf(day.used()));
         if (tenSeconds.used() > perTenSeconds || day.used() > perDay) {
@@ -48,5 +52,10 @@ public class OrderRateInterceptor implements HandlerInterceptor {
             throw new ApiException(OpenApiErrorCode.RATE_LIMIT_EXCEEDED);
         }
         return true;
+    }
+
+    public List<RateLimitUsage> usage(String apiKey) {
+        return List.of(RateLimitUsage.of("ORDERS", "10s", perTenSeconds, limiter.peek(TEN_SECONDS_KEY + apiKey)),
+                RateLimitUsage.of("ORDERS", "1d", perDay, limiter.peek(DAY_KEY + apiKey)));
     }
 }

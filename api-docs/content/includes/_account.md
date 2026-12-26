@@ -84,6 +84,75 @@ Retrieve the account information.
 | > tierName | String | Fee tier name. Absent on a negotiated rate |
 | > custom | Boolean | Whether the rate is negotiated rather than tiered |
 
+## Get rate limits
+
+> Request
+
+```shell
+# Get rate limits
+GET /v1/account/rate-limits
+```
+
+```python
+print(request("GET", "/v1/account/rate-limits"))
+```
+
+```javascript
+console.log(await request("GET", "/v1/account/rate-limits"));
+```
+
+> Response
+
+```json
+{
+    "status": 200,
+    "code": 0,
+    "data": [
+        {
+            "type": "REQUEST_WEIGHT",
+            "window": "1m",
+            "limit": 1200,
+            "used": 37,
+            "resetSeconds": 41
+        },
+        {
+            "type": "ORDERS",
+            "window": "10s",
+            "limit": 100,
+            "used": 3,
+            "resetSeconds": 6
+        },
+        {
+            "type": "ORDERS",
+            "window": "1d",
+            "limit": 1000,
+            "used": 212,
+            "resetSeconds": 52310
+        }
+    ],
+    "message": "OK"
+}
+```
+
+Retrieve how much of each rate limit is used right now. Request weight is counted for the calling
+IP address, orders for the calling API key.
+
+**Rate limit:** weight 1
+
+**HTTP request**
+
+`GET /v1/account/rate-limits`
+
+**Response parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| type | String | `REQUEST_WEIGHT` or `ORDERS` |
+| window | String | Length of the window: `1m`, `10s` or `1d` |
+| limit | Integer | Most allowed in one window |
+| used | Integer | Used in the current window |
+| resetSeconds | Integer | Seconds until the window ends. `0` when nothing is used |
+
 ## Get balances
 
 > Request

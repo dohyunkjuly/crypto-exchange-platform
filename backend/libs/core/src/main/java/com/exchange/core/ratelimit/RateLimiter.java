@@ -20,6 +20,12 @@ public class RateLimiter {
     public record Usage(long used, long secondsUntilReset) {
     }
 
+    public Usage peek(String key) {
+        String total = redis.opsForValue().get(key);
+        Long ttl = redis.getExpire(key);
+        return total == null ? new Usage(0, 0) : new Usage(Long.parseLong(total), ttl == null || ttl < 0 ? 0 : ttl);
+    }
+
     public Usage charge(String key, int weight, Duration window) {
         Long total = redis.opsForValue().increment(key, weight);
         // total == weight means the key is new, whatever the weight, so the expiry is set once per window.

@@ -30,13 +30,21 @@ public class WeightInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         int weight = weightOf(request, handler);
-        Usage usage = limiter.charge("ratelimit:oapi:weight:" + request.getRemoteAddr(), weight, WINDOW);
+        Usage usage = limiter.charge(keyOf(request), weight, WINDOW);
         response.setHeader(USED_HEADER, String.valueOf(usage.used()));
         if (usage.used() > maxWeight) {
             response.setHeader("Retry-After", String.valueOf(Math.max(1, usage.secondsUntilReset())));
             throw new ApiException(OpenApiErrorCode.RATE_LIMIT_EXCEEDED);
         }
         return true;
+    }
+
+    public RateLimitUsage usage(HttpServletRequest request) {
+        return RateLimitUsage.of("REQUEST_WEIGHT", "1m", maxWeight, limiter.peek(keyOf(request)));
+    }
+
+    private static String keyOf(HttpServletRequest request) {
+        return "ratelimit:oapi:weight:" + request.getRemoteAddr();
     }
 
     static int weightOf(HttpServletRequest request, Object handler) {
